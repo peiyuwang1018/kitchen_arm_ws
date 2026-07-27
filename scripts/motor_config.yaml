@@ -1,0 +1,21 @@
+motors:
+  joint1:
+    id: 11
+    gear_ratio: 1.0
+    direction: 1
+  joint2:
+    id: 12
+    gear_ratio: 1.0
+    direction: 1
+  joint3:
+    id: 13
+    gear_ratio: 1.0
+    direction: 1
+  joint4:
+    id: 14
+    gear_ratio: 1.5
+    direction: -1
+  joint5:
+    id: 15
+    gear_ratio: 1.0
+    direction: 1
