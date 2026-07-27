@@ -1,6 +1,6 @@
 # Kitchen Arm Workspace
 
-A 5-DOF serial robotic arm (Remibot project) built on MAB Robotics MD80 series actuators, implementing a full control loop from **MoveIt2 trajectory planning** to **real motor commands**, with joystick manual control support.
+A 5-DOF serial robotic arm (Remibot project) built on MAB Robotics MD20 series actuators, implementing a full control loop from **MoveIt2 trajectory planning** to **real motor commands**, with joystick manual control support.
 
 ---
 
