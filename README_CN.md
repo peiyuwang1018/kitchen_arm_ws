@@ -1,0 +1,161 @@
+# Kitchen Arm Workspace
+
+基于 MAB Robotics MD80 系列执行器搭建的 5-DOF 串联机械臂（Remibot 项目），实现了从 **MoveIt2 轨迹规划** 到 **实体机械臂电机指令** 的完整闭环控制链路，并支持手柄（joystick）手动控制。
+
+---
+
+## 1. 硬件环境
+
+| 部件 | 说明 |
+|---|---|
+| 执行器 | MAB Robotics MD80 系列（J1~J3: `MA-p-45-36_KV80`，J4: `MA-p-45-10_KV75`，J5: `MA-p-40_10_K170`） |
+| 通信适配器 | CANdle（USB 转 CAN FD） |
+| 电源管理 | MAB PDS（Power Distribution System，含 CTRL / Power Stage 模块） |
+| CAN 总线 | 电机之间菊花链连接，CAN 与电源共用同一根线缆（PDS Power Stage 输出口除外，该口仅走电源，不走 CAN，需要焊接 CAN bridge 才能让 CAN 信号通过） |
+
+电机 CAN ID 分配：`joint1=11, joint2=12, joint3=13, joint4=14, joint5=15`，详见 `scripts/motor_config.yaml`。
+
+---
+
+## 2. 软件环境
+
+- **系统**：Ubuntu 22.04
+- **ROS 版本**：ROS 2 Humble
+- **工具链**：
+  - `candletool`：MAB 官方命令行工具，用于电机 CAN ID 配置、PID 寄存器读写、固件层限位设置、故障诊断
+  - `candle_ros2`：MAB 官方 ROS2 驱动包，提供 `/md/*` 系列话题与服务，桥接 CANdle 硬件与 ROS2
+  - **MoveIt2**：需要运行 `move_group`。注意：手柄的自动模式（IDLE 状态下的预设姿态 ×/△/□，走的是 MoveGroup 的 action/service）**必须依赖 `move_group` 正在运行才能生效**；手动模式（MANUAL 状态，摇杆直接经由 `trajectory_bridge.py` 控制关节）则不依赖 MoveIt2。
+
+### 工作区（Workspace）
+
+本仓库包含两个逻辑上独立的 ROS2 工作区内容：
+
+| 工作区 | 作用 | 关键包 |
+|---|---|---|
+| `motor_test_ws`（不在本仓库内，需单独 clone/编译） | 提供底层电机驱动 | `candle_ros2` |
+| `kitchen_arm_ws`（本仓库） | 机械臂 URDF、MoveIt2 配置、控制脚本 | `kitchen_arm`、`kitchen_arm_moveit_config`、`remibot_bringup`、`remibot_console`、`trac_ik_kinematics_plugin`、`trac_ik_lib` |
+
+> ⚠️ 运行脚本前需要分别 `source` 两个工作区的 `install/setup.bash`。
+
+### 主要依赖
+
+- `rclpy`（ROS2 Python 客户端库）
+- `moveit2`（`move_group`、`moveit_msgs`）
+- `sensor_msgs`、`control_msgs`（`FollowJointTrajectory` action）
+- `trac_ik_kinematics_plugin`（逆运动学求解器）
+- `pyyaml`（脚本读取 `motor_config.yaml`）
+- `ros2 joy`（手柄驱动）
+
+---
+
+## 3. 目录结构
+
+```
+kitchen_arm_ws/
+├── src/                        # ROS2 功能包源码（URDF、MoveIt配置等）
+├── scripts/                    # 本项目的核心控制/调试脚本（见下方详细说明）
+├── build/ install/ log/        # colcon 编译产物（已在 .gitignore 中排除）
+├── start_kitchen_arm.sh        # 一键启动脚本
+└── start_remibot_system.sh     # 一键启动脚本（备用/早期版本）
+```
+
+---
+
+## 4. 脚本说明（`scripts/` 目录）
+
+### 4.1 配置文件
+
+| 文件 | 作用 |
+|---|---|
+| `motor_config.yaml` | 电机 ID / 减速比（`gear_ratio`）/ 方向（`direction`）的映射表，是所有控制脚本的数据来源 |
+
+`gear_ratio` 换算公式（**除法**，电机侧转动幅度 < 输出侧，因大齿轮在电机侧、小齿轮在输出侧）：
+
+```
+motor_target = direction × joint_target ÷ gear_ratio
+```
+
+### 4.2 初始化 / 标定
+
+| 脚本 | 作用 |
+|---|---|
+| `motor_init.py` | 上电流程：注册全部电机 → 静置 5 秒确认无意外移动 → 执行 zero（以当前姿态为零点）→ 设置 POSITION_PID 模式并使能 → 发布 `/arm/motors_ready`（transient_local QoS，保证后启动的节点也能收到）。**运行前必须先手动把机械臂摆到 URDF 零位姿态**。 |
+| `passive_direction_check.py` | 零风险的方向标定工具：一次性禁用全部关节 → 逐个关节让用户用手转动 → 读取编码器变化判断方向（+1/-1）→ 写回 `motor_config.yaml`。全程电机不主动出力，不存在撞坏结构的风险。 |
+| `direction_calibration.py` | **早期版本**（主动小步进发指令测试方向），已被 `passive_direction_check.py` 取代，仅作参考保留。 |
+
+### 4.3 运行时映射节点
+
+| 脚本 | 作用 |
+|---|---|
+| `arm_joint_mapper.py` | 正式运行用：订阅 `/joint_states`，按 `motor_config.yaml` 换算成电机指令，发布到 `/md/motion_command`。发布前用 `JOINT_LIMITS` 做硬裁剪（超限则钳位而非丢弃指令）。 |
+| `arm_joint_mapper_filtered.py` | 带白名单过滤的版本，用于隔离测试指定关节（未在白名单中的关节不会收到新指令，保持 zero 位置由自身 PID 稳定持位）。当前白名单为全部五轴。 |
+| `joint4_motor_mapper.py` | **早期版本**，仅映射单个 joint4，已被 `arm_joint_mapper.py` 取代，仅作参考保留。 |
+| `trajectory_bridge.py` | 实现 `FollowJointTrajectory` action server（`/arm_controller/follow_joint_trajectory`），承接 MoveIt2「Plan & Execute」发出的轨迹目标，按时间戳逐点插值并发布到 `/joint_states`，供 `arm_joint_mapper*.py` 转发给电机。执行前对整条轨迹做限位预检查，任意路点超限则整体拒绝执行。 |
+| `joy_arm_control.py` | 手柄控制节点。状态机：`IDLE`（预设姿态：×=Home，△=SafeHeight，□=PotAbove）↔ `MANUAL`（摇杆逐关节控制，20Hz，带死区与逐帧限位裁剪）→ `POT_ABOVE`（L1/R1 触发圆形搅拌轨迹）→ `STIRRING`。手柄发出的目标同样经由 `FollowJointTrajectory` action 送达 `trajectory_bridge.py`。**注意：搅拌过程中按 □ 是回到 POT_ABOVE，而不是直接回 IDLE**——需要先从 POT_ABOVE 退出，才能前往其他预设位置。 |
+
+### 4.4 场景 / 碰撞体
+
+| 脚本 | 作用 |
+|---|---|
+| `kitchen_scene.py` | 向 MoveIt2 的 `/planning_scene` 话题发布厨房场景碰撞体（炉灶、墙、平底锅、汤锅、调料瓶、工具架），支撑 MoveIt2 的自碰撞/避障规划。坐标从 MATLAB 坐标系换算到 ROS 坐标系（绕 Z 轴旋转 180°，单位 mm → m）。 |
+
+### 4.5 调参 / 诊断工具
+
+| 脚本 | 作用 |
+|---|---|
+| `tune_motor.sh` | 一键式单电机参数测试：清理残留进程 → （可选）写寄存器 → 启动 md_node → 注册/使能/设模式 → 发送目标指令（**发布进程带 `timeout` 硬性兜底**，避免测试实际运行时间超出预期）→ 若指定安全范围则**实时监控**位置，越界立即刹停并调用 `pkill` 强制清理发布进程 → 读取最终状态 → 关闭 md_node。参数为电机原始（未经 `direction`/`gear_ratio` 转换的）坐标系。 |
+| `tune_joint.sh` | `tune_motor.sh` 的封装，使用「关节语言」（URDF 正方向的弧度值），自动从 `motor_config.yaml` 读取 `direction`/`gear_ratio` 做换算后再调用 `tune_motor.sh`，避免手动心算符号出错。 |
+| `set_hardware_limits.py` | 将 `motor_config.yaml` 中各关节的 `JOINT_LIMITS`（关节侧真实限位）换算为电机侧坐标，写入 MD 控制器固件层 `positionLimitMin/Max` 寄存器，作为独立于 ROS 软件层的最后一道安全防线。默认收紧 5% 余量。写入下限/上限若落在非负/非正区间会被强制推离 0（**已知固件行为**：`positionLimitMin` 写成 `0.0` 或极小正值会被固件当作"禁用限位"的特殊值静默重置为默认无限大，必须写成负数才能真正生效）。写入后自动 `save` 并读回验证，验证失败会明确报警而非假设成功。默认 dry-run，需加 `--apply` 才真正写入。 |
+
+### 4.6 启动脚本
+
+| 脚本 | 作用 |
+|---|---|
+| `start_kitchen_arm.sh` / `start_remibot_system.sh` | 一键启动脚本（用法见下方第 5 节）。 |
+
+---
+
+## 5. 一键启动使用方法
+
+```bash
+cd ~/kitchen_arm_ws/scripts
+chmod +x start_kitchen_arm.sh
+./start_kitchen_arm.sh
+```
+
+### 启动流程
+
+1. 启动 `candle_ros2` 的 `md_node`（后台）
+2. 提示确认机械臂（尤其 J4）已摆放到 **URDF 零位姿态**，确认后运行 `motor_init.py`（前台阻塞，完成后自动转后台常驻，用轮询 `/arm/motors_ready` 判断是否就绪，而非等待进程退出——`motor_init.py` 本身会持续运行以维持 transient_local 话题）
+3. 启动 `arm_joint_mapper_filtered.py`（后台）
+4. 启动 `trajectory_bridge.py`（后台）
+5. 启动 MoveIt2（`move_group` + RViz，独立子 shell 中单独 source `kitchen_arm_ws` 环境，避免与主脚本环境冲突）——**手柄的自动模式/IDLE 预设姿态功能必须依赖这一步**
+6. 加载 `kitchen_scene.py` 场景障碍物
+7. 启动 `ros2 run joy joy_node`（后台）
+8. 前台启动 `joy_arm_control.py`，打印手柄按键提示
+
+按 `Ctrl+C` 会触发 `trap cleanup`，自动清理全部已启动的后台进程（包括 `candle_container`、mapper、bridge、joy 相关节点、`move_group`、`rviz2`）。
+
+### 手柄按键
+
+| 状态 | 按键 | 功能 |
+|---|---|---|
+| 任意状态 | ○ | 切换 IDLE / MANUAL |
+| IDLE | × | 回 Home 姿态 |
+| IDLE | △ | 去安全高度姿态 |
+| IDLE | □ | 去锅上方（进入 POT_ABOVE） |
+| MANUAL | 左摇杆左右 / 上下 | joint1 / joint2 |
+| MANUAL | 右摇杆上下 / 左右 | joint3 / joint5 |
+| MANUAL | L2 / R2 扳机 | joint4（差分控制） |
+| POT_ABOVE | L1 / R1 | 顺 / 逆时针搅拌（进入 STIRRING） |
+| STIRRING | □ | 立即停止，**回到 POT_ABOVE（不是直接回 IDLE）**——需要从 POT_ABOVE 再进行下一步操作，才能前往其他预设位置 |
+
+---
+
+## 6. 已知问题 / TODO
+
+- **跟踪精度**：当前基于采样点 + Position PID 的开环执行方式，跟踪精度有限，部分关节 PID 尚未完全调好。
+- **J4 异响**：在特定位置区间存在震动/异响，与静摩擦临界点、抗重力增益、摄像头新增负载等因素相关，已通过增大 `motorVelPidKi`、引入摩擦补偿（`motorStiction`）部分缓解，但尚未彻底解决，且小幅度位移时响应不够稳定。
+- **CANdle 间歇性掉线**：偶发 discover/注册失败，随机丢失不同电机 ID，目前确认与电机本体、编码器、接线均无关；曾在系统长时间连续运行后触发 ROS2 进程崩溃，**重启电脑后问题消失**，怀疑与系统层面资源/连接状态长时间累积有关，尚无根本性结论。
+- **上位机调试工具**：目前调参高度依赖手动命令行操作（`candletool` + 各类 `tune_*.sh`），计划开发图形化的上位机 monitor/调试助手，降低调试门槛。
+- **`SAFE_JOINTS` 预设值**：`joy_arm_control.py` 中 `joint5` 的安全高度预设为 `2π`（满一圈），需确认是否为设计意图，并与当前固件限位保持一致。

@@ -1,0 +1,161 @@
+# Kitchen Arm Workspace
+
+A 5-DOF serial robotic arm (Remibot project) built on MAB Robotics MD80 series actuators, implementing a full control loop from **MoveIt2 trajectory planning** to **real motor commands**, with joystick manual control support.
+
+---
+
+## 1. Hardware
+
+| Component | Description |
+|---|---|
+| Actuators | MAB Robotics MD80 series (J1~J3: `MA-p-45-36_KV80`, J4: `MA-p-45-10_KV75`, J5: `MA-p-40_10_K170`) |
+| Communication adapter | CANdle (USB-to-CAN FD) |
+| Power management | MAB PDS (Power Distribution System, with CTRL / Power Stage modules) |
+| CAN bus | Motors daisy-chained; CAN and power share the same cable, except the PDS Power Stage output port, which carries power only (CAN bridges must be soldered to pass CAN through it) |
+
+Motor CAN ID assignment: `joint1=11, joint2=12, joint3=13, joint4=14, joint5=15`, see `scripts/motor_config.yaml` for details.
+
+---
+
+## 2. Software Environment
+
+- **OS**: Ubuntu 22.04
+- **ROS version**: ROS 2 Humble
+- **Toolchain**:
+  - `candletool`: MAB's official CLI tool, used for motor CAN ID configuration, PID register read/write, firmware-level position limits, and fault diagnostics
+  - `candle_ros2`: MAB's official ROS2 driver package, exposing `/md/*` topics and services that bridge the CANdle hardware to ROS2
+  - **MoveIt2**: required to run `move_group`. Note that the joystick's automatic mode (IDLE state preset poses: ×/△/□, which use MoveGroup actions/services) **will not work unless `move_group` is running**. Manual mode (MANUAL state, direct joystick joint control via `trajectory_bridge.py`) does not depend on MoveIt2.
+
+### Workspaces
+
+This repository logically spans two ROS2 workspaces:
+
+| Workspace | Purpose | Key packages |
+|---|---|---|
+| `motor_test_ws` (not included in this repo, clone/build separately) | Low-level motor driver | `candle_ros2` |
+| `kitchen_arm_ws` (this repo) | Arm URDF, MoveIt2 config, control scripts | `kitchen_arm`, `kitchen_arm_moveit_config`, `remibot_bringup`, `remibot_console`, `trac_ik_kinematics_plugin`, `trac_ik_lib` |
+
+> ⚠️ Both workspaces' `install/setup.bash` need to be sourced before running the scripts.
+
+### Key dependencies
+
+- `rclpy` (ROS2 Python client library)
+- `moveit2` (`move_group`, `moveit_msgs`)
+- `sensor_msgs`, `control_msgs` (`FollowJointTrajectory` action)
+- `trac_ik_kinematics_plugin` (inverse kinematics solver)
+- `pyyaml` (used by scripts to read `motor_config.yaml`)
+- `ros2 joy` (joystick driver)
+
+---
+
+## 3. Directory Structure
+
+```
+kitchen_arm_ws/
+├── src/                        # ROS2 package source (URDF, MoveIt config, etc.)
+├── scripts/                    # Core control/debug scripts for this project (details below)
+├── build/ install/ log/        # colcon build artifacts (excluded via .gitignore)
+├── start_kitchen_arm.sh        # One-click launch script
+└── start_remibot_system.sh     # One-click launch script (backup / earlier version)
+```
+
+---
+
+## 4. Script Reference (`scripts/` directory)
+
+### 4.1 Configuration
+
+| File | Purpose |
+|---|---|
+| `motor_config.yaml` | Maps motor CAN ID / gear ratio (`gear_ratio`) / direction (`direction`) per joint. Source of truth for all control scripts. |
+
+`gear_ratio` conversion formula (**division**, motor-side rotation amplitude < output-side, since the larger gear is on the motor side and the smaller gear is on the output side):
+
+```
+motor_target = direction × joint_target ÷ gear_ratio
+```
+
+### 4.2 Initialization / Calibration
+
+| Script | Purpose |
+|---|---|
+| `motor_init.py` | Power-up sequence: register all motors → settle for 5s to confirm no unexpected motion → execute zero (current pose becomes the zero point) → set POSITION_PID mode and enable → publish `/arm/motors_ready` (transient_local QoS, so late-joining nodes still receive it). **The arm must be manually posed to the URDF zero position before running this.** |
+| `passive_direction_check.py` | Zero-risk direction calibration: disables all joints at once → for each joint, the user manually rotates it by hand → reads the encoder change to determine direction (+1/-1) → writes back to `motor_config.yaml`. No active torque is ever output, so there's no risk of damaging the structure. |
+| `direction_calibration.py` | **Legacy version** (actively sends small step commands to test direction), superseded by `passive_direction_check.py`, kept for reference only. |
+
+### 4.3 Runtime Mapping Nodes
+
+| Script | Purpose |
+|---|---|
+| `arm_joint_mapper.py` | Used in normal operation: subscribes to `/joint_states`, converts to motor commands per `motor_config.yaml`, publishes to `/md/motion_command`. Targets are hard-clamped against `JOINT_LIMITS` before publishing (clamped rather than dropped if out of range). |
+| `arm_joint_mapper_filtered.py` | Whitelist-filtered version for isolating specific joints during testing (joints not in the whitelist receive no new commands and hold their zero position via their own PID). Currently whitelisted for all five axes. |
+| `joint4_motor_mapper.py` | **Legacy version**, maps only joint4, superseded by `arm_joint_mapper.py`, kept for reference only. |
+| `trajectory_bridge.py` | Implements a `FollowJointTrajectory` action server (`/arm_controller/follow_joint_trajectory`) that receives trajectory goals from MoveIt2's "Plan & Execute", interpolates points by timestamp, and publishes to `/joint_states` for `arm_joint_mapper*.py` to forward to the motors. The full trajectory is limit-checked before execution; if any waypoint is out of range, the whole goal is rejected. |
+| `joy_arm_control.py` | Joystick control node. State machine: `IDLE` (preset poses: ×=Home, △=SafeHeight, □=PotAbove) ↔ `MANUAL` (per-joint joystick control at 20Hz, with deadzone and per-frame limit clamping) → `POT_ABOVE` (L1/R1 trigger a circular stirring trajectory) → `STIRRING`. Joystick targets are also delivered via the `FollowJointTrajectory` action to `trajectory_bridge.py`. **Note: pressing □ during STIRRING returns to POT_ABOVE, not directly to IDLE** — you need to exit POT_ABOVE first before navigating to other preset positions. |
+
+### 4.4 Scene / Collision Objects
+
+| Script | Purpose |
+|---|---|
+| `kitchen_scene.py` | Publishes kitchen scene collision objects (stove, wall, frying pan, cooking pot, pepper bottle, tool rack) to MoveIt2's `/planning_scene` topic, supporting self-collision/obstacle-avoidance planning. Coordinates are converted from a MATLAB coordinate frame to the ROS frame (180° rotation about Z, mm → m). |
+
+### 4.5 Tuning / Diagnostic Tools
+
+| Script | Purpose |
+|---|---|
+| `tune_motor.sh` | One-shot single-motor parameter test: cleans up leftover processes → (optionally) writes registers → starts md_node → registers/enables/sets mode → sends target command (the publishing process has a hard `timeout` backstop to prevent it from running longer than intended) → if a safety range is given, **monitors position in real time** and immediately halts and force-kills the publisher (via `pkill`) if it goes out of range → reads back final state → shuts down md_node. Parameters are in the motor's raw coordinate frame (not yet converted by `direction`/`gear_ratio`). |
+| `tune_joint.sh` | A wrapper around `tune_motor.sh` using "joint-space language" (URDF-positive-direction radians). Automatically reads `direction`/`gear_ratio` from `motor_config.yaml` and converts before calling `tune_motor.sh`, avoiding manual sign errors. |
+| `set_hardware_limits.py` | Converts each joint's `JOINT_LIMITS` (real joint-side limits) into motor-side coordinates and writes them to the MD controller's firmware-level `positionLimitMin/Max` registers, as a safety layer independent of the ROS software stack. Applies a 5% inward margin by default. If the computed lower/upper bound falls in the non-negative/non-positive range, it's forced further away from 0 (**known firmware quirk**: writing `positionLimitMin` as `0.0` or a very small positive value gets silently reset by the firmware to its default "disabled" value of near-infinity — it must be a negative number to actually take effect). Automatically `save`s and reads back to verify after writing; explicitly warns rather than assuming success if verification fails. Dry-run by default; requires `--apply` to actually write. |
+
+### 4.6 Launch Scripts
+
+| Script | Purpose |
+|---|---|
+| `start_kitchen_arm.sh` / `start_remibot_system.sh` | One-click launch scripts (usage in Section 5 below). |
+
+---
+
+## 5. One-Click Launch
+
+```bash
+cd ~/kitchen_arm_ws/scripts
+chmod +x start_kitchen_arm.sh
+./start_kitchen_arm.sh
+```
+
+### Launch sequence
+
+1. Starts `candle_ros2`'s `md_node` (background)
+2. Prompts to confirm the arm (especially J4) has been posed to the **URDF zero position**; on confirmation, runs `motor_init.py` (blocks in foreground, then keeps running in the background — readiness is determined by polling `/arm/motors_ready` rather than waiting for the process to exit, since `motor_init.py` must keep running to maintain the transient_local topic)
+3. Starts `arm_joint_mapper_filtered.py` (background)
+4. Starts `trajectory_bridge.py` (background)
+5. Starts MoveIt2 (`move_group` + RViz, sourced in a separate sub-shell for the `kitchen_arm_ws` environment to avoid conflicting with the main script's environment) — **required for the joystick's automatic/IDLE preset-pose mode to function**
+6. Loads scene obstacles via `kitchen_scene.py`
+7. Starts `ros2 run joy joy_node` (background)
+8. Starts `joy_arm_control.py` in the foreground, printing the button map
+
+Pressing `Ctrl+C` triggers a `trap cleanup` that shuts down all launched background processes (including `candle_container`, the mapper, the bridge, joy-related nodes, `move_group`, and `rviz2`).
+
+### Joystick controls
+
+| State | Button | Function |
+|---|---|---|
+| Any state | ○ | Toggle IDLE / MANUAL |
+| IDLE | × | Go to Home pose |
+| IDLE | △ | Go to Safe Height pose |
+| IDLE | □ | Go to Pot-Above pose (enters POT_ABOVE) |
+| MANUAL | Left stick left/right, up/down | joint1 / joint2 |
+| MANUAL | Right stick up/down, left/right | joint3 / joint5 |
+| MANUAL | L2 / R2 triggers | joint4 (differential control) |
+| POT_ABOVE | L1 / R1 | Stir clockwise / counter-clockwise (enters STIRRING) |
+| STIRRING | □ | Stop immediately, **returns to POT_ABOVE (not IDLE)** — take further action from POT_ABOVE before navigating to other preset positions |
+
+---
+
+## 6. Known Issues / TODO
+
+- **Tracking accuracy**: The current sampled-trajectory + Position PID open-loop execution has limited tracking accuracy; some joints' PID gains are not yet fully tuned.
+- **J4 vibration/noise**: Vibration/noise occurs at certain positions, related to static-friction threshold effects, gravity-compensation gain, and the recently added camera payload. Partially mitigated by increasing `motorVelPidKi` and introducing friction compensation (`motorStiction`), but not fully resolved — response is also less stable for small-amplitude movements.
+- **Intermittent CANdle disconnects**: Occasional discover/registration failures, randomly dropping different motor IDs; confirmed unrelated to the motors themselves or their encoders/wiring. Once triggered a ROS2 process crash after extended continuous operation — **rebooting the computer resolved it**, but the root cause (likely accumulated system/connection state over a long session) remains unconfirmed.
+- **Host-side debugging tooling**: Tuning currently relies heavily on manual CLI operations (`candletool` + various `tune_*.sh` scripts). Plan to build a GUI-based host monitor/debug assistant to lower the debugging barrier.
+- **`SAFE_JOINTS` preset value**: `joy_arm_control.py`'s Safe-Height preset for `joint5` is `2π` (a full rotation) — needs confirmation on whether this is intentional, and needs to stay consistent with the current firmware position limits.
