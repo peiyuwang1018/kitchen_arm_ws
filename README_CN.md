@@ -53,11 +53,44 @@
 ```
 kitchen_arm_ws/
 ├── src/                        # ROS2 功能包源码（URDF、MoveIt配置等）
+│   ├── remibot_console/        # Qt 操作台与 ROS2 渲染节点
+│   └── remibot_bringup/        # 操作台/系统集成启动包
 ├── scripts/                    # 本项目的核心控制/调试脚本（见下方详细说明）
 ├── build/ install/ log/        # colcon 编译产物（已在 .gitignore 中排除）
 ├── start_kitchen_arm.sh        # 一键启动脚本
 └── start_remibot_system.sh     # 一键启动脚本（备用/早期版本）
 ```
+
+### Qt 操作台
+
+GUI 的唯一源码现在位于本仓库的
+`src/remibot_console/kitchen_qt/`。原独立仓库
+`peiyuwang1018/remibot-console` 已归档为只读状态，后续不再在其中进行开发。
+
+构建并独立启动 GUI：
+
+```bash
+cd ~/kitchen_arm_ws
+source /opt/ros/${ROS_DISTRO:-humble}/setup.bash
+colcon build --packages-select remibot_console remibot_bringup
+source install/setup.bash
+
+# 不连接 ROS graph 或实体硬件，单独开发 GUI
+ros2 run remibot_console kitchen_arm_gui --backend mock
+
+# 连接本工作区实际使用的 ROS2 话题和 action
+ros2 run remibot_console kitchen_arm_gui --backend ros2
+```
+
+内嵌 MuJoCo 视口是可选功能。只有需要 3D 渲染时，才从工作区根目录安装：
+
+```bash
+/usr/bin/python3 -m pip install --user -r requirements-mujoco.txt
+```
+
+ROS2 launch 使用系统解释器（`/usr/bin/python3`）启动操作台，因此 MuJoCo
+必须安装到该解释器环境中，不能只安装在 Conda 或其他虚拟环境里。未安装该可选包时，
+操作台仍可使用 fallback 可视化。
 
 ---
 

@@ -53,11 +53,47 @@ This repository logically spans two ROS2 workspaces:
 ```
 kitchen_arm_ws/
 ├── src/                        # ROS2 package source (URDF, MoveIt config, etc.)
+│   ├── remibot_console/        # Qt operator console and ROS2 renderer nodes
+│   └── remibot_bringup/        # Integrated console/system launch package
 ├── scripts/                    # Core control/debug scripts for this project (details below)
 ├── build/ install/ log/        # colcon build artifacts (excluded via .gitignore)
 ├── start_kitchen_arm.sh        # One-click launch script
 └── start_remibot_system.sh     # One-click launch script (backup / earlier version)
 ```
+
+### Qt Operator Console
+
+The GUI's single source of truth is now
+`src/remibot_console/kitchen_qt/` in this repository. The former standalone
+`peiyuwang1018/remibot-console` repository is archived read-only and should
+not receive further development changes.
+
+Build and launch the GUI independently:
+
+```bash
+cd ~/kitchen_arm_ws
+source /opt/ros/${ROS_DISTRO:-humble}/setup.bash
+colcon build --packages-select remibot_console remibot_bringup
+source install/setup.bash
+
+# Develop the GUI without a live ROS graph or robot hardware
+ros2 run remibot_console kitchen_arm_gui --backend mock
+
+# Connect to this workspace's ROS2 topics and actions
+ros2 run remibot_console kitchen_arm_gui --backend ros2
+```
+
+The embedded MuJoCo viewport is optional. Install it from the workspace root
+only when 3D rendering is required:
+
+```bash
+/usr/bin/python3 -m pip install --user -r requirements-mujoco.txt
+```
+
+ROS2 launch runs the console with the system interpreter
+(`/usr/bin/python3`), so MuJoCo must be installed for that interpreter rather
+than only in a Conda environment or another virtual environment. Without the
+optional package, the console remains usable with its fallback visualization.
 
 ---
 
