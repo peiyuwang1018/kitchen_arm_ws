@@ -36,6 +36,7 @@ from ..backend.base import ArmBackend
 from ..config import CONTROL_MODES, JOINT_LIMITS_RAD, JOINTS, SPEED_LEVELS, TOOLS, UI_HZ
 from ..models import RobotState
 from ..storage import JsonStore
+from .history_panel import HistoryPanel
 from .theme import LIGHT_STYLE_SHEET, STYLE_SHEET
 from .widgets.mujoco_viewport import MujocoViewport
 from .widgets.plot import MultiLinePlot
@@ -92,6 +93,8 @@ class MainWindow(QMainWindow):
         self.resize(desired_w, desired_h)
 
     def closeEvent(self, event) -> None:  # noqa: N802 - Qt API
+        if hasattr(self, "history_panel"):
+            self.history_panel.shutdown()
         self.backend.stop()
         super().closeEvent(event)
 
@@ -105,6 +108,8 @@ class MainWindow(QMainWindow):
         self.tabs = QTabWidget()
         self.tabs.addTab(self._workbench_tab(), "Workbench")
         self.tabs.addTab(self._tuning_tab(), "Motors and Tuning")
+        self.history_panel = HistoryPanel()
+        self.tabs.addTab(self.history_panel, "History")
         self.tabs.addTab(self._logs_tab(), "Logs")
         layout.addWidget(self.tabs, 1)
         self.setCentralWidget(root)
