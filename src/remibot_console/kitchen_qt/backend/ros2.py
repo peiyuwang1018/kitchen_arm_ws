@@ -40,12 +40,14 @@ class Ros2Backend(ArmBackend):
             import rclpy
             from control_msgs.action import FollowJointTrajectory
             from rclpy.action import ActionClient
+            from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
             from rclpy.executors import MultiThreadedExecutor
             from rclpy.duration import Duration
             from sensor_msgs.msg import Joy
             from sensor_msgs.msg import CompressedImage
             from sensor_msgs.msg import Image
             from sensor_msgs.msg import JointState as RosJointState
+            from std_msgs.msg import Bool
             from trajectory_msgs.msg import JointTrajectoryPoint
         except ImportError:
             self.available = False
@@ -68,8 +70,19 @@ class Ros2Backend(ArmBackend):
             rclpy.init(args=None)
             self._owns_rclpy = True
         self.node = rclpy.create_node("remibot_console_backend")
+        ready_qos = QoSProfile(
+            depth=1,
+            reliability=ReliabilityPolicy.RELIABLE,
+            durability=DurabilityPolicy.TRANSIENT_LOCAL,
+        )
         self.joy_sub = self.node.create_subscription(Joy, "/joy", self._joy_callback, 10)
         self.joint_state_sub = self.node.create_subscription(RosJointState, "/joint_states", self._joint_state_callback, 10)
+        self.motors_ready_sub = self.node.create_subscription(
+            Bool,
+            "/arm/motors_ready",
+            self._motors_ready_callback,
+            ready_qos,
+        )
         self.image_subs = [
             self.node.create_subscription(Image, topic, self._image_callback, 2)
             for topic in VISUALIZATION_IMAGE_TOPICS
@@ -225,6 +238,12 @@ class Ros2Backend(ArmBackend):
             self.state.joystick_active = active
             if active:
                 self.state.control_source = "Joystick"
+        self.state_changed.emit()
+
+    def _motors_ready_callback(self, msg) -> None:
+        with self.state.lock:
+            self.state.motors_ready = bool(msg.data)
+        self.state.log(f"Motor readiness: {'ready' if msg.data else 'not ready'}")
         self.state_changed.emit()
 
     def _joint_state_callback(self, msg) -> None:

@@ -142,6 +142,7 @@ class MainWindow(QMainWindow):
         self.world_label = self._pill("World Sim")
         self.hardware_label = self._pill("HW Off")
         self.homing_state_label = self._pill("Home --")
+        self.motors_ready_label = self._pill("Motors Not Ready")
         self.authority_label = self._pill("Auth GUI")
         self.backend_label = self._pill("mock off")
         self.contact_label = self._pill("No Contact")
@@ -163,6 +164,7 @@ class MainWindow(QMainWindow):
             self.world_label,
             self.hardware_label,
             self.homing_state_label,
+            self.motors_ready_label,
             self.backend_label,
             self.mode_combo,
             self.authority_label,
@@ -701,6 +703,9 @@ class MainWindow(QMainWindow):
         self.homing_state_label.setText(f"Home {homing_text}")
         homing_color = ("#66c9a4" if self.dark_theme else "#047857") if snap["homed"] else (("#e8b955" if self.dark_theme else "#9a6700") if snap["homing_active"] else ("#8c99ad" if self.dark_theme else "#667085"))
         self.homing_state_label.setStyleSheet(f"color: {homing_color};")
+        motors_ready_color = ("#66c9a4" if self.dark_theme else "#047857") if snap["motors_ready"] else ("#8c99ad" if self.dark_theme else "#667085")
+        self.motors_ready_label.setText("Motors Ready" if snap["motors_ready"] else "Motors Not Ready")
+        self.motors_ready_label.setStyleSheet(f"color: {motors_ready_color};")
         if hasattr(self, "workbench_homing_summary"):
             self.workbench_homing_summary.setText(homing_text)
             self.workbench_homing_summary.setStyleSheet(f"color: {homing_color};")
