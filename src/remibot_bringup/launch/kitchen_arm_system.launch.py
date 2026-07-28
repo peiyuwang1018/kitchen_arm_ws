@@ -123,6 +123,20 @@ def _system_actions(context, *_args, **_kwargs):
             actions=[
                 Node(
                     package="remibot_console",
+                    executable="data_recorder",
+                    parameters=[
+                        {"output_dir": str(kitchen_ws / "data" / "recordings")}
+                    ],
+                    output="screen",
+                    condition=IfCondition(LaunchConfiguration("start_recorder")),
+                )
+            ],
+        ),
+        TimerAction(
+            period=2.0,
+            actions=[
+                Node(
+                    package="remibot_console",
                     executable="kitchen_arm_gui",
                     arguments=["--backend", "ros2"],
                     output="screen",
@@ -148,6 +162,7 @@ def generate_launch_description():
             DeclareLaunchArgument("start_scene", default_value="true"),
             DeclareLaunchArgument("start_renderer", default_value="true"),
             DeclareLaunchArgument("start_rviz_capture", default_value="false"),
+            DeclareLaunchArgument("start_recorder", default_value="true"),
             DeclareLaunchArgument("start_gui", default_value="true"),
             OpaqueFunction(function=_system_actions),
         ]
