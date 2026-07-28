@@ -95,6 +95,57 @@ ROS2 launch runs the console with the system interpreter
 than only in a Conda environment or another virtual environment. Without the
 optional package, the console remains usable with its fallback visualization.
 
+### Data Recording
+
+The integrated launch starts the event-driven recorder by default. Use the
+launch argument to disable it when recording is not wanted:
+
+```bash
+ros2 launch remibot_bringup kitchen_arm_system.launch.py start_recorder:=true
+# Disable for this launch:
+ros2 launch remibot_bringup kitchen_arm_system.launch.py start_recorder:=false
+```
+
+`start_kitchen_arm.sh` also starts the recorder in its eighth tmux pane. To run
+only the recorder, including a custom output directory, use:
+
+```bash
+ros2 run remibot_console data_recorder --ros-args \
+  -p output_dir:=$HOME/kitchen_arm_ws/data/recordings
+```
+
+Install the MCAP storage plugin and the analysis dependencies before recording:
+
+```bash
+sudo apt install ros-humble-rosbag2-storage-mcap
+/usr/bin/python3 -m pip install --user -r src/remibot_console/requirements.txt
+```
+
+The recorder is idle until a trajectory, joystick session, or manual segment
+begins. Each completed segment lands under `data/recordings/` with
+`segment.mcap` (ROS2 truth source), `segment.parquet` (joint-state table), and
+`metadata.yaml`. Manual boundaries are available through
+`/remibot/recording/start_segment` and `/remibot/recording/end_segment`
+(`std_srvs/srv/Trigger`).
+
+Analyze one segment offline with the system Python used by ROS2:
+
+```bash
+/usr/bin/python3 scripts/analyze_run.py \
+  data/recordings/<segment-directory>
+```
+
+The command prints per-joint statistics and writes `q_ref_vs_actual.png` and
+`effort.png`. In the GUI, open the **History** tab, select a segment, then use
+**Analyze** or **Replay to ROS**. Replay delegates to `ros2 bag play`; **Stop
+replay** terminates that subprocess. Inline MuJoCo playback is not part of this
+iteration.
+
+Storage depends strongly on the rate and payload of discovered `/md/*` topics.
+Budget roughly **100 MB to 1 GB per active recording hour**, measure the actual
+hardware topic mix, and manage retention manually. The recorder does not
+record while idle and does not delete old runs.
+
 ---
 
 ## 4. Script Reference (`scripts/` directory)
