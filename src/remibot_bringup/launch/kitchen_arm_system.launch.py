@@ -61,7 +61,7 @@ def _system_actions(context, *_args, **_kwargs):
                     cmd=[
                         "bash",
                         "-lc",
-                        f"{motor_prefix} && {shlex.quote(python_executable)} {shlex.quote(str(scripts_dir / 'joint4_motor_mapper.py'))}",
+                        f"{motor_prefix} && {shlex.quote(python_executable)} {shlex.quote(str(scripts_dir / 'arm_joint_mapper_filtered.py'))}",
                     ],
                     output="screen",
                     condition=IfCondition(LaunchConfiguration("start_joint4_mapper")),

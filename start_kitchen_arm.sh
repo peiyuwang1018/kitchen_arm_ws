@@ -19,10 +19,10 @@ tmux select-pane -t 0
 tmux split-window -v -t $SESSION
 tmux send-keys -t $SESSION "source /opt/ros/humble/setup.bash && sleep 9 && echo '[3/7] 启动手柄节点...' && ros2 run joy joy_node --ros-args -p device_id:=0" Enter
 
-# 窗格3 右中：Joint4 mapper
+# 窗格3 右中：Arm mapper (filtered)
 tmux select-pane -t 1
 tmux split-window -v -t $SESSION
-tmux send-keys -t $SESSION "source /opt/ros/humble/setup.bash && source $WS/install/setup.bash && source $MOTOR_WS/install/setup.bash && sleep 12 && echo '[4/7] 启动 Joint4 映射...' && $PYTHON $WS/scripts/joint4_motor_mapper.py" Enter
+tmux send-keys -t $SESSION "source /opt/ros/humble/setup.bash && source $WS/install/setup.bash && source $MOTOR_WS/install/setup.bash && sleep 12 && echo '[4/7] 启动 Arm mapper (filtered)...' && $PYTHON $WS/scripts/arm_joint_mapper_filtered.py" Enter
 
 # 窗格4 左下：Joy arm control
 tmux select-pane -t 2
@@ -42,7 +42,7 @@ echo "========================================="
 echo "   Kitchen Arm 启动中（tmux session）"
 echo "   窗格布局："
 echo "   [MoveIt      ] [CANdle       ]"
-echo "   [Joy node    ] [Joint4 map   ]"
+echo "   [Joy node    ] [Arm map (flt)]"
 echo "   [Joy arm ctrl] [Kitchen scene]"
 echo "   [            ] [GUI          ]"
 echo "   Ctrl+B 方向键 切换窗格"
