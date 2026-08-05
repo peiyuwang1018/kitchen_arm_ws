@@ -1,0 +1,21 @@
+"""PS4-style joystick mapping verified against Peiyu's controller."""
+
+BTN_CROSS = 0  # X - go to IDLE (home/init pose)
+BTN_CIRCLE = 1  # Circle - toggle AUTO/MANUAL mode
+BTN_TRIANGLE = 2  # Triangle - go to PREP_POSE
+BTN_SQUARE = 3  # Square - OVER_POT, or exit the STIRRING loop
+BTN_L1 = 4  # Stir clockwise, only in OVER_POT
+BTN_R1 = 5  # Stir counterclockwise, only in OVER_POT
+BTN_SHARE = 8  # Reserved
+BTN_OPTIONS = 9  # EMERGENCY STOP
+BTN_PS = 10  # Reserved; the system may capture it
+BTN_BACK_L = 11  # Reserved; third-party controller back paddle
+BTN_BACK_R = 12  # Reserved; third-party controller back paddle
+
+AXIS_DPAD_H = 6  # -1 LEFT: SPOON; +1 RIGHT: SPATULA
+AXIS_DPAD_V = 7  # -1 UP: GRIPPER; +1 DOWN: undock current tool
+
+AXIS_LEFT_LR = 0  # Manual mode only
+AXIS_LEFT_UD = 1  # Manual mode only
+AXIS_RIGHT_LR = 3  # Manual mode only
+AXIS_RIGHT_UD = 4  # Manual mode only
