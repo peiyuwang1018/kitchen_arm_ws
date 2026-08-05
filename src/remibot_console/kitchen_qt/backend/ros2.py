@@ -302,10 +302,19 @@ class Ros2Backend(ArmBackend, StateBackend):
                 idx = msg.name.index(ros_joint)
                 position = msg.position[idx] if len(msg.position) > idx else self.state.joints[ui_joint].position
                 velocity = msg.velocity[idx] if len(msg.velocity) > idx else 0.0
+                effort = msg.effort[idx] if len(msg.effort) > idx else 0.0
                 old = self.state.joints[ui_joint]
                 self.state.set_joint(
                     ui_joint,
-                    JointState(old.current, float(position), float(velocity), old.temperature, old.voltage, old.fault),
+                    JointState(
+                        old.current,
+                        float(position),
+                        float(velocity),
+                        old.temperature,
+                        old.voltage,
+                        old.fault,
+                        float(effort),
+                    ),
                 )
                 updated = True
             if updated:

@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
     QSizePolicy,
     QScrollArea,
     QSlider,
+    QSplitter,
     QTabWidget,
     QTableWidget,
     QTableWidgetItem,
@@ -37,6 +38,13 @@ from ..config import CONTROL_MODES, JOINT_LIMITS_RAD, JOINTS, SPEED_LEVELS, TOOL
 from ..models import RobotState
 from ..storage import JsonStore
 from .history_panel import HistoryPanel
+from .diagnostics_panel import DiagnosticsPanel
+from .state_graph_panel import StateGraphPanel
+from .system_state_panels import (
+    EmergencyStopPanel,
+    StateControlPanel,
+    SystemStateHeader,
+)
 from .theme import LIGHT_STYLE_SHEET, STYLE_SHEET
 from .widgets.mujoco_viewport import MujocoViewport
 from .widgets.plot import MultiLinePlot
@@ -113,15 +121,45 @@ class MainWindow(QMainWindow):
         layout.setContentsMargins(12, 12, 12, 12)
         layout.setSpacing(10)
         layout.addWidget(self._build_top_bar())
+        if self.state_backend is not None:
+            self.system_state_header = SystemStateHeader(self.state_backend)
+            layout.addWidget(self.system_state_header)
 
         self.tabs = QTabWidget()
         self.tabs.addTab(self._workbench_tab(), "Workbench")
+        if self.state_backend is not None:
+            self.tabs.addTab(self._system_state_tab(), "System State")
         self.tabs.addTab(self._tuning_tab(), "Motors and Tuning")
         self.history_panel = HistoryPanel()
         self.tabs.addTab(self.history_panel, "History")
         self.tabs.addTab(self._logs_tab(), "Logs")
         layout.addWidget(self.tabs, 1)
+        if self.state_backend is not None:
+            self.estop_panel = EmergencyStopPanel(self.state_backend)
+            layout.addWidget(self.estop_panel)
         self.setCentralWidget(root)
+
+    def _system_state_tab(self) -> QWidget:
+        page = QWidget()
+        layout = QHBoxLayout(page)
+        splitter = QSplitter(Qt.Horizontal)
+
+        left = QWidget()
+        left.setMinimumWidth(520)
+        left_layout = QVBoxLayout(left)
+        self.state_control_panel = StateControlPanel(self.state_backend, left)
+        self.diagnostics_panel = DiagnosticsPanel(live_ros=self.backend.name == "ros2")
+        left_layout.addWidget(self.state_control_panel, 3)
+        left_layout.addWidget(self.diagnostics_panel, 2)
+        splitter.addWidget(left)
+
+        self.state_graph_panel = StateGraphPanel(self.state_backend)
+        splitter.addWidget(self.state_graph_panel)
+        splitter.setStretchFactor(0, 2)
+        splitter.setStretchFactor(1, 3)
+        splitter.setSizes([600, 1000])
+        layout.addWidget(splitter)
+        return page
 
     def _panel(self, title: str | None = None) -> tuple[QFrame, QVBoxLayout]:
         frame = QFrame()
@@ -171,8 +209,14 @@ class MainWindow(QMainWindow):
         self.theme_button = QPushButton("Light")
         self.theme_button.clicked.connect(self._toggle_theme)
         estop = QPushButton("E-STOP")
+        self.top_estop_button = estop
         estop.setObjectName("Danger")
-        estop.clicked.connect(lambda: self.backend.set_estop(not self.state.snapshot()["estop"]))
+        if self.state_backend is not None:
+            estop.clicked.connect(self.state_backend.request_estop)
+        else:
+            estop.clicked.connect(
+                lambda: self.backend.set_estop(not self.state.snapshot()["estop"])
+            )
 
         for widget in [
             self.world_label,
@@ -707,6 +751,8 @@ class MainWindow(QMainWindow):
 
     def refresh(self) -> None:
         snap = self.state.snapshot()
+        if hasattr(self, "diagnostics_panel"):
+            self.diagnostics_panel.update_robot_state(snap)
         self.status_label.setText(snap["status"])
         self.status_label.setStyleSheet(f"color: {self._state_color(STATUS_COLORS, LIGHT_STATUS_COLORS, snap['status'])};")
         self.world_label.setText(f"World {self._short_world(snap['world'])}")

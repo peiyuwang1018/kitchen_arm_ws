@@ -55,6 +55,11 @@ QPushButton:hover {
 QPushButton:pressed {
     background: #3f8cd7;
 }
+QPushButton:disabled {
+    background: #2b3340;
+    border-color: #3b4657;
+    color: #727f92;
+}
 QPushButton#Danger {
     background: #b83b42;
     border-color: #d6555c;
@@ -173,6 +178,11 @@ QPushButton:hover {
 }
 QPushButton:pressed {
     background: #19558f;
+}
+QPushButton:disabled {
+    background: #e1e6ed;
+    border-color: #c8d0dc;
+    color: #8994a6;
 }
 QPushButton#Danger {
     background: #c94852;
