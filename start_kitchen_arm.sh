@@ -1,56 +1,161 @@
 #!/bin/bash
+set -euo pipefail
+
 SESSION="kitchen_arm"
-WS=~/kitchen_arm_ws
-MOTOR_WS=~/motor_test_ws
-PYTHON=/usr/bin/python3
+WS="${HOME}/kitchen_arm_ws"
+MOTOR_WS="${HOME}/motor_test_ws"
+PYTHON="/usr/bin/python3"
+PROFILE="${1:-hardware}"
+DRY_RUN="${REMIBOT_TMUX_DRY_RUN:-false}"
 
-tmux kill-session -t $SESSION 2>/dev/null
-tmux new-session -d -s $SESSION -x 220 -y 50
+PROFILE_OUTPUT="$(
+    PYTHONPATH="${WS}/src/remibot_bringup" "${PYTHON}" - "${PROFILE}" <<'PY'
+import sys
 
-# 窗格0 左上：MoveIt
-tmux send-keys -t $SESSION "source /opt/ros/humble/setup.bash && source $WS/install/setup.bash && echo '[1/8] 启动 MoveIt...' && ros2 launch kitchen_arm_moveit_config demo.launch.py" Enter
+from remibot_bringup.profile import get_profile
 
-# 窗格1 右上：CANdle
-tmux split-window -h -t $SESSION
-tmux send-keys -t $SESSION "source /opt/ros/humble/setup.bash && source $MOTOR_WS/install/setup.bash && echo '[2/8] 启动 CANdle...' && ros2 run candle_ros2 candle_container" Enter
+try:
+    selected = get_profile(sys.argv[1])
+except ValueError as exc:
+    print(exc, file=sys.stderr)
+    raise SystemExit(2)
 
-# 窗格2 左中：Joy node
-tmux select-pane -t 0
-tmux split-window -v -t $SESSION
-tmux send-keys -t $SESSION "source /opt/ros/humble/setup.bash && sleep 9 && echo '[3/8] 启动手柄节点...' && ros2 run joy joy_node --ros-args -p device_id:=0" Enter
+for key, value in selected.items():
+    if isinstance(value, bool):
+        value = "true" if value else "false"
+    print(f"{key}={value}")
+PY
+)"
 
-# 窗格3 右中：Arm mapper (filtered)
-tmux select-pane -t 1
-tmux split-window -v -t $SESSION
-tmux send-keys -t $SESSION "source /opt/ros/humble/setup.bash && source $WS/install/setup.bash && source $MOTOR_WS/install/setup.bash && sleep 12 && echo '[4/8] 启动 Arm mapper (filtered)...' && $PYTHON $WS/scripts/arm_joint_mapper_filtered.py" Enter
+declare -A FLAGS
+while IFS="=" read -r key value; do
+    FLAGS["${key}"]="${value}"
+done <<< "${PROFILE_OUTPUT}"
 
-# 窗格4 左下：Joy arm control
-tmux select-pane -t 2
-tmux split-window -v -t $SESSION
-tmux send-keys -t $SESSION "source /opt/ros/humble/setup.bash && source $WS/install/setup.bash && sleep 10 && echo '[5/8] 启动手柄控制...' && $PYTHON $WS/scripts/joy_arm_control.py" Enter
+enabled() {
+    [[ "${FLAGS[$1]}" == "true" ]]
+}
 
-# 窗格5 右下：Kitchen Scene
-tmux select-pane -t 3
-tmux split-window -v -t $SESSION
-tmux send-keys -t $SESSION "source /opt/ros/humble/setup.bash && source $WS/install/setup.bash && sleep 8 && echo '[6/8] 加载厨房场景...' && $PYTHON $WS/scripts/kitchen_scene.py" Enter
+KITCHEN_PREFIX="source /opt/ros/humble/setup.bash && source ${WS}/install/setup.bash"
+MOTOR_PREFIX="${KITCHEN_PREFIX} && source ${MOTOR_WS}/install/setup.bash"
+PANE_COUNT=0
+PANE_LABELS=()
 
-# 窗格6 右下：GUI
-tmux split-window -v -t $SESSION
-tmux send-keys -t $SESSION "source /opt/ros/humble/setup.bash && source $WS/install/setup.bash && sleep 10 && echo '[7/8] 启动操作台 GUI...' && ros2 run remibot_console kitchen_arm_gui --backend ros2" Enter
+if [[ "${DRY_RUN}" != "true" ]]; then
+    tmux kill-session -t "${SESSION}" 2>/dev/null || true
+fi
 
-# 窗格7 右下：Data recorder
-tmux split-window -v -t $SESSION
-tmux send-keys -t $SESSION "source /opt/ros/humble/setup.bash && source $WS/install/setup.bash && sleep 2 && echo '[8/8] 启动数据记录器...' && ros2 run remibot_console data_recorder --ros-args -p output_dir:=$WS/data/recordings" Enter
+add_pane() {
+    local label="$1"
+    local command="$2"
+    local pane_id
+    if [[ "${DRY_RUN}" != "true" ]]; then
+        if (( PANE_COUNT == 0 )); then
+            tmux new-session -d -s "${SESSION}" -x 220 -y 50
+            pane_id="$(tmux display-message -p -t "${SESSION}" '#{pane_id}')"
+        else
+            pane_id="$(tmux split-window -P -F '#{pane_id}' -t "${SESSION}")"
+            tmux select-layout -t "${SESSION}" tiled >/dev/null
+        fi
+    fi
+    PANE_LABELS+=("${label}")
+    PANE_COUNT=$((PANE_COUNT + 1))
+    if [[ "${DRY_RUN}" == "true" ]]; then
+        printf "PLAN pane=%d label=%s command=%s\n" \
+            "${PANE_COUNT}" "${label}" "${command}"
+    else
+        tmux send-keys -t "${pane_id}" "${command}" Enter
+    fi
+}
+
+echo "Active profile: ${PROFILE}"
+echo "Controller: ${FLAGS[controller_type]} | GUI backend: ${FLAGS[gui_backend]}"
+
+if enabled start_moveit; then
+    case "${FLAGS[controller_type]}" in
+        fake_hardware)
+            MOVEIT_COMMAND="${KITCHEN_PREFIX} && ros2 launch kitchen_arm_moveit_config demo.launch.py"
+            ;;
+        mujoco)
+            echo "WARNING: MuJoCo bridge is deferred; preview uses fake_hardware."
+            MOVEIT_COMMAND="${KITCHEN_PREFIX} && ros2 launch kitchen_arm_moveit_config demo.launch.py"
+            ;;
+        candle|none)
+            MOVEIT_COMMAND="${KITCHEN_PREFIX} && (ros2 launch kitchen_arm_moveit_config rsp.launch.py &) && (ros2 launch kitchen_arm_moveit_config static_virtual_joint_tfs.launch.py &) && (ros2 launch kitchen_arm_moveit_config moveit_rviz.launch.py &) && ros2 launch kitchen_arm_moveit_config move_group.launch.py"
+            ;;
+    esac
+    add_pane "MoveIt (${FLAGS[controller_type]})" "${MOVEIT_COMMAND}"
+fi
+
+if enabled start_candle && enabled start_motor_init; then
+    add_pane "CANdle + motor init" \
+        "${MOTOR_PREFIX} && echo '启动 CANdle + motor init...' && (ros2 run candle_ros2 candle_container &) && sleep 2 && ${PYTHON} ${WS}/scripts/motor_init.py"
+elif enabled start_candle; then
+    add_pane "CANdle" \
+        "${MOTOR_PREFIX} && echo '启动 CANdle...' && ros2 run candle_ros2 candle_container"
+elif enabled start_motor_init; then
+    add_pane "Motor init" \
+        "${MOTOR_PREFIX} && echo '启动 motor init...' && ${PYTHON} ${WS}/scripts/motor_init.py"
+fi
+
+if enabled start_mapper && enabled start_trajectory_bridge; then
+    add_pane "Mapper + trajectory bridge" \
+        "${MOTOR_PREFIX} && echo '启动 mapper + trajectory bridge...' && (sleep 10 && ${PYTHON} ${WS}/scripts/trajectory_bridge.py &) && sleep 12 && ${PYTHON} ${WS}/scripts/arm_joint_mapper_filtered.py"
+elif enabled start_mapper; then
+    add_pane "Arm mapper (filtered)" \
+        "${MOTOR_PREFIX} && sleep 12 && echo '启动 Arm mapper (filtered)...' && ${PYTHON} ${WS}/scripts/arm_joint_mapper_filtered.py"
+elif enabled start_trajectory_bridge; then
+    add_pane "Trajectory bridge" \
+        "${KITCHEN_PREFIX} && sleep 10 && echo '启动 trajectory bridge...' && ${PYTHON} ${WS}/scripts/trajectory_bridge.py"
+fi
+
+if enabled start_joy_node; then
+    add_pane "Joy node" \
+        "source /opt/ros/humble/setup.bash && sleep 9 && echo '启动手柄节点...' && ros2 run joy joy_node --ros-args -p device_id:=0"
+fi
+
+if enabled start_joy_arm_control; then
+    add_pane "Joy arm control" \
+        "${KITCHEN_PREFIX} && sleep 10 && echo '启动手柄控制...' && ${PYTHON} ${WS}/scripts/joy_arm_control.py"
+fi
+
+if enabled start_kitchen_scene; then
+    add_pane "Kitchen scene" \
+        "${KITCHEN_PREFIX} && sleep 8 && echo '加载厨房场景...' && ${PYTHON} ${WS}/scripts/kitchen_scene.py"
+fi
+
+if enabled start_recorder; then
+    add_pane "Data recorder" \
+        "${KITCHEN_PREFIX} && sleep 2 && echo '启动数据记录器...' && ros2 run remibot_console data_recorder --ros-args -p output_dir:=${WS}/data/recordings"
+fi
+
+if enabled start_gui; then
+    add_pane "GUI (${FLAGS[gui_backend]})" \
+        "${KITCHEN_PREFIX} && sleep 10 && echo '启动操作台 GUI...' && ros2 run remibot_console kitchen_arm_gui --backend ${FLAGS[gui_backend]}"
+fi
+
+if (( PANE_COUNT == 0 )); then
+    echo "Profile ${PROFILE} does not enable any tmux pane." >&2
+    exit 2
+fi
 
 echo "========================================="
 echo "   Kitchen Arm 启动中（tmux session）"
-echo "   窗格布局："
-echo "   [MoveIt      ] [CANdle       ]"
-echo "   [Joy node    ] [Arm map (flt)]"
-echo "   [Joy arm ctrl] [Kitchen scene]"
-echo "   [            ] [GUI          ]"
-echo "   [            ] [Data recorder]"
+echo "   Active profile: ${PROFILE}"
+echo "   窗格布局（tmux tiled）："
+for ((index = 0; index < PANE_COUNT; index += 2)); do
+    left="${PANE_LABELS[index]}"
+    right=""
+    if (( index + 1 < PANE_COUNT )); then
+        right="${PANE_LABELS[index + 1]}"
+    fi
+    printf "   [%-28s] [%-28s]\n" "${left}" "${right}"
+done
 echo "   Ctrl+B 方向键 切换窗格"
 echo "   Ctrl+B D      退出但保持运行"
 echo "========================================="
-tmux attach-session -t $SESSION
+if [[ "${DRY_RUN}" == "true" ]]; then
+    echo "Dry run complete: ${PANE_COUNT} pane(s)."
+else
+    tmux attach-session -t "${SESSION}"
+fi
