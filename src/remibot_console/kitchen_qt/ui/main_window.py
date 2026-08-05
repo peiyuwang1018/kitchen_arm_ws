@@ -32,7 +32,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ..backend.base import ArmBackend
+from ..backend.base import ArmBackend, StateBackend
 from ..config import CONTROL_MODES, JOINT_LIMITS_RAD, JOINTS, SPEED_LEVELS, TOOLS, UI_HZ
 from ..models import RobotState
 from ..storage import JsonStore
@@ -57,10 +57,19 @@ LIGHT_CONTACT_COLORS = {"No Contact": "#047857", "Contact": "#9a6700", "Wedged":
 
 
 class MainWindow(QMainWindow):
-    def __init__(self, state: RobotState, backend: ArmBackend, store: JsonStore, data_dir: Path, mjcf_path: str | None = None) -> None:
+    def __init__(
+        self,
+        state: RobotState,
+        backend: ArmBackend,
+        store: JsonStore,
+        data_dir: Path,
+        mjcf_path: str | None = None,
+        state_backend: StateBackend | None = None,
+    ) -> None:
         super().__init__()
         self.state = state
         self.backend = backend
+        self.state_backend = state_backend
         self.store = store
         self.data_dir = data_dir
         self.mjcf_path = mjcf_path

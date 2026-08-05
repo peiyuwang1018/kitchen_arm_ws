@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from abc import abstractmethod
-from typing import Any
+from dataclasses import dataclass
+from typing import Any, Callable
 
 from PySide6.QtCore import QObject, Signal
 
@@ -72,4 +73,44 @@ class ArmBackend(QObject):
 
     @abstractmethod
     def identify_tool(self, tool: str) -> None:
+        raise NotImplementedError
+
+
+@dataclass(frozen=True)
+class SystemStateSnapshot:
+    layer2_state: str
+    layer3_state: str | None
+    current_tool: int
+    mode: str
+    emergency_stop: bool
+
+
+StateCallback = Callable[[SystemStateSnapshot], None]
+
+
+class StateBackend(QObject):
+    """State-machine interface shared by mock and future ROS2 drivers."""
+
+    @abstractmethod
+    def request_transition(self, target_state: str) -> tuple[bool, str]:
+        raise NotImplementedError
+
+    @abstractmethod
+    def request_estop(self) -> tuple[bool, str]:
+        raise NotImplementedError
+
+    @abstractmethod
+    def reset_from_estop(self) -> tuple[bool, str]:
+        raise NotImplementedError
+
+    @abstractmethod
+    def toggle_mode(self) -> tuple[bool, str]:
+        raise NotImplementedError
+
+    @abstractmethod
+    def subscribe_state(self, callback: StateCallback) -> None:
+        raise NotImplementedError
+
+    @abstractmethod
+    def state_snapshot(self) -> SystemStateSnapshot:
         raise NotImplementedError

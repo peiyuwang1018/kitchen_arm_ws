@@ -8,7 +8,7 @@ from pathlib import Path
 
 from PySide6.QtWidgets import QApplication
 
-from .backend import MockBackend, Ros2Backend
+from .backend import MockBackend, MockStateDriver, Ros2Backend
 from .config import DEFAULT_DATA_DIR, find_mjcf
 from .models import RobotState
 from .storage import JsonStore
@@ -35,6 +35,14 @@ def main(argv: list[str] | None = None) -> int:
     else:
         state.log("MuJoCo MJCF not configured; visualization uses available fallback streams")
     backend = MockBackend(state) if args.backend == "mock" else Ros2Backend(state)
-    window = MainWindow(state, backend, store, args.data_dir, mjcf_path)
+    state_backend = MockStateDriver() if args.backend == "mock" else backend
+    window = MainWindow(
+        state,
+        backend,
+        store,
+        args.data_dir,
+        mjcf_path,
+        state_backend=state_backend,
+    )
     window.show()
     return app.exec()
