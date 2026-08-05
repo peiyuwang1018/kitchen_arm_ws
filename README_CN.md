@@ -92,6 +92,52 @@ ROS2 launch 使用系统解释器（`/usr/bin/python3`）启动操作台，因�
 必须安装到该解释器环境中，不能只安装在 Conda 或其他虚拟环境里。未安装该可选包时，
 操作台仍可使用 fallback 可视化。
 
+### 数据录制
+
+集成 launch 默认启动事件驱动的数据记录器。可用 launch 参数按次关闭：
+
+```bash
+ros2 launch remibot_bringup kitchen_arm_system.launch.py start_recorder:=true
+# 本次启动不录制：
+ros2 launch remibot_bringup kitchen_arm_system.launch.py start_recorder:=false
+```
+
+`start_kitchen_arm.sh` 也会在第八个 tmux 窗格启动记录器。若只需单独运行记录器，
+并指定输出目录：
+
+```bash
+ros2 run remibot_console data_recorder --ros-args \
+  -p output_dir:=$HOME/kitchen_arm_ws/data/recordings
+```
+
+录制前安装 MCAP storage plugin 和分析依赖：
+
+```bash
+sudo apt install ros-humble-rosbag2-storage-mcap
+/usr/bin/python3 -m pip install --user -r src/remibot_console/requirements.txt
+```
+
+记录器只在轨迹执行、连续手柄操作或手动分段期间写盘，空闲时不持续录制。每个完成的
+分段位于 `data/recordings/`，包含 `segment.mcap`（ROS2 主真值）、
+`segment.parquet`（关节状态表格）和 `metadata.yaml`。手动分段可调用
+`/remibot/recording/start_segment` 和 `/remibot/recording/end_segment`
+（`std_srvs/srv/Trigger`）。
+
+用 ROS2 所在的系统 Python 离线分析一个分段：
+
+```bash
+/usr/bin/python3 scripts/analyze_run.py \
+  data/recordings/<分段目录>
+```
+
+命令会输出逐关节统计，并生成 `q_ref_vs_actual.png` 和 `effort.png`。GUI 中可打开
+**History** 页签，选择分段后使用 **Analyze** 或 **Replay to ROS**；回放直接委托给
+`ros2 bag play`，**Stop replay** 会终止该子进程。本轮不在 MuJoCo 视口内做内联回放。
+
+存储增长主要取决于运行时发现的 `/md/*` 话题频率和消息大小。可先按每个实际录制小时
+约 **100 MB–1 GB** 预留空间，再根据实体系统的话题组合实测调整，并手动管理保留策略。
+记录器空闲时不写盘，也不会自动删除旧数据。
+
 ---
 
 ## 4. 脚本说明（`scripts/` 目录）

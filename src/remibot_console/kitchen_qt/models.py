@@ -48,6 +48,7 @@ class RobotState:
         self.connected = False
         self.world = "SimulationOnly"
         self.hardware = "Disconnected"
+        self.motors_ready = False
         self.homed = False
         self.status = "READY"
         self.mode = "Position PID"
@@ -104,6 +105,7 @@ class RobotState:
                 "connected": self.connected,
                 "world": self.world,
                 "hardware": self.hardware,
+                "motors_ready": self.motors_ready,
                 "homed": self.homed,
                 "status": self.status,
                 "mode": self.mode,

@@ -16,6 +16,17 @@ Scope:
 This iteration documents mismatches only. No backend or control-node code was
 changed.
 
+## Iteration 2 status update
+
+The `/arm/motors_ready` gap described below was resolved in
+[Iteration 2 PR #2](https://github.com/peiyuwang1018/kitchen_arm_ws/pull/2).
+The GUI now stores readiness separately from homing state and subscribes with
+depth 1, reliable reliability, and transient-local durability. Synthetic
+publisher-first and GUI-first tests both passed within two seconds; physical
+`motor_init.py` verification remains pending until the arm repair is complete.
+The remainder of this document is retained as the original Iteration 1 audit
+record.
+
 ## Result
 
 Three of the four required interfaces match. One gap was found:
@@ -26,7 +37,7 @@ Three of the four required interfaces match. One gap was found:
 | Joint state | `sensor_msgs/msg/JointState` on `/joint_states` | Subscription on the expected name with depth-10 default QoS | `trajectory_bridge.py` publishes the expected type/name with depth-10 default QoS | Match |
 | Trajectory action | `control_msgs/action/FollowJointTrajectory` on `/arm_controller/follow_joint_trajectory` | Action client uses the expected type/name | `trajectory_bridge.py` serves the expected type/name | Match |
 | Joystick | `sensor_msgs/msg/Joy` on `/joy` | Subscription on the expected name with depth-10 default QoS | Humble `joy_node` publishes the expected type/name with reliable, volatile QoS | Match |
-| Motor readiness | `std_msgs/msg/Bool` on `/arm/motors_ready`, reliable + transient-local, depth 1 | No subscription | `motor_init.py` publishes with reliable + transient-local QoS, depth 1 | **Gap** |
+| Motor readiness | `std_msgs/msg/Bool` on `/arm/motors_ready`, reliable + transient-local, depth 1 | No subscription at audit time | `motor_init.py` publishes with reliable + transient-local QoS, depth 1 | **Resolved in Iteration 2** |
 
 ## Evidence by interface
 
@@ -164,4 +175,3 @@ Suggested Iteration 2 fix:
    not necessarily the same concept.
 4. Add a late-join test: publish readiness before starting the backend and
    verify the GUI receives the retained sample.
-
