@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from threading import Thread
+from time import monotonic
 from typing import Any
 from datetime import datetime
 
@@ -13,6 +14,10 @@ from ..config import JOINTS, ROS_JOINT_NAMES, VISUALIZATION_COMPRESSED_IMAGE_TOP
 from ..models import JointState
 from ..models import RobotState
 from .base import ArmBackend, StateBackend, StateCallback, SystemStateSnapshot
+
+
+JOY_DEADZONE = 0.05
+JOY_LINK_TIMEOUT_S = 3.0
 
 
 class Ros2Backend(ArmBackend, StateBackend):
@@ -33,6 +38,10 @@ class Ros2Backend(ArmBackend, StateBackend):
         self.preview_timer = QTimer(self)
         self.preview_timer.setInterval(100)
         self.preview_timer.timeout.connect(self._publish_preview_joint_state)
+        self.joy_heartbeat_timer = QTimer(self)
+        self.joy_heartbeat_timer.setInterval(250)
+        self.joy_heartbeat_timer.timeout.connect(self._update_joy_heartbeat)
+        self._last_joy_message_at: float | None = None
         self._owns_rclpy = False
         self.system_state = "BOOT"
         self.substate: str | None = None
@@ -107,6 +116,7 @@ class Ros2Backend(ArmBackend, StateBackend):
             self.state.hardware = "ROS graph"
         self.available = True
         self.state.set_backend(self.name, True)
+        self.joy_heartbeat_timer.start()
         self.state.log("ROS2 backend started; GUI commands use trajectory action when available")
         self.state.log(
             "Visualization image stream listening on: "
@@ -116,6 +126,7 @@ class Ros2Backend(ArmBackend, StateBackend):
 
     def stop(self) -> None:
         self.preview_timer.stop()
+        self.joy_heartbeat_timer.stop()
         if self.executor is not None:
             self.executor.shutdown()
         if self.executor_thread is not None:
@@ -177,8 +188,6 @@ class Ros2Backend(ArmBackend, StateBackend):
     def request_control_authority(self, source: str) -> None:
         with self.state.lock:
             self.state.control_source = source
-            if source == "Joystick":
-                self.state.joystick_connected = True
         self.state.log(f"Control authority requested: {source}")
         if source == "Joystick":
             self.state.log("Joystick authority requires joy_arm_control or an arbitration node to be running", "WARN")
@@ -279,13 +288,30 @@ class Ros2Backend(ArmBackend, StateBackend):
             self.state_changed.emit()
 
     def _joy_callback(self, msg) -> None:
-        active = any(abs(value) > 0.05 for value in msg.axes) or any(bool(value) for value in msg.buttons)
+        active = any(abs(value) > JOY_DEADZONE for value in msg.axes) or any(
+            bool(value) for value in msg.buttons
+        )
         with self.state.lock:
+            self._last_joy_message_at = monotonic()
             self.state.joystick_connected = True
             self.state.joystick_active = active
             if active:
                 self.state.control_source = "Joystick"
         self.state_changed.emit()
+
+    def _update_joy_heartbeat(self) -> None:
+        with self.state.lock:
+            connected = (
+                self._last_joy_message_at is not None
+                and monotonic() - self._last_joy_message_at <= JOY_LINK_TIMEOUT_S
+            )
+            changed = self.state.joystick_connected != connected
+            self.state.joystick_connected = connected
+            if not connected and self.state.joystick_active:
+                self.state.joystick_active = False
+                changed = True
+        if changed:
+            self.state_changed.emit()
 
     def _motors_ready_callback(self, msg) -> None:
         with self.state.lock:
