@@ -654,7 +654,7 @@ class MainWindow(QMainWindow):
     def _tuning_tab(self) -> QWidget:
         page = QWidget()
         layout = QHBoxLayout(page)
-        left, left_layout = self._panel("PID Parameters")
+        left, left_layout = self._panel("PID Template Values (not device readback)")
         self.pid_joint = QComboBox()
         self.pid_joint.addItems(JOINTS)
         self.pid_kp = self._spin(18.0, 0.0, 500.0)
