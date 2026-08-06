@@ -12,10 +12,10 @@ from PySide6.QtGui import QImage
 from ..config import JOINTS, ROS_JOINT_NAMES, VISUALIZATION_COMPRESSED_IMAGE_TOPICS, VISUALIZATION_IMAGE_TOPICS
 from ..models import JointState
 from ..models import RobotState
-from .base import ArmBackend
+from .base import ArmBackend, StateBackend, StateCallback, SystemStateSnapshot
 
 
-class Ros2Backend(ArmBackend):
+class Ros2Backend(ArmBackend, StateBackend):
     name = "ros2"
 
     def __init__(self, state: RobotState) -> None:
@@ -34,6 +34,12 @@ class Ros2Backend(ArmBackend):
         self.preview_timer.setInterval(100)
         self.preview_timer.timeout.connect(self._publish_preview_joint_state)
         self._owns_rclpy = False
+        self.system_state = "BOOT"
+        self.substate: str | None = None
+        self.current_tool = 0
+        self.system_mode = "AUTO"
+        self.system_estop = False
+        self._state_callbacks: list[StateCallback] = []
 
     def start(self) -> None:
         try:
@@ -120,6 +126,47 @@ class Ros2Backend(ArmBackend):
             self.rclpy.shutdown()
         self.state.set_backend(self.name, False)
         self.state_changed.emit()
+
+    def request_transition(self, target_state: str) -> tuple[bool, str]:
+        reason = (
+            "The real ROS2 state manager is deferred to Iteration 3b; "
+            f"transition to {target_state} was not sent"
+        )
+        self.state.log(reason, "WARN")
+        self.state_changed.emit()
+        return False, reason
+
+    def request_estop(self) -> tuple[bool, str]:
+        reason = "The real ROS2 ESTOP request path is deferred to Iteration 3b"
+        self.state.log(reason, "WARN")
+        self.state_changed.emit()
+        return False, reason
+
+    def reset_from_estop(self) -> tuple[bool, str]:
+        reason = "The real ROS2 ESTOP reset path is deferred to Iteration 3b"
+        self.state.log(reason, "WARN")
+        self.state_changed.emit()
+        return False, reason
+
+    def toggle_mode(self) -> tuple[bool, str]:
+        reason = "The real ROS2 mode-manager is deferred to Iteration 3b"
+        self.state.log(reason, "WARN")
+        self.state_changed.emit()
+        return False, reason
+
+    def subscribe_state(self, callback: StateCallback) -> None:
+        if callback not in self._state_callbacks:
+            self._state_callbacks.append(callback)
+        callback(self.state_snapshot())
+
+    def state_snapshot(self) -> SystemStateSnapshot:
+        return SystemStateSnapshot(
+            layer2_state=self.system_state,
+            layer3_state=self.substate,
+            current_tool=self.current_tool,
+            mode=self.system_mode,
+            emergency_stop=self.system_estop,
+        )
 
     def set_estop(self, enabled: bool) -> None:
         self._todo(f"publish/request estop={enabled}")
@@ -255,10 +302,19 @@ class Ros2Backend(ArmBackend):
                 idx = msg.name.index(ros_joint)
                 position = msg.position[idx] if len(msg.position) > idx else self.state.joints[ui_joint].position
                 velocity = msg.velocity[idx] if len(msg.velocity) > idx else 0.0
+                effort = msg.effort[idx] if len(msg.effort) > idx else 0.0
                 old = self.state.joints[ui_joint]
                 self.state.set_joint(
                     ui_joint,
-                    JointState(old.current, float(position), float(velocity), old.temperature, old.voltage, old.fault),
+                    JointState(
+                        old.current,
+                        float(position),
+                        float(velocity),
+                        old.temperature,
+                        old.voltage,
+                        old.fault,
+                        float(effort),
+                    ),
                 )
                 updated = True
             if updated:

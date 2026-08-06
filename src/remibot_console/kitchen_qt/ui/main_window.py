@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
     QSizePolicy,
     QScrollArea,
     QSlider,
+    QSplitter,
     QTabWidget,
     QTableWidget,
     QTableWidgetItem,
@@ -32,11 +33,18 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ..backend.base import ArmBackend
+from ..backend.base import ArmBackend, StateBackend
 from ..config import CONTROL_MODES, JOINT_LIMITS_RAD, JOINTS, SPEED_LEVELS, TOOLS, UI_HZ
 from ..models import RobotState
 from ..storage import JsonStore
 from .history_panel import HistoryPanel
+from .diagnostics_panel import DiagnosticsPanel
+from .state_graph_panel import StateGraphPanel
+from .system_state_panels import (
+    EmergencyStopPanel,
+    StateControlPanel,
+    SystemStateHeader,
+)
 from .theme import LIGHT_STYLE_SHEET, STYLE_SHEET
 from .widgets.mujoco_viewport import MujocoViewport
 from .widgets.plot import MultiLinePlot
@@ -57,10 +65,19 @@ LIGHT_CONTACT_COLORS = {"No Contact": "#047857", "Contact": "#9a6700", "Wedged":
 
 
 class MainWindow(QMainWindow):
-    def __init__(self, state: RobotState, backend: ArmBackend, store: JsonStore, data_dir: Path, mjcf_path: str | None = None) -> None:
+    def __init__(
+        self,
+        state: RobotState,
+        backend: ArmBackend,
+        store: JsonStore,
+        data_dir: Path,
+        mjcf_path: str | None = None,
+        state_backend: StateBackend | None = None,
+    ) -> None:
         super().__init__()
         self.state = state
         self.backend = backend
+        self.state_backend = state_backend
         self.store = store
         self.data_dir = data_dir
         self.mjcf_path = mjcf_path
@@ -104,15 +121,48 @@ class MainWindow(QMainWindow):
         layout.setContentsMargins(12, 12, 12, 12)
         layout.setSpacing(10)
         layout.addWidget(self._build_top_bar())
+        if self.state_backend is not None:
+            self.system_state_header = SystemStateHeader(self.state_backend)
+            layout.addWidget(self.system_state_header)
 
         self.tabs = QTabWidget()
         self.tabs.addTab(self._workbench_tab(), "Workbench")
+        if self.state_backend is not None:
+            self.system_state_page = self._system_state_tab()
+            self.tabs.addTab(self.system_state_page, "System State")
         self.tabs.addTab(self._tuning_tab(), "Motors and Tuning")
         self.history_panel = HistoryPanel()
         self.tabs.addTab(self.history_panel, "History")
         self.tabs.addTab(self._logs_tab(), "Logs")
+        if self.state_backend is not None and self.backend.name == "mock":
+            self.tabs.setCurrentWidget(self.system_state_page)
         layout.addWidget(self.tabs, 1)
+        if self.state_backend is not None:
+            self.estop_panel = EmergencyStopPanel(self.state_backend)
+            layout.addWidget(self.estop_panel)
         self.setCentralWidget(root)
+
+    def _system_state_tab(self) -> QWidget:
+        page = QWidget()
+        layout = QHBoxLayout(page)
+        splitter = QSplitter(Qt.Horizontal)
+
+        left = QWidget()
+        left.setMinimumWidth(520)
+        left_layout = QVBoxLayout(left)
+        self.state_control_panel = StateControlPanel(self.state_backend, left)
+        self.diagnostics_panel = DiagnosticsPanel(live_ros=self.backend.name == "ros2")
+        left_layout.addWidget(self.state_control_panel, 3)
+        left_layout.addWidget(self.diagnostics_panel, 2)
+        splitter.addWidget(left)
+
+        self.state_graph_panel = StateGraphPanel(self.state_backend)
+        splitter.addWidget(self.state_graph_panel)
+        splitter.setStretchFactor(0, 2)
+        splitter.setStretchFactor(1, 3)
+        splitter.setSizes([600, 1000])
+        layout.addWidget(splitter)
+        return page
 
     def _panel(self, title: str | None = None) -> tuple[QFrame, QVBoxLayout]:
         frame = QFrame()
@@ -152,18 +202,12 @@ class MainWindow(QMainWindow):
         self.backend_label = self._pill("mock off")
         self.contact_label = self._pill("No Contact")
         self.mode_combo = QComboBox()
-        self.mode_combo.addItems(CONTROL_MODES)
-        self.mode_combo.setMaximumWidth(128)
-        self.mode_combo.currentTextChanged.connect(self.backend.request_mode)
-        self.tool_combo = QComboBox()
-        self.tool_combo.addItems(TOOLS)
-        self.tool_combo.setMaximumWidth(104)
-        self.tool_combo.currentTextChanged.connect(self._set_tool)
+        for mode in CONTROL_MODES:
+            self.mode_combo.addItem(f"Motor: {mode}", mode)
+        self.mode_combo.setMaximumWidth(190)
+        self.mode_combo.currentIndexChanged.connect(self._request_motor_mode)
         self.theme_button = QPushButton("Light")
         self.theme_button.clicked.connect(self._toggle_theme)
-        estop = QPushButton("E-STOP")
-        estop.setObjectName("Danger")
-        estop.clicked.connect(lambda: self.backend.set_estop(not self.state.snapshot()["estop"]))
 
         for widget in [
             self.world_label,
@@ -173,7 +217,6 @@ class MainWindow(QMainWindow):
             self.backend_label,
             self.mode_combo,
             self.authority_label,
-            self.tool_combo,
             self.contact_label,
         ]:
             widget.setMinimumWidth(0)
@@ -182,7 +225,6 @@ class MainWindow(QMainWindow):
             layout.addWidget(widget)
         layout.addStretch(1)
         layout.addWidget(self.theme_button)
-        layout.addWidget(estop)
         return bar
 
     def _pill(self, text: str) -> QLabel:
@@ -698,6 +740,8 @@ class MainWindow(QMainWindow):
 
     def refresh(self) -> None:
         snap = self.state.snapshot()
+        if hasattr(self, "diagnostics_panel"):
+            self.diagnostics_panel.update_robot_state(snap)
         self.status_label.setText(snap["status"])
         self.status_label.setStyleSheet(f"color: {self._state_color(STATUS_COLORS, LIGHT_STATUS_COLORS, snap['status'])};")
         self.world_label.setText(f"World {self._short_world(snap['world'])}")
@@ -726,8 +770,7 @@ class MainWindow(QMainWindow):
         self.control_source_label.setStyleSheet(f"color: {self._state_color(AUTHORITY_COLORS, LIGHT_AUTHORITY_COLORS, snap['control_source'])};")
         self.data_source_label.setText(f"Data: {snap['data_source']}")
         self.data_source_label.setStyleSheet(f"color: {('#66c9a4' if self.dark_theme else '#047857') if snap['data_source'] == 'real_teaching' else ('#7ab2f0' if self.dark_theme else '#155eef')};")
-        self._set_combo_silent(self.mode_combo, snap["mode"])
-        self._set_combo_silent(self.tool_combo, snap["tool"])
+        self._set_combo_data_silent(self.mode_combo, snap["mode"])
         if hasattr(self, "workbench_tool_combo"):
             self._set_combo_silent(self.workbench_tool_combo, snap["tool"])
 
@@ -808,6 +851,19 @@ class MainWindow(QMainWindow):
         combo.blockSignals(True)
         combo.setCurrentText(value)
         combo.blockSignals(False)
+
+    def _set_combo_data_silent(self, combo: QComboBox, value: str) -> None:
+        index = combo.findData(value)
+        if index < 0:
+            return
+        combo.blockSignals(True)
+        combo.setCurrentIndex(index)
+        combo.blockSignals(False)
+
+    def _request_motor_mode(self, index: int) -> None:
+        mode = self.mode_combo.itemData(index)
+        if mode is not None:
+            self.backend.request_mode(str(mode))
 
     def _set_tool(self, tool: str) -> None:
         with self.state.lock:

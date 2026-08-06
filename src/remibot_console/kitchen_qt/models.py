@@ -19,6 +19,7 @@ class JointState:
     temperature: float = 34.0
     voltage: float = 24.0
     fault: str = "OK"
+    effort: float = 0.0
 
 
 @dataclass

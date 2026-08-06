@@ -95,6 +95,51 @@ ROS2 launch runs the console with the system interpreter
 than only in a Conda environment or another virtual environment. Without the
 optional package, the console remains usable with its fallback visualization.
 
+### Profiles
+
+The bringup profile selects a complete process set for the current operation
+or debugging task. `start_lift_driver` and `start_state_manager` remain disabled
+in every profile until Iteration 3b.
+
+| Profile | Use case |
+|---|---|
+| `hardware` | Full ROS2 console, recording, joystick, MoveIt, and physical CANdle arm stack. |
+| `sim` | MoveIt fake-hardware simulation with the ROS2 GUI and no CANdle. |
+| `lift-only` | ROS2 GUI, joystick input, and recorder while isolating the arm stack; the lift driver itself arrives in 3b. |
+| `arm-inspect` | CANdle, motor initialization, and read-only ROS2 GUI for hardware inspection without motion mapping. |
+| `ui-dev` | Pure mock GUI and state workflow development with no ROS graph or hardware. |
+| `hardware-legacy` | Original hardware, MoveIt, and joystick path without the GUI or recorder. |
+| `preview` | Preview-oriented stack; MuJoCo control is currently a stub and falls back to MoveIt fake hardware with a warning. |
+
+Launch a profile in tmux:
+
+```bash
+./start_kitchen_arm.sh hardware
+./start_kitchen_arm.sh sim
+./start_kitchen_arm.sh lift-only
+./start_kitchen_arm.sh arm-inspect
+./start_kitchen_arm.sh ui-dev
+./start_kitchen_arm.sh hardware-legacy
+./start_kitchen_arm.sh preview
+```
+
+The same selection is available through ROS2 launch, for example:
+
+```bash
+ros2 launch remibot_bringup kitchen_arm_system.launch.py profile:=ui-dev
+ros2 launch remibot_bringup kitchen_arm_system.launch.py \
+  profile:=hardware start_recorder:=false
+```
+
+Individual `start_*` launch arguments override profile defaults. `ui-dev`
+requires no robot hardware and can run on any Ubuntu machine where this
+workspace and its GUI dependencies have been built. It starts on the **System
+State** tab and uses an internal mock state driver; it does not command a real
+arm. The state diagrams run in `QWebEngineView` with software rendering. GPU
+acceleration is disabled by default to avoid QtWebEngine compatibility and
+compositor problems; the launch file, tmux launcher, and GUI entry point all
+apply the same safe rendering environment automatically.
+
 ### Data Recording
 
 The integrated launch starts the event-driven recorder by default. Use the

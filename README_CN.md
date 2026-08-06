@@ -92,6 +92,47 @@ ROS2 launch 使用系统解释器（`/usr/bin/python3`）启动操作台，因�
 必须安装到该解释器环境中，不能只安装在 Conda 或其他虚拟环境里。未安装该可选包时，
 操作台仍可使用 fallback 可视化。
 
+### Profiles（启动配置）
+
+profile 用于按当前运行或调试任务选择一整套进程。所有 profile 中的
+`start_lift_driver` 和 `start_state_manager` 在 Iteration 3b 前都保持关闭。
+
+| Profile | 适用场景 |
+|---|---|
+| `hardware` | 完整 ROS2 GUI、录制、手柄、MoveIt 与 CANdle 实体机械臂链路。 |
+| `sim` | 不连接 CANdle，使用 MoveIt fake hardware 和 ROS2 GUI 做仿真。 |
+| `lift-only` | 隔离机械臂链路，仅保留 ROS2 GUI、手柄输入与录制；lift driver 本身在 3b 实现。 |
+| `arm-inspect` | 启动 CANdle、电机初始化和只读 ROS2 GUI，不启动运动 mapper，用于硬件检查。 |
+| `ui-dev` | 无 ROS graph、无硬件的纯 mock GUI 与状态流程开发模式。 |
+| `hardware-legacy` | 不启动 GUI 和 recorder，保留原有硬件、MoveIt 与手柄链路。 |
+| `preview` | 预览栈；MuJoCo 控制桥当前为占位，会警告并回退到 MoveIt fake hardware。 |
+
+用 tmux 启动各 profile：
+
+```bash
+./start_kitchen_arm.sh hardware
+./start_kitchen_arm.sh sim
+./start_kitchen_arm.sh lift-only
+./start_kitchen_arm.sh arm-inspect
+./start_kitchen_arm.sh ui-dev
+./start_kitchen_arm.sh hardware-legacy
+./start_kitchen_arm.sh preview
+```
+
+也可以通过 ROS2 launch 选择，并用单个 `start_*` 参数覆盖 profile 默认值：
+
+```bash
+ros2 launch remibot_bringup kitchen_arm_system.launch.py profile:=ui-dev
+ros2 launch remibot_bringup kitchen_arm_system.launch.py \
+  profile:=hardware start_recorder:=false
+```
+
+`ui-dev` 不需要机械臂硬件；只要在 Ubuntu 机器上编译本工作区并安装 GUI 依赖即可运行。
+它默认打开 **System State** 页签，状态变化完全由内部 mock driver 驱动，不会向实体机械臂
+发指令。状态图使用 `QWebEngineView` 软件渲染；为规避 QtWebEngine 的 GPU 兼容性与合成
+问题，默认禁用 GPU 加速。launch 文件、tmux 启动脚本和 GUI entry point 都会自动设置
+相同的软件渲染环境，无需用户手动输入环境变量。
+
 ### 数据录制
 
 集成 launch 默认启动事件驱动的数据记录器。可用 launch 参数按次关闭：
