@@ -223,6 +223,7 @@ class MainWindow(QMainWindow):
             widget.setMaximumWidth(170)
             widget.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
             layout.addWidget(widget)
+        self.hardware_label.setMaximumWidth(210)
         layout.addStretch(1)
         layout.addWidget(self.theme_button)
         return bar
@@ -746,7 +747,13 @@ class MainWindow(QMainWindow):
         self.status_label.setStyleSheet(f"color: {self._state_color(STATUS_COLORS, LIGHT_STATUS_COLORS, snap['status'])};")
         self.world_label.setText(f"World {self._short_world(snap['world'])}")
         self.world_label.setStyleSheet(f"color: {self._state_color(WORLD_COLORS, LIGHT_WORLD_COLORS, snap['world'])};")
-        self.hardware_label.setText(f"HW {self._short_hardware(snap['hardware'])}")
+        is_mock = snap["backend"] == "mock"
+        hardware_text = (
+            "Mock (no hardware)"
+            if is_mock
+            else self._short_hardware(snap["hardware"])
+        )
+        self.hardware_label.setText(f"HW {hardware_text}")
         self.hardware_label.setStyleSheet(f"color: {self._state_color(HARDWARE_COLORS, LIGHT_HARDWARE_COLORS, snap['hardware'])};")
         homing_text = "homed" if snap["homed"] else ("homing" if snap["homing_active"] else "not homed")
         self.homing_state_label.setText(f"Home {homing_text}")
@@ -761,7 +768,10 @@ class MainWindow(QMainWindow):
         self.authority_label.setText(f"Auth {snap['control_source']}")
         self.authority_label.setStyleSheet(f"color: {self._state_color(AUTHORITY_COLORS, LIGHT_AUTHORITY_COLORS, snap['control_source'])};")
         self.backend_label.setText(f"{snap['backend']} {'ok' if snap['connected'] else 'off'}")
-        self.contact_label.setText(self._short_contact(snap["contact"]))
+        contact_text = self._short_contact(snap["contact"])
+        if is_mock:
+            contact_text = f"{contact_text} (mock)"
+        self.contact_label.setText(contact_text)
         self.contact_label.setStyleSheet(f"color: {self._state_color(CONTACT_COLORS, LIGHT_CONTACT_COLORS, snap['contact'])};")
         joystick_text = "Joystick: active" if snap["joystick_active"] else ("Joystick: connected" if snap["joystick_connected"] else "Joystick: not connected")
         self.joystick_label.setText(joystick_text)
