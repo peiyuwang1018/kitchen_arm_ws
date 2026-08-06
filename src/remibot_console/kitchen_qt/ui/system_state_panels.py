@@ -304,15 +304,22 @@ class StateControlPanel(QFrame):
         ready = layer2 == "READY"
         self.initialize_button.setEnabled(layer2 == "WAITING_MANUAL_INIT" and auto)
         self.enter_working_button.setEnabled(layer2 == "STOWED" and auto)
-        self.prep_button.setEnabled(ready and layer3 == "IDLE" and auto)
+        self.prep_button.setEnabled(
+            ready and layer3 in {"IDLE", "OVER_POT"} and auto
+        )
         self.over_pot_button.setEnabled(ready and layer3 == "PREP_POSE" and auto)
         can_stir = ready and layer3 == "OVER_POT" and auto and snapshot.current_tool in {0, 1}
         stop_stir = ready and layer3 == "STIRRING"
         self.stir_button.setText("Stop Stirring" if stop_stir else "Start Stirring")
         self.stir_button.setEnabled(can_stir or stop_stir)
-        self.stow_button.setEnabled(ready and layer3 != "STIRRING" and auto)
+        self.stow_button.setEnabled(ready and auto)
         stable_layer2 = layer2 in {"STOWED", "LIFT_UNKNOWN"}
-        stable_ready = ready and layer3 in {"IDLE", "PREP_POSE", "OVER_POT"}
+        stable_ready = ready and layer3 in {
+            "IDLE",
+            "PREP_POSE",
+            "OVER_POT",
+            "HOLDING_TOOL",
+        }
         self.toggle_mode_button.setEnabled(stable_layer2 or stable_ready)
         can_dock = ready and layer3 == "PREP_POSE" and snapshot.current_tool == 0 and auto
         for button in self.dock_buttons.values():
