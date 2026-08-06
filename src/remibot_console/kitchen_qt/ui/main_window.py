@@ -223,6 +223,7 @@ class MainWindow(QMainWindow):
             widget.setMaximumWidth(170)
             widget.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
             layout.addWidget(widget)
+        self.hardware_label.setMaximumWidth(210)
         layout.addStretch(1)
         layout.addWidget(self.theme_button)
         return bar
@@ -653,7 +654,7 @@ class MainWindow(QMainWindow):
     def _tuning_tab(self) -> QWidget:
         page = QWidget()
         layout = QHBoxLayout(page)
-        left, left_layout = self._panel("PID Parameters")
+        left, left_layout = self._panel("PID Template Values (not device readback)")
         self.pid_joint = QComboBox()
         self.pid_joint.addItems(JOINTS)
         self.pid_kp = self._spin(18.0, 0.0, 500.0)
@@ -662,15 +663,21 @@ class MainWindow(QMainWindow):
         for label, widget in [("Joint", self.pid_joint), ("Kp", self.pid_kp), ("Ki", self.pid_ki), ("Kd", self.pid_kd)]:
             left_layout.addWidget(QLabel(label))
             left_layout.addWidget(widget)
-        write = QPushButton("Write PID")
-        write.clicked.connect(self._write_pid)
-        left_layout.addWidget(write)
+        self.write_pid_button = QPushButton("Write PID")
+        self.write_pid_button.clicked.connect(self._write_pid)
+        left_layout.addWidget(self.write_pid_button)
         self.step_amp = self._spin(0.15, 0.0, 1.0)
         left_layout.addWidget(QLabel("Step amplitude"))
         left_layout.addWidget(self.step_amp)
-        run_step = QPushButton("Run Step Test")
-        run_step.clicked.connect(self._run_step)
-        left_layout.addWidget(run_step)
+        self.run_step_button = QPushButton("Run Step Test")
+        self.run_step_button.clicked.connect(self._run_step)
+        left_layout.addWidget(self.run_step_button)
+        if self.backend.name == "ros2":
+            self.write_pid_button.setEnabled(False)
+            self.run_step_button.setEnabled(False)
+            unavailable = QLabel("Not connected (Iteration 4)")
+            unavailable.setObjectName("Muted")
+            left_layout.addWidget(unavailable)
         self.step_result = self._pill("No step result")
         left_layout.addWidget(self.step_result)
         self.pid_history_list = QListWidget()
@@ -746,7 +753,13 @@ class MainWindow(QMainWindow):
         self.status_label.setStyleSheet(f"color: {self._state_color(STATUS_COLORS, LIGHT_STATUS_COLORS, snap['status'])};")
         self.world_label.setText(f"World {self._short_world(snap['world'])}")
         self.world_label.setStyleSheet(f"color: {self._state_color(WORLD_COLORS, LIGHT_WORLD_COLORS, snap['world'])};")
-        self.hardware_label.setText(f"HW {self._short_hardware(snap['hardware'])}")
+        is_mock = snap["backend"] == "mock"
+        hardware_text = (
+            "Mock (no hardware)"
+            if is_mock
+            else self._short_hardware(snap["hardware"])
+        )
+        self.hardware_label.setText(f"HW {hardware_text}")
         self.hardware_label.setStyleSheet(f"color: {self._state_color(HARDWARE_COLORS, LIGHT_HARDWARE_COLORS, snap['hardware'])};")
         homing_text = "homed" if snap["homed"] else ("homing" if snap["homing_active"] else "not homed")
         self.homing_state_label.setText(f"Home {homing_text}")
@@ -761,7 +774,10 @@ class MainWindow(QMainWindow):
         self.authority_label.setText(f"Auth {snap['control_source']}")
         self.authority_label.setStyleSheet(f"color: {self._state_color(AUTHORITY_COLORS, LIGHT_AUTHORITY_COLORS, snap['control_source'])};")
         self.backend_label.setText(f"{snap['backend']} {'ok' if snap['connected'] else 'off'}")
-        self.contact_label.setText(self._short_contact(snap["contact"]))
+        contact_text = self._short_contact(snap["contact"])
+        if is_mock:
+            contact_text = f"{contact_text} (mock)"
+        self.contact_label.setText(contact_text)
         self.contact_label.setStyleSheet(f"color: {self._state_color(CONTACT_COLORS, LIGHT_CONTACT_COLORS, snap['contact'])};")
         joystick_text = "Joystick: active" if snap["joystick_active"] else ("Joystick: connected" if snap["joystick_connected"] else "Joystick: not connected")
         self.joystick_label.setText(joystick_text)
