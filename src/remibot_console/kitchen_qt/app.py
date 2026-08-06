@@ -3,8 +3,21 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
+
+
+SOFTWARE_RENDERING_ENV = {
+    "LIBGL_ALWAYS_SOFTWARE": "1",
+    "QT_OPENGL": "software",
+    "QT_QUICK_BACKEND": "software",
+    "QTWEBENGINE_CHROMIUM_FLAGS": (
+        "--disable-gpu --disable-gpu-compositing --disable-features=Vulkan"
+    ),
+}
+for _name, _value in SOFTWARE_RENDERING_ENV.items():
+    os.environ.setdefault(_name, _value)
 
 from PySide6.QtWidgets import QApplication
 

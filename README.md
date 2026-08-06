@@ -135,8 +135,10 @@ Individual `start_*` launch arguments override profile defaults. `ui-dev`
 requires no robot hardware and can run on any Ubuntu machine where this
 workspace and its GUI dependencies have been built. It starts on the **System
 State** tab and uses an internal mock state driver; it does not command a real
-arm. The state diagrams use cached SVG documents in `QSvgWidget`, so no
-QtWebEngine/Chromium runtime is required.
+arm. The state diagrams run in `QWebEngineView` with software rendering. GPU
+acceleration is disabled by default to avoid QtWebEngine compatibility and
+compositor problems; the launch file, tmux launcher, and GUI entry point all
+apply the same safe rendering environment automatically.
 
 ### Data Recording
 

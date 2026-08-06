@@ -27,8 +27,9 @@ The GUI now includes:
 - a single Layer 4 tool indicator;
 - tuple-driven state controls and the initialization and LIFT_UNKNOWN dialogs;
 - a single bottom emergency-stop panel;
-- cached, pre-rendered Layer 2 and Layer 3 SVG state graphs displayed by
-  `QSvgWidget`, with no QtWebEngine/Chromium dependency;
+- inline Layer 2 and Layer 3 SVG state graphs displayed by `QWebEngineView`,
+  with software rendering enforced across launch, tmux, and direct entry-point
+  startup paths to avoid GPU compositor incompatibilities;
 - a read-only five-joint Diagnostics panel; and
 - a mock `StateBackend` implementing the design transitions and configurable
   visual delays for the `ui-dev` workflow.
@@ -57,8 +58,8 @@ the documented state machine.
 
 - Parsed every Python source file under `src/remibot_console` with `ast`.
 - Built `remibot_console` and `remibot_bringup` with `colcon`.
-- Confirmed 13 cached Layer 2 and 10 cached Layer 3 SVG documents load into
-  valid `QSvgWidget` renderers without QtWebEngine.
+- Confirmed the QtWebEngine document loads under the default software-rendering
+  environment and updates Layer 2 and Layer 3 highlights in place.
 - Exercised `ui-dev` end to end through Initialize, LIFT_UNKNOWN, Declare DOWN,
   STOWED, Enter Working, READY.IDLE, PREP_POSE, OVER_POT, STIRRING, and back to
   OVER_POT; button guards, tool indicator, state highlights, and diagnostics

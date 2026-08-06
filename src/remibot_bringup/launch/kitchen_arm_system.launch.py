@@ -22,6 +22,14 @@ from remibot_bringup.profile import PROFILE_NAMES, get_profile
 
 
 PROFILE_VALUE = "profile"
+GUI_SOFTWARE_RENDERING_ENV = {
+    "LIBGL_ALWAYS_SOFTWARE": "1",
+    "QT_OPENGL": "software",
+    "QT_QUICK_BACKEND": "software",
+    "QTWEBENGINE_CHROMIUM_FLAGS": (
+        "--disable-gpu --disable-gpu-compositing --disable-features=Vulkan"
+    ),
+}
 TRUE_VALUES = {"1", "true", "yes", "on"}
 FALSE_VALUES = {"0", "false", "no", "off"}
 LEGACY_OVERRIDES = {
@@ -322,6 +330,7 @@ def _system_actions(context, *_args, **_kwargs):
                         package="remibot_console",
                         executable="kitchen_arm_gui",
                         arguments=["--backend", gui_backend],
+                        additional_env=GUI_SOFTWARE_RENDERING_ENV,
                         output="screen",
                     )
                 ],

@@ -129,7 +129,9 @@ ros2 launch remibot_bringup kitchen_arm_system.launch.py \
 
 `ui-dev` 不需要机械臂硬件；只要在 Ubuntu 机器上编译本工作区并安装 GUI 依赖即可运行。
 它默认打开 **System State** 页签，状态变化完全由内部 mock driver 驱动，不会向实体机械臂
-发指令。状态图使用 `QSvgWidget` 切换内存缓存的 SVG，不依赖 QtWebEngine/Chromium。
+发指令。状态图使用 `QWebEngineView` 软件渲染；为规避 QtWebEngine 的 GPU 兼容性与合成
+问题，默认禁用 GPU 加速。launch 文件、tmux 启动脚本和 GUI entry point 都会自动设置
+相同的软件渲染环境，无需用户手动输入环境变量。
 
 ### 数据录制
 

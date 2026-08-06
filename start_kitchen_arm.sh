@@ -38,6 +38,7 @@ enabled() {
 
 KITCHEN_PREFIX="source /opt/ros/humble/setup.bash && source ${WS}/install/setup.bash"
 MOTOR_PREFIX="${KITCHEN_PREFIX} && source ${MOTOR_WS}/install/setup.bash"
+GUI_SOFTWARE_ENV="export LIBGL_ALWAYS_SOFTWARE=1 QT_OPENGL=software QT_QUICK_BACKEND=software QTWEBENGINE_CHROMIUM_FLAGS='--disable-gpu --disable-gpu-compositing --disable-features=Vulkan'"
 PANE_COUNT=0
 PANE_LABELS=()
 
@@ -131,7 +132,7 @@ fi
 
 if enabled start_gui; then
     add_pane "GUI (${FLAGS[gui_backend]})" \
-        "${KITCHEN_PREFIX} && sleep 10 && echo '启动操作台 GUI...' && ros2 run remibot_console kitchen_arm_gui --backend ${FLAGS[gui_backend]}"
+        "${GUI_SOFTWARE_ENV} && ${KITCHEN_PREFIX} && sleep 10 && echo '启动操作台 GUI...' && ros2 run remibot_console kitchen_arm_gui --backend ${FLAGS[gui_backend]}"
 fi
 
 if (( PANE_COUNT == 0 )); then
