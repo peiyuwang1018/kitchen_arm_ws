@@ -128,11 +128,14 @@ class MainWindow(QMainWindow):
         self.tabs = QTabWidget()
         self.tabs.addTab(self._workbench_tab(), "Workbench")
         if self.state_backend is not None:
-            self.tabs.addTab(self._system_state_tab(), "System State")
+            self.system_state_page = self._system_state_tab()
+            self.tabs.addTab(self.system_state_page, "System State")
         self.tabs.addTab(self._tuning_tab(), "Motors and Tuning")
         self.history_panel = HistoryPanel()
         self.tabs.addTab(self.history_panel, "History")
         self.tabs.addTab(self._logs_tab(), "Logs")
+        if self.state_backend is not None and self.backend.name == "mock":
+            self.tabs.setCurrentWidget(self.system_state_page)
         layout.addWidget(self.tabs, 1)
         if self.state_backend is not None:
             self.estop_panel = EmergencyStopPanel(self.state_backend)
@@ -199,24 +202,12 @@ class MainWindow(QMainWindow):
         self.backend_label = self._pill("mock off")
         self.contact_label = self._pill("No Contact")
         self.mode_combo = QComboBox()
-        self.mode_combo.addItems(CONTROL_MODES)
-        self.mode_combo.setMaximumWidth(128)
-        self.mode_combo.currentTextChanged.connect(self.backend.request_mode)
-        self.tool_combo = QComboBox()
-        self.tool_combo.addItems(TOOLS)
-        self.tool_combo.setMaximumWidth(104)
-        self.tool_combo.currentTextChanged.connect(self._set_tool)
+        for mode in CONTROL_MODES:
+            self.mode_combo.addItem(f"Motor: {mode}", mode)
+        self.mode_combo.setMaximumWidth(190)
+        self.mode_combo.currentIndexChanged.connect(self._request_motor_mode)
         self.theme_button = QPushButton("Light")
         self.theme_button.clicked.connect(self._toggle_theme)
-        estop = QPushButton("E-STOP")
-        self.top_estop_button = estop
-        estop.setObjectName("Danger")
-        if self.state_backend is not None:
-            estop.clicked.connect(self.state_backend.request_estop)
-        else:
-            estop.clicked.connect(
-                lambda: self.backend.set_estop(not self.state.snapshot()["estop"])
-            )
 
         for widget in [
             self.world_label,
@@ -226,7 +217,6 @@ class MainWindow(QMainWindow):
             self.backend_label,
             self.mode_combo,
             self.authority_label,
-            self.tool_combo,
             self.contact_label,
         ]:
             widget.setMinimumWidth(0)
@@ -235,7 +225,6 @@ class MainWindow(QMainWindow):
             layout.addWidget(widget)
         layout.addStretch(1)
         layout.addWidget(self.theme_button)
-        layout.addWidget(estop)
         return bar
 
     def _pill(self, text: str) -> QLabel:
@@ -781,8 +770,7 @@ class MainWindow(QMainWindow):
         self.control_source_label.setStyleSheet(f"color: {self._state_color(AUTHORITY_COLORS, LIGHT_AUTHORITY_COLORS, snap['control_source'])};")
         self.data_source_label.setText(f"Data: {snap['data_source']}")
         self.data_source_label.setStyleSheet(f"color: {('#66c9a4' if self.dark_theme else '#047857') if snap['data_source'] == 'real_teaching' else ('#7ab2f0' if self.dark_theme else '#155eef')};")
-        self._set_combo_silent(self.mode_combo, snap["mode"])
-        self._set_combo_silent(self.tool_combo, snap["tool"])
+        self._set_combo_data_silent(self.mode_combo, snap["mode"])
         if hasattr(self, "workbench_tool_combo"):
             self._set_combo_silent(self.workbench_tool_combo, snap["tool"])
 
@@ -863,6 +851,19 @@ class MainWindow(QMainWindow):
         combo.blockSignals(True)
         combo.setCurrentText(value)
         combo.blockSignals(False)
+
+    def _set_combo_data_silent(self, combo: QComboBox, value: str) -> None:
+        index = combo.findData(value)
+        if index < 0:
+            return
+        combo.blockSignals(True)
+        combo.setCurrentIndex(index)
+        combo.blockSignals(False)
+
+    def _request_motor_mode(self, index: int) -> None:
+        mode = self.mode_combo.itemData(index)
+        if mode is not None:
+            self.backend.request_mode(str(mode))
 
     def _set_tool(self, tool: str) -> None:
         with self.state.lock:

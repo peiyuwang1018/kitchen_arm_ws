@@ -51,6 +51,21 @@ LAYER2_TOOLTIPS = {
     "READY": "System is raised; the READY substate machine is active.",
     "EMERGENCY_STOP": "Emergency stop is latched; reset requires recalibration.",
 }
+LAYER2_LABELS = {
+    "BOOT": "BOOT",
+    "WAITING_MANUAL_INIT": "MANUAL INIT",
+    "CALIBRATING": "CALIB",
+    "CHECK_LIFT_STATE": "CHECK LIFT",
+    "LIFT_UNKNOWN": "LIFT ?",
+    "HOMING_LIFT": "HOME LIFT",
+    "STOWED": "STOWED",
+    "MOVING_TO_SAFE_LIFTING": "MOV→SAFE",
+    "LIFTING_UP": "LIFT ↑",
+    "LIFTING_DOWN": "LIFT ↓",
+    "MOVING_TO_HOME": "MOV→HOME",
+    "READY": "READY",
+    "EMERGENCY_STOP": "ESTOP",
+}
 LAYER3_STATES = (
     "IDLE",
     "PREP_POSE",
@@ -79,16 +94,21 @@ TOOL_NAMES = {0: "NONE", 1: "SPOON", 2: "GRIPPER", 3: "SPATULA"}
 
 
 class StatePillStrip(QWidget):
-    def __init__(self, states: tuple[str, ...], tooltips: dict[str, str]) -> None:
+    def __init__(
+        self,
+        states: tuple[str, ...],
+        tooltips: dict[str, str],
+        labels: dict[str, str] | None = None,
+    ) -> None:
         super().__init__()
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(4)
         self.pills: dict[str, QLabel] = {}
         for state in states:
-            pill = QLabel(state)
+            pill = QLabel((labels or {}).get(state, state))
             pill.setAlignment(Qt.AlignCenter)
-            pill.setToolTip(tooltips[state])
+            pill.setToolTip(f"{state}\n{tooltips[state]}")
             pill.setMinimumHeight(28)
             pill.setStyleSheet(self._style(False))
             layout.addWidget(pill)
@@ -122,7 +142,7 @@ class SystemStateHeader(QFrame):
         title_row = QHBoxLayout()
         title = QLabel("System State")
         title.setObjectName("SectionTitle")
-        self.mode_label = QLabel("MODE AUTO")
+        self.mode_label = QLabel("Operation: AUTO")
         self.mode_label.setObjectName("Pill")
         self.tool_label = QLabel("TOOL ◇ NONE")
         self.tool_label.setObjectName("Pill")
@@ -132,7 +152,11 @@ class SystemStateHeader(QFrame):
         title_row.addWidget(self.tool_label)
         layout.addLayout(title_row)
 
-        self.layer2_strip = StatePillStrip(LAYER2_STATES, LAYER2_TOOLTIPS)
+        self.layer2_strip = StatePillStrip(
+            LAYER2_STATES,
+            LAYER2_TOOLTIPS,
+            LAYER2_LABELS,
+        )
         layer2_scroll = QScrollArea()
         layer2_scroll.setWidget(self.layer2_strip)
         layer2_scroll.setWidgetResizable(True)
@@ -158,7 +182,7 @@ class SystemStateHeader(QFrame):
             layer3_state = "HOLDING_TOOL"
         self.layer3_strip.set_current(layer3_state)
         self.layer3_container.setVisible(snapshot.layer2_state == "READY")
-        self.mode_label.setText(f"MODE {snapshot.mode}")
+        self.mode_label.setText(f"Operation: {snapshot.mode}")
         self.tool_label.setText(
             f"TOOL ◇ {TOOL_NAMES.get(snapshot.current_tool, 'UNKNOWN')}"
         )
