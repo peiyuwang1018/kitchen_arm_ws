@@ -126,13 +126,19 @@ class HistoryPanel(QWidget):
         layout.addWidget(splitter, 1)
 
     def refresh_segments(self) -> None:
+        previously_selected = self.selected_segment
+        self.segment_table.clearSelection()
+        self.segment_table.setCurrentCell(-1, -1)
         self.selected_segment = None
         self.metadata_text.clear()
         self.analyze_button.setEnabled(False)
         self.replay_button.setEnabled(False)
         segments = self._load_segments()
+        restored_row: int | None = None
         self.segment_table.setRowCount(len(segments))
         for row, (segment_dir, metadata) in enumerate(segments):
+            if segment_dir == previously_selected:
+                restored_row = row
             start_time = str(metadata.get("start_time_iso", segment_dir.name))
             duration = float(metadata.get("duration_sec", 0.0))
             trigger = str(metadata.get("trigger", "unknown"))
@@ -148,6 +154,8 @@ class HistoryPanel(QWidget):
                 if column == 0:
                     item.setData(Qt.UserRole, str(segment_dir))
                 self.segment_table.setItem(row, column, item)
+        if restored_row is not None:
+            self.segment_table.selectRow(restored_row)
 
     def _load_segments(self) -> list[tuple[Path, dict]]:
         if not self.recordings_dir.is_dir():
