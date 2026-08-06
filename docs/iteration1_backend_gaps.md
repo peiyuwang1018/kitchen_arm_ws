@@ -27,6 +27,14 @@ publisher-first and GUI-first tests both passed within two seconds; physical
 The remainder of this document is retained as the original Iteration 1 audit
 record.
 
+## Iteration 3a diagnostics usage
+
+The read-only `DiagnosticsPanel` now consumes the same ROS2 backend state in
+real profiles. Its five joint rows are populated from `/joint_states`, and its
+Motor Ready column reflects the late-join-safe `/arm/motors_ready` value added
+in Iteration 2. In `ui-dev`, all diagnostics cells deliberately remain `N/A`.
+No additional topic, action, or QoS gap was introduced by the panel.
+
 ## Result
 
 Three of the four required interfaces match. One gap was found:
