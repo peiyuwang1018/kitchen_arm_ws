@@ -214,6 +214,7 @@ class MainWindow(QMainWindow):
         self.mode_combo = QComboBox()
         for mode in CONTROL_MODES:
             self.mode_combo.addItem(f"Motor: {mode}", mode)
+        self.mode_combo.setToolTip("Low-level motor control algorithm")
         self.mode_combo.setMaximumWidth(190)
         self.mode_combo.currentIndexChanged.connect(self._request_motor_mode)
         self.theme_button = QPushButton("Light")
