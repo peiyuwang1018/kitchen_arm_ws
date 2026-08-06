@@ -189,9 +189,17 @@ class MainWindow(QMainWindow):
     def _build_top_bar(self) -> QFrame:
         bar = QFrame()
         bar.setObjectName("TopBar")
-        layout = QHBoxLayout(bar)
-        layout.setContentsMargins(14, 10, 14, 10)
+        outer_layout = QVBoxLayout(bar)
+        outer_layout.setContentsMargins(14, 8, 14, 8)
+        outer_layout.setSpacing(6)
+        title = QLabel("Runtime / I/O")
+        title.setObjectName("SectionTitle")
+        outer_layout.addWidget(title)
+
+        layout = QHBoxLayout()
+        layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(12)
+        outer_layout.addLayout(layout)
 
         self.status_label = self._pill("READY")
         self.world_label = self._pill("World Sim")
