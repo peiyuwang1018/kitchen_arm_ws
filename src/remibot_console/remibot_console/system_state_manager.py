@@ -37,6 +37,14 @@ LAYER2_TRANSITIONAL_STATES = {
     "MOVING_TO_HOME",
 }
 LAYER3_STABLE_STATES = {"IDLE", "PREP_POSE", "OVER_POT"}
+MODE_TOGGLE_LAYER2_STATES = {"STOWED", "LIFT_UNKNOWN", "READY"}
+MODE_TOGGLE_READY_LAYER3_STATES = {
+    "IDLE",
+    "PREP_POSE",
+    "OVER_POT",
+    "HOLDING_TOOL",
+}
+LIFT_POSITION_MAX = 77000
 UNSUPPORTED_DEMO_STATES = {
     "HOLDING_TOOL",
     "APPROACHING_TOOL_1",
@@ -138,15 +146,19 @@ def load_pose_configuration(
     if (
         isinstance(up_position, bool)
         or not isinstance(up_position, int)
-        or not 0 <= up_position <= 70000
+        or not 0 <= up_position <= LIFT_POSITION_MAX
     ):
-        raise PoseConfigurationError("lift.up_position must be an integer in [0, 70000]")
+        raise PoseConfigurationError(
+            f"lift.up_position must be an integer in [0, {LIFT_POSITION_MAX}]"
+        )
     if (
         isinstance(down_position, bool)
         or not isinstance(down_position, int)
-        or not 0 <= down_position <= 70000
+        or not 0 <= down_position <= LIFT_POSITION_MAX
     ):
-        raise PoseConfigurationError("lift.down_position must be an integer in [0, 70000]")
+        raise PoseConfigurationError(
+            f"lift.down_position must be an integer in [0, {LIFT_POSITION_MAX}]"
+        )
     if up_position <= down_position:
         raise PoseConfigurationError("lift.up_position must be greater than down_position")
     if (
@@ -491,8 +503,9 @@ class DemoStateMachine:
     def toggle_mode(self) -> TransitionResult:
         if self._pending_layer3_target is not None:
             return self._reject("operation mode cannot change during a pose motion")
-        stable = self.layer2_state in LAYER2_STABLE_STATES and (
-            self.layer2_state != "READY" or self.layer3_state in LAYER3_STABLE_STATES
+        stable = self.layer2_state in MODE_TOGGLE_LAYER2_STATES and (
+            self.layer2_state != "READY"
+            or self.layer3_state in MODE_TOGGLE_READY_LAYER3_STATES
         )
         if not stable:
             return self._reject("operation mode can change only in a stable state")

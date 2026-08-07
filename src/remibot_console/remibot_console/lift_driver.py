@@ -23,7 +23,8 @@ STATE_PUBLISH_HZ = 10.0
 STATUS_QUERY_INTERVAL_SEC = 1.0
 SERIAL_POLL_INTERVAL_SEC = 0.02
 MIN_POSITION = 0
-MAX_POSITION = 70000
+MAX_POSITION = 77000
+DEFAULT_UP_POSITION = 76500
 
 
 class ProtocolParseError(ValueError):
@@ -159,7 +160,7 @@ class LiftDriver(Node):
         super().__init__("lift_driver")
         self.declare_parameter("serial_port", DEFAULT_SERIAL_PORT)
         self.declare_parameter("command_timeout_sec", 30.0)
-        self.declare_parameter("up_position", 65000)
+        self.declare_parameter("up_position", DEFAULT_UP_POSITION)
 
         self.serial_port = str(self.get_parameter("serial_port").value)
         self.command_timeout_sec = float(
