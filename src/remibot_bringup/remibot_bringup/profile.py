@@ -38,13 +38,13 @@ HARDWARE = {
     "start_mapper": True,
     "start_trajectory_bridge": True,
     "start_joy_node": True,
-    "start_joy_arm_control": True,
+    "start_joy_arm_control": False,
     "start_kitchen_scene": True,
     "start_recorder": True,
     "start_gui": True,
-    "start_lift_driver": False,
-    "start_state_manager": False,
-    "gui_backend": "ros2",
+    "start_lift_driver": True,
+    "start_state_manager": True,
+    "gui_backend": "ros2_state",
     "controller_type": "candle",
 }
 
@@ -193,7 +193,7 @@ def validate_profiles() -> None:
         for key in PROFILE_FLAG_KEYS[:12]:
             if not isinstance(profile[key], bool):
                 raise TypeError(f"Profile {name!r} flag {key!r} must be bool")
-        if profile["gui_backend"] not in {"ros2", "mock", "none"}:
+        if profile["gui_backend"] not in {"ros2", "ros2_state", "mock", "none"}:
             raise ValueError(f"Profile {name!r} has invalid gui_backend")
         if profile["controller_type"] not in {
             "candle",
@@ -202,10 +202,6 @@ def validate_profiles() -> None:
             "none",
         }:
             raise ValueError(f"Profile {name!r} has invalid controller_type")
-        if profile["start_lift_driver"] or profile["start_state_manager"]:
-            raise ValueError(
-                f"Profile {name!r} enables an Iteration 3b placeholder"
-            )
 
 
 validate_profiles()
