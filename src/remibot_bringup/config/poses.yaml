@@ -4,9 +4,9 @@ poses:
     description: "Manual init pose - all joints zeroed. Verified by physical alignment."
 
   safe_lifting:
-    joints: [0.0, 0.0, 0.0, 0.0, 0.0]  # PLACEHOLDER - USER TO MEASURE ON HARDWARE
-    description: "Dedicated stow pose used only during lift column movement. Distinct from prep (legacy safe_height). MUST be measured on real hardware Day 2."
-    calibrated: false  # Set to true after physical measurement
+    joints: [0.000, 0.244, 0.785, 1.047, 0.000]
+    description: "Safe pose during lift column movement. Candidate value verified in MoveIt RViz simulation (reachable, no self-collision, no collision with modeled kitchen_scene obstacles). NOT YET verified on physical hardware with lift column integrated — physical verification required before setting calibrated: true."
+    calibrated: false
 
   prep:
     joints: [0.0, 0.471, 0.436, 0.035, 6.283]
@@ -17,6 +17,6 @@ poses:
     description: "Over pot pose - matches legacy POT_JOINTS (107 deg, 89 deg, 82 deg, -81 deg, 0 deg)."
 
 lift:
-  up_position: 65000
+  up_position: 76500
   down_position: 0
   timeout_sec: 30.0

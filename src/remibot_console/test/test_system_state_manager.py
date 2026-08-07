@@ -147,6 +147,42 @@ class DemoStateMachineTest(unittest.TestCase):
         self.assertEqual(self.machine.next_action, "STOW")
         self.assertEqual(result.effects[0].data["pose"], "safe_lifting")
 
+    def test_mode_toggle_matches_exact_stable_state_whitelist(self):
+        for layer2 in ("STOWED", "LIFT_UNKNOWN"):
+            with self.subTest(layer2=layer2):
+                machine = DemoStateMachine(safe_lifting_available=True)
+                machine._set_layer2(layer2)
+                self.assertTrue(machine.toggle_mode().accepted)
+
+        for layer3 in ("IDLE", "PREP_POSE", "OVER_POT", "HOLDING_TOOL"):
+            with self.subTest(layer3=layer3):
+                machine = DemoStateMachine(safe_lifting_available=True)
+                machine._set_layer2("READY")
+                machine.layer3_state = layer3
+                self.assertTrue(machine.toggle_mode().accepted)
+
+        self.machine._set_layer2("WAITING_MANUAL_INIT")
+        self.assertFalse(self.machine.toggle_mode().accepted)
+        self.assertEqual(self.machine.mode, "AUTO")
+
+    def test_mode_toggle_rejects_all_lift_and_calibration_transitional_states(self):
+        transitional_states = (
+            "MOVING_TO_SAFE_LIFTING",
+            "LIFTING_UP",
+            "LIFTING_DOWN",
+            "MOVING_TO_HOME",
+            "CALIBRATING",
+            "HOMING_LIFT",
+        )
+        for layer2 in transitional_states:
+            with self.subTest(layer2=layer2):
+                machine = DemoStateMachine(safe_lifting_available=True)
+                machine._set_layer2(layer2)
+                result = machine.toggle_mode()
+                self.assertFalse(result.accepted)
+                self.assertIn("stable state", result.reason)
+                self.assertEqual(machine.mode, "AUTO")
+
     def test_estop_is_latched_and_reset_returns_to_boot(self):
         self.boot_to_lift_unknown()
         result = self.machine.request_estop("test")
@@ -241,6 +277,11 @@ class HeartbeatAndConfigTest(unittest.TestCase):
             load_pose_configuration(POSES_FILE)
         config = load_pose_configuration(POSES_FILE, allow_uncalibrated=True)
         self.assertFalse(config.safe_lifting_calibrated)
+        self.assertEqual(config.lift_up_position, 76500)
+        self.assertEqual(
+            config.poses["safe_lifting"],
+            (0.0, 0.244, 0.785, 1.047, 0.0),
+        )
         self.assertEqual(config.poses["prep"], (0.0, 0.471, 0.436, 0.035, 6.283))
         self.assertNotEqual(config.poses["prep"], config.poses["safe_lifting"])
 

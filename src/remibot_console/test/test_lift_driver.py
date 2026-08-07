@@ -118,18 +118,19 @@ class LiftDriverFakeSerialTest(unittest.TestCase):
         self.assertEqual(state.target, 65000)
 
     def test_goto_topic_requires_homing_then_times_out(self) -> None:
-        target = Int32(data=65000)
+        self.assertEqual(self.node.up_position, 76500)
+        target = Int32(data=76500)
         writes_before_goto = list(self.serial.written)
         self.node._on_goto_cmd(target)
         self.assertEqual(self.serial.written, writes_before_goto)
         self.assertFalse(self.node.state.moving)
 
         self.node._handle_firmware_line("EVENT homed")
-        self.node._on_goto_cmd(Int32(data=70001))
+        self.node._on_goto_cmd(Int32(data=77001))
         self.assertEqual(self.serial.written, writes_before_goto)
 
         self.node._on_goto_cmd(target)
-        self.assertEqual(self.serial.written[-1], b"65000\n")
+        self.assertEqual(self.serial.written[-1], b"76500\n")
         self.assertTrue(self.node.state.moving)
 
         published: list[str] = []

@@ -427,6 +427,6 @@ outside the list above are deferred to 3b-full.
 - Gravity compensation toggle
 - Teaching mode for imitation learning data collection
 - Physical mushroom-button ESTOP hardware
-- Top micro-switch for lift column (currently uses fixed step count with
-  70000 as POS_MAX)
+- Top micro-switch for lift column (currently uses a firmware POS_MAX of
+  77000 and a software target of 76500)
 - Multi-step recipe execution / task sequences
