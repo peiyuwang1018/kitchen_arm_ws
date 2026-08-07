@@ -367,25 +367,54 @@ attributes. Transitional states use QTimer delays to simulate motion duration:
 Delays are class constants and can be tuned. `ui-dev` profile is the primary
 verification path for the mock driver.
 
-### Iteration 3b (real state manager)
+### Iteration 3b-demo Scope
 
-The `system_state_manager` ROS2 node in Iteration 3b implements the same
-graph, but:
-- Transitions are driven by real events (MoveIt goal completion, lift driver
-  status, joystick input)
-- Publishes `/remibot/system_state` (custom message type, transient_local QoS)
-  with fields: layer2_state, layer3_state, current_tool, mode, estop
-- Provides service `/remibot/transition` with same accept/reject semantics
-  as the mock driver
-- Owns MoveIt action client during `MOVING_TO_*` states
-- Owns lift driver service calls during `LIFTING_*` and `HOMING_LIFT`
-- Subscribes to `/joy` and translates button/axis events into transition
-  requests, using the joystick mapping table above
-- Implements joystick heartbeat: if no `/joy` message for > 3 seconds while
-  system is not in EMERGENCY_STOP, auto-trigger ESTOP
+Iteration 3b-demo connects the 3a GUI skeleton to the real ROS2 control stack
+while deliberately limiting the state graph to the paths needed for the
+hardware demonstration. The implemented scope is:
 
-The GUI's interface to the state backend does not change between 3a and 3b.
-Swap `mock_state_driver` for `ros2_state_driver` via the `--backend` CLI flag.
+- The complete Layer 2 initialization, lift, working, stow, and ESTOP flow.
+- Layer 3 `IDLE`, `PREP_POSE`, `OVER_POT`, and `STIRRING`. Tool docking,
+  undocking, approach states, and `HOLDING_TOOL` are rejected in this demo
+  scope.
+- Tool state remains `NONE` (`0`). The demo does not change tools.
+- `system_state_manager` drives MoveIt goals, the lift driver, and joystick
+  requests. Its `/remibot/system_state` output is JSON in `std_msgs/String`
+  with transient-local QoS.
+- GUI requests use the paired JSON topics `/remibot/transition_cmd` and
+  `/remibot/transition_result`. Each command has a UUID `request_id`; the GUI
+  matches only its pending IDs and reports a timeout after five seconds. The
+  state manager caches recent IDs and debounces repeated joystick requests.
+- The lift uses `/lift/goto_cmd` (`std_msgs/Int32`) for asynchronous position
+  commands, `/lift/state` and `/lift/events` for feedback, and Trigger services
+  for home, stop, and trust-up.
+- The joystick mapping above is implemented for the demo transitions. A
+  monotonic three-second `/joy` heartbeat is armed outside `BOOT` and
+  `EMERGENCY_STOP`; expiry requests ESTOP.
+- Stirring executes one atomic 36-waypoint Cartesian circle at a time. A stop
+  or stow request is checked between circles, so an in-progress circle is not
+  interrupted by an ordinary stop request.
+
+`prep` is the pose previously named `safe_height`; it is the normal working
+preparation pose. `safe_lifting` is a new, separate stow pose used only while
+the lift column moves. It is intentionally uncalibrated in `poses.yaml`, and
+the hardware profile refuses to start the state manager until it has been
+physically measured and marked `calibrated: true`. The
+`allow_uncalibrated` override exists for software-only validation, not for
+real motion.
+
+The GUI uses `ros2_state_driver` (`--backend ros2_state`) for this implementation.
+The complete graph earlier in this document remains the target design; states
+outside the list above are deferred to 3b-full.
+
+### Deferred to Iteration 3b-full
+
+- Layer 3 tool approach, docking, undocking, and `HOLDING_TOOL` transitions.
+- Layer 4 tool detection and real tool-state changes.
+- D-pad tool-selection requests and the remainder of the joystick mapping.
+- Continuous MANUAL joystick motion under state-manager arbitration.
+- Full hardware validation and tuning after arm repair and safe-lifting pose
+  calibration.
 
 ### Deferred beyond 3b
 

@@ -284,6 +284,7 @@ class StateControlPanel(QFrame):
             button.clicked.connect(partial(self._request, f"APPROACHING_TOOL_{tool}"))
         self.undock_button.clicked.connect(self._undock)
         state_backend.subscribe_state(self.update_state)
+        state_backend.subscribe_request_result(self._show_result)
 
     @staticmethod
     def _button(

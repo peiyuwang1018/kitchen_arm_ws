@@ -17,6 +17,7 @@ from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.logging import get_logger
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
 
 from remibot_bringup.profile import PROFILE_NAMES, get_profile
 
@@ -38,6 +39,14 @@ LEGACY_OVERRIDES = {
     "start_joy_arm_control": "start_joy_control",
     "start_kitchen_scene": "start_scene",
 }
+LIFT_DRIVER_DELAY_SEC = 1.0
+MOTOR_INIT_DELAY_SEC = 2.0
+KITCHEN_SCENE_DELAY_SEC = 8.0
+JOY_NODE_DELAY_SEC = 9.0
+TRAJECTORY_BRIDGE_DELAY_SEC = 10.0
+MAPPER_DELAY_SEC = 12.0
+STATE_MANAGER_DELAY_SEC = 15.0
+HARDWARE_GUI_DELAY_SEC = 18.0
 
 
 def _source_prefix(workspace: Path) -> str:
@@ -126,6 +135,11 @@ def _system_actions(context, *_args, **_kwargs):
     motor_ws = Path(LaunchConfiguration("motor_ws").perform(context)).expanduser()
     python_executable = LaunchConfiguration("python_executable").perform(context)
     scripts_dir = kitchen_ws / "scripts"
+    poses_file = (
+        Path(get_package_share_directory("remibot_bringup"))
+        / "config"
+        / "poses.yaml"
+    )
 
     flags = {
         name: _resolve_flag(context, profile, name)
@@ -145,7 +159,7 @@ def _system_actions(context, *_args, **_kwargs):
         )
     }
     gui_backend = _resolve_choice(
-        context, profile, "gui_backend", {"mock", "none", "ros2"}
+        context, profile, "gui_backend", {"mock", "none", "ros2", "ros2_state"}
     )
     controller_type = _resolve_choice(
         context,
@@ -155,7 +169,7 @@ def _system_actions(context, *_args, **_kwargs):
     )
     start_renderer_value = LaunchConfiguration("start_renderer").perform(context)
     start_renderer = (
-        flags["start_gui"] and gui_backend == "ros2"
+        flags["start_gui"] and gui_backend in {"ros2", "ros2_state"}
         if start_renderer_value == PROFILE_VALUE
         else _parse_bool(start_renderer_value, "start_renderer")
     )
@@ -166,12 +180,10 @@ def _system_actions(context, *_args, **_kwargs):
 
     logger = get_logger("remibot_bringup.profile")
     logger.info(f"Using Remibot profile: {profile_name}")
-    if flags["start_lift_driver"] or flags["start_state_manager"]:
-        raise RuntimeError(
-            "start_lift_driver and start_state_manager are Iteration 3b placeholders"
-        )
     if flags["start_gui"] and gui_backend == "none":
-        raise ValueError("start_gui=true requires gui_backend=ros2 or mock")
+        raise ValueError(
+            "start_gui=true requires gui_backend=ros2, ros2_state, or mock"
+        )
     effective_controller = controller_type
     if controller_type == "mujoco":
         logger.warning(
@@ -187,6 +199,14 @@ def _system_actions(context, *_args, **_kwargs):
     )
     actions = []
 
+    if profile_name == "hardware":
+        logger.info(
+            "Hardware startup schedule: t+0 MoveIt/CANdle; t+1 lift_driver; "
+            "t+1.5 visualization_renderer; t+2 motor_init/recorder; "
+            "t+8 scene; t+9 joy; t+10 trajectory_bridge; t+12 mapper; "
+            "t+15 system_state_manager; t+18 GUI"
+        )
+
     if flags["start_moveit"]:
         actions.extend(_moveit_actions(effective_controller))
     if flags["start_candle"]:
@@ -200,10 +220,30 @@ def _system_actions(context, *_args, **_kwargs):
                 output="screen",
             )
         )
+    if flags["start_lift_driver"]:
+        actions.append(
+            TimerAction(
+                period=LIFT_DRIVER_DELAY_SEC,
+                actions=[
+                    Node(
+                        package="remibot_console",
+                        executable="lift_driver",
+                        parameters=[
+                            {
+                                "serial_port": LaunchConfiguration(
+                                    "lift_serial_port"
+                                )
+                            }
+                        ],
+                        output="screen",
+                    )
+                ],
+            )
+        )
     if flags["start_motor_init"]:
         actions.append(
             TimerAction(
-                period=2.0,
+                period=MOTOR_INIT_DELAY_SEC,
                 actions=[
                     _script_process(
                         motor_prefix,
@@ -216,7 +256,7 @@ def _system_actions(context, *_args, **_kwargs):
     if flags["start_joy_node"]:
         actions.append(
             TimerAction(
-                period=9.0,
+                period=JOY_NODE_DELAY_SEC,
                 actions=[
                     Node(
                         package="joy",
@@ -230,7 +270,7 @@ def _system_actions(context, *_args, **_kwargs):
     if flags["start_mapper"]:
         actions.append(
             TimerAction(
-                period=12.0,
+                period=MAPPER_DELAY_SEC,
                 actions=[
                     _script_process(
                         motor_prefix,
@@ -243,7 +283,7 @@ def _system_actions(context, *_args, **_kwargs):
     if flags["start_trajectory_bridge"]:
         actions.append(
             TimerAction(
-                period=10.0,
+                period=TRAJECTORY_BRIDGE_DELAY_SEC,
                 actions=[
                     _script_process(
                         kitchen_prefix,
@@ -269,7 +309,7 @@ def _system_actions(context, *_args, **_kwargs):
     if flags["start_kitchen_scene"]:
         actions.append(
             TimerAction(
-                period=8.0,
+                period=KITCHEN_SCENE_DELAY_SEC,
                 actions=[
                     _script_process(
                         kitchen_prefix,
@@ -321,10 +361,37 @@ def _system_actions(context, *_args, **_kwargs):
                 ],
             )
         )
-    if flags["start_gui"]:
+    if flags["start_state_manager"]:
         actions.append(
             TimerAction(
-                period=2.0,
+                period=STATE_MANAGER_DELAY_SEC,
+                actions=[
+                    Node(
+                        package="remibot_console",
+                        executable="system_state_manager",
+                        parameters=[
+                            {
+                                "poses_file": str(poses_file),
+                                "allow_uncalibrated": ParameterValue(
+                                    LaunchConfiguration("allow_uncalibrated"),
+                                    value_type=bool,
+                                ),
+                            }
+                        ],
+                        output="screen",
+                    )
+                ],
+            )
+        )
+    if flags["start_gui"]:
+        gui_delay = (
+            HARDWARE_GUI_DELAY_SEC
+            if flags["start_state_manager"]
+            else 2.0
+        )
+        actions.append(
+            TimerAction(
+                period=gui_delay,
                 actions=[
                     Node(
                         package="remibot_console",
@@ -361,6 +428,8 @@ def generate_launch_description():
             "motor_ws", default_value=str(Path("~/motor_test_ws").expanduser())
         ),
         DeclareLaunchArgument("python_executable", default_value="/usr/bin/python3"),
+        DeclareLaunchArgument("lift_serial_port", default_value="/dev/ttyACM0"),
+        DeclareLaunchArgument("allow_uncalibrated", default_value="false"),
     ]
     arguments.extend(
         _profile_flag_argument(name)

@@ -21,7 +21,7 @@ for _name, _value in SOFTWARE_RENDERING_ENV.items():
 
 from PySide6.QtWidgets import QApplication
 
-from .backend import MockBackend, MockStateDriver, Ros2Backend
+from .backend import MockBackend, MockStateDriver, Ros2Backend, Ros2StateDriver
 from .config import DEFAULT_DATA_DIR, find_mjcf
 from .models import RobotState
 from .storage import JsonStore
@@ -30,7 +30,11 @@ from .ui import MainWindow
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Kitchen arm Qt operator console")
-    parser.add_argument("--backend", choices=["mock", "ros2"], default="mock")
+    parser.add_argument(
+        "--backend",
+        choices=["mock", "ros2", "ros2_state"],
+        default="mock",
+    )
     parser.add_argument("--data-dir", type=Path, default=DEFAULT_DATA_DIR)
     parser.add_argument("--mjcf", type=Path, default=None, help="Optional MuJoCo MJCF model path")
     return parser
@@ -48,7 +52,12 @@ def main(argv: list[str] | None = None) -> int:
     else:
         state.log("MuJoCo MJCF not configured; visualization uses available fallback streams")
     backend = MockBackend(state) if args.backend == "mock" else Ros2Backend(state)
-    state_backend = MockStateDriver() if args.backend == "mock" else backend
+    if args.backend == "mock":
+        state_backend = MockStateDriver()
+    elif args.backend == "ros2_state":
+        state_backend = Ros2StateDriver()
+    else:
+        state_backend = backend
     window = MainWindow(
         state,
         backend,

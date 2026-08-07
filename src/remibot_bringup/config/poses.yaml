@@ -1,0 +1,22 @@
+poses:
+  home:
+    joints: [0.0, 0.0, 0.0, 0.0, 0.0]
+    description: "Manual init pose - all joints zeroed. Verified by physical alignment."
+
+  safe_lifting:
+    joints: [0.0, 0.0, 0.0, 0.0, 0.0]  # PLACEHOLDER - USER TO MEASURE ON HARDWARE
+    description: "Dedicated stow pose used only during lift column movement. Distinct from prep (legacy safe_height). MUST be measured on real hardware Day 2."
+    calibrated: false  # Set to true after physical measurement
+
+  prep:
+    joints: [0.0, 0.471, 0.436, 0.035, 6.283]
+    description: "Prep pose - ready for work. Matches legacy SAFE_JOINTS / safe_height from joy_arm_control.py; not the safe_lifting pose."
+
+  over_pot:
+    joints: [1.867, 1.553, 1.431, -1.414, 0.0]
+    description: "Over pot pose - matches legacy POT_JOINTS (107 deg, 89 deg, 82 deg, -81 deg, 0 deg)."
+
+lift:
+  up_position: 65000
+  down_position: 0
+  timeout_sec: 30.0

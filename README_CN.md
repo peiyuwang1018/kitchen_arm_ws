@@ -94,14 +94,14 @@ ROS2 launch 使用系统解释器（`/usr/bin/python3`）启动操作台，因�
 
 ### Profiles（启动配置）
 
-profile 用于按当前运行或调试任务选择一整套进程。所有 profile 中的
-`start_lift_driver` 和 `start_state_manager` 在 Iteration 3b 前都保持关闭。
+profile 用于按当前运行或调试任务选择一整套进程。Iteration 3b-demo 的
+`hardware` profile 会启动 lift driver 与 state manager；其他 profile 继续保持各自的隔离行为。
 
 | Profile | 适用场景 |
 |---|---|
-| `hardware` | 完整 ROS2 GUI、录制、手柄、MoveIt 与 CANdle 实体机械臂链路。 |
+| `hardware` | 完整 3b-demo 链路：ROS2 状态 GUI、lift driver、state manager、录制、手柄、MoveIt 与 CANdle 实体机械臂。 |
 | `sim` | 不连接 CANdle，使用 MoveIt fake hardware 和 ROS2 GUI 做仿真。 |
-| `lift-only` | 隔离机械臂链路，仅保留 ROS2 GUI、手柄输入与录制；lift driver 本身在 3b 实现。 |
+| `lift-only` | 旧版隔离 profile，仅保留 ROS2 GUI、手柄与录制，不启动 3b-demo state manager。 |
 | `arm-inspect` | 启动 CANdle、电机初始化和只读 ROS2 GUI，不启动运动 mapper，用于硬件检查。 |
 | `ui-dev` | 无 ROS graph、无硬件的纯 mock GUI 与状态流程开发模式。 |
 | `hardware-legacy` | 不启动 GUI 和 recorder，保留原有硬件、MoveIt 与手柄链路。 |
@@ -133,6 +133,50 @@ ros2 launch remibot_bringup kitchen_arm_system.launch.py \
 问题，默认禁用 GPU 加速。launch 文件、tmux 启动脚本和 GUI entry point 都会自动设置
 相同的软件渲染环境，无需用户手动输入环境变量。
 
+### Demo Setup（演示配置）
+
+实体演示使用真实状态后端，因此需要 motor workspace、修复完成的机械臂、Arduino
+升降柱控制器和手柄。在执行任何实体运动前，必须在
+`src/remibot_bringup/config/poses.yaml` 中实测 `poses.safe_lifting`，并把
+`calibrated` 改为 `true`。`prep` 是原来的 `safe_height` 工作姿态，不得把它当成新的
+升降专用收纳姿态 `safe_lifting`。校准标志为 false 时，state manager 会按安全原则拒绝启动。
+
+修改校准值后重新编译，确保 install 目录中的配置同步更新：
+
+```bash
+source /opt/ros/${ROS_DISTRO:-humble}/setup.bash
+source ~/motor_test_ws/install/setup.bash
+colcon build --packages-select remibot_console remibot_bringup
+source install/setup.bash
+```
+
+用 tmux 启动完整演示：
+
+```bash
+./start_kitchen_arm.sh hardware
+```
+
+也可以直接启动同一个 ROS2 profile，并按需指定升降柱串口：
+
+```bash
+ros2 launch remibot_bringup kitchen_arm_system.launch.py \
+  profile:=hardware lift_serial_port:=/dev/ttyACM0
+```
+
+操作流程应为 **Initialize → Enter Working → Prep → Over Pot → Stir → Stow**。
+state manager 会在电机、升降柱、MoveIt 和手柄依赖之后启动，GUI 使用
+`--backend ros2_state`。现场可用以下话题确认 transient 系统状态与升降柱实时反馈：
+
+```bash
+ros2 topic echo /remibot/system_state
+ros2 topic echo /lift/state
+ros2 topic echo /lift/events
+```
+
+`allow_uncalibrated:=true` 只允许用于软件或 dry-run 验证，绝不能用它放行实体运动。
+完整校准清单、演示走查和 ESTOP 行为见
+[`docs/iteration3b_demo_summary.md`](docs/iteration3b_demo_summary.md)。
+
 ### 数据录制
 
 集成 launch 默认启动事件驱动的数据记录器。可用 launch 参数按次关闭：
@@ -143,7 +187,7 @@ ros2 launch remibot_bringup kitchen_arm_system.launch.py start_recorder:=true
 ros2 launch remibot_bringup kitchen_arm_system.launch.py start_recorder:=false
 ```
 
-`start_kitchen_arm.sh` 也会在第八个 tmux 窗格启动记录器。若只需单独运行记录器，
+`start_kitchen_arm.sh` 也会在第九个 tmux 窗格启动记录器。若只需单独运行记录器，
 并指定输出目录：
 
 ```bash

@@ -86,6 +86,7 @@ class SystemStateSnapshot:
 
 
 StateCallback = Callable[[SystemStateSnapshot], None]
+RequestResultCallback = Callable[[bool, str], None]
 
 
 class StateBackend(QObject):
@@ -114,3 +115,6 @@ class StateBackend(QObject):
     @abstractmethod
     def state_snapshot(self) -> SystemStateSnapshot:
         raise NotImplementedError
+
+    def subscribe_request_result(self, callback: RequestResultCallback) -> None:
+        """Subscribe to asynchronous results; synchronous backends may ignore it."""

@@ -98,14 +98,14 @@ optional package, the console remains usable with its fallback visualization.
 ### Profiles
 
 The bringup profile selects a complete process set for the current operation
-or debugging task. `start_lift_driver` and `start_state_manager` remain disabled
-in every profile until Iteration 3b.
+or debugging task. The Iteration 3b-demo `hardware` profile starts the lift
+driver and state manager; the other profiles retain their isolated behavior.
 
 | Profile | Use case |
 |---|---|
-| `hardware` | Full ROS2 console, recording, joystick, MoveIt, and physical CANdle arm stack. |
+| `hardware` | Full 3b-demo stack: ROS2 state console, lift driver, state manager, recording, joystick, MoveIt, and physical CANdle arm. |
 | `sim` | MoveIt fake-hardware simulation with the ROS2 GUI and no CANdle. |
-| `lift-only` | ROS2 GUI, joystick input, and recorder while isolating the arm stack; the lift driver itself arrives in 3b. |
+| `lift-only` | Legacy isolated ROS2 GUI, joystick, and recorder profile; it does not start the 3b-demo state manager. |
 | `arm-inspect` | CANdle, motor initialization, and read-only ROS2 GUI for hardware inspection without motion mapping. |
 | `ui-dev` | Pure mock GUI and state workflow development with no ROS graph or hardware. |
 | `hardware-legacy` | Original hardware, MoveIt, and joystick path without the GUI or recorder. |
@@ -140,6 +140,55 @@ acceleration is disabled by default to avoid QtWebEngine compatibility and
 compositor problems; the launch file, tmux launcher, and GUI entry point all
 apply the same safe rendering environment automatically.
 
+### Demo Setup
+
+The hardware demo uses the real state backend and therefore requires the motor
+workspace, repaired arm, Arduino lift controller, and joystick. Before any real
+motion, physically measure `poses.safe_lifting` in
+`src/remibot_bringup/config/poses.yaml` and set its `calibrated` flag to
+`true`. `prep` is the former `safe_height` working pose; it is not a substitute
+for the new lift-only `safe_lifting` stow pose. The state manager fails closed
+while that calibration flag is false.
+
+Build after changing the calibration so the installed configuration is current:
+
+```bash
+source /opt/ros/${ROS_DISTRO:-humble}/setup.bash
+source ~/motor_test_ws/install/setup.bash
+colcon build --packages-select remibot_console remibot_bringup
+source install/setup.bash
+```
+
+Launch the complete demo in tmux:
+
+```bash
+./start_kitchen_arm.sh hardware
+```
+
+Or launch the same profile directly, optionally selecting the lift serial port:
+
+```bash
+ros2 launch remibot_bringup kitchen_arm_system.launch.py \
+  profile:=hardware lift_serial_port:=/dev/ttyACM0
+```
+
+The expected operator flow is **Initialize → Enter Working → Prep → Over Pot →
+Stir → Stow**. The state manager starts after the motor, lift, MoveIt, and
+joystick dependencies and the GUI uses `--backend ros2_state`. During setup,
+these topics are useful for confirming the transient system state and live lift
+feedback:
+
+```bash
+ros2 topic echo /remibot/system_state
+ros2 topic echo /lift/state
+ros2 topic echo /lift/events
+```
+
+`allow_uncalibrated:=true` exists only for software/dry-run validation. Never
+use it to authorize hardware motion. See
+[`docs/iteration3b_demo_summary.md`](docs/iteration3b_demo_summary.md) for the
+calibration checklist, full demo walkthrough, and ESTOP behavior.
+
 ### Data Recording
 
 The integrated launch starts the event-driven recorder by default. Use the
@@ -151,7 +200,7 @@ ros2 launch remibot_bringup kitchen_arm_system.launch.py start_recorder:=true
 ros2 launch remibot_bringup kitchen_arm_system.launch.py start_recorder:=false
 ```
 
-`start_kitchen_arm.sh` also starts the recorder in its eighth tmux pane. To run
+`start_kitchen_arm.sh` also starts the recorder in its ninth tmux pane. To run
 only the recorder, including a custom output directory, use:
 
 ```bash

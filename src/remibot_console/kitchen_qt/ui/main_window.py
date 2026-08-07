@@ -94,6 +94,10 @@ class MainWindow(QMainWindow):
 
         self._build()
         self.backend.start()
+        if self.state_backend is not None and self.state_backend is not self.backend:
+            start_state_backend = getattr(self.state_backend, "start", None)
+            if callable(start_state_backend):
+                start_state_backend()
 
     def _apply_window_geometry(self) -> None:
         screen = QApplication.primaryScreen()
@@ -112,6 +116,10 @@ class MainWindow(QMainWindow):
     def closeEvent(self, event) -> None:  # noqa: N802 - Qt API
         if hasattr(self, "history_panel"):
             self.history_panel.shutdown()
+        if self.state_backend is not None and self.state_backend is not self.backend:
+            stop_state_backend = getattr(self.state_backend, "stop", None)
+            if callable(stop_state_backend):
+                stop_state_backend()
         self.backend.stop()
         super().closeEvent(event)
 
