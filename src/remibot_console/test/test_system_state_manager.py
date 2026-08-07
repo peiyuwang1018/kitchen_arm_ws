@@ -1,0 +1,246 @@
+from pathlib import Path
+import unittest
+
+from remibot_console.system_state_manager import (
+    DemoStateMachine,
+    JoystickEdgeMapper,
+    JoystickHeartbeat,
+    PoseConfigurationError,
+    load_pose_configuration,
+)
+
+
+POSES_FILE = (
+    Path(__file__).resolve().parents[2]
+    / "remibot_bringup"
+    / "config"
+    / "poses.yaml"
+)
+
+
+class DemoStateMachineTest(unittest.TestCase):
+    def setUp(self):
+        self.machine = DemoStateMachine(safe_lifting_available=True)
+
+    def boot_to_lift_unknown(self):
+        self.assertTrue(self.machine.on_motors_ready(True).accepted)
+        self.assertEqual(self.machine.layer2_state, "WAITING_MANUAL_INIT")
+        result = self.machine.request_transition("CALIBRATING")
+        self.assertEqual([effect.name for effect in result.effects], ["START_CALIBRATION"])
+        result = self.machine.on_calibration_complete(True)
+        self.assertEqual(self.machine.layer2_state, "CHECK_LIFT_STATE")
+        self.assertEqual([effect.name for effect in result.effects], ["CHECK_LIFT_STATE"])
+        self.machine.on_lift_state_checked(False)
+        self.assertEqual(self.machine.layer2_state, "LIFT_UNKNOWN")
+
+    def reach_stowed_through_homing(self):
+        self.boot_to_lift_unknown()
+        result = self.machine.request_transition("MOVING_TO_SAFE_LIFTING")
+        self.assertTrue(result.accepted)
+        self.assertEqual(self.machine.next_action, "HOMING")
+        self.assertEqual(result.effects[0].data["pose"], "safe_lifting")
+        result = self.machine.on_arm_motion_complete(True)
+        self.assertEqual(self.machine.layer2_state, "HOMING_LIFT")
+        self.assertEqual(result.effects[0].name, "LIFT_HOME")
+        result = self.machine.on_lift_event("homed")
+        self.assertEqual(self.machine.layer2_state, "MOVING_TO_HOME")
+        self.assertEqual(self.machine.next_action, "TO_STOWED")
+        self.assertEqual(result.effects[0].data["pose"], "home")
+        self.machine.on_arm_motion_complete(True)
+        self.assertEqual(self.machine.layer2_state, "STOWED")
+
+    def reach_ready(self):
+        self.reach_stowed_through_homing()
+        result = self.machine.request_transition("READY")
+        self.assertEqual(self.machine.layer2_state, "MOVING_TO_SAFE_LIFTING")
+        self.assertEqual(self.machine.next_action, "RAISE")
+        self.assertEqual(result.effects[0].data["pose"], "safe_lifting")
+        result = self.machine.on_arm_motion_complete(True)
+        self.assertEqual(self.machine.layer2_state, "LIFTING_UP")
+        self.assertEqual(result.effects[0].name, "LIFT_GOTO_UP")
+        self.machine.on_lift_event("reached", 65000)
+        self.assertEqual(self.machine.layer2_state, "MOVING_TO_HOME")
+        self.assertEqual(self.machine.next_action, "TO_READY")
+        self.machine.on_arm_motion_complete(True)
+        self.assertEqual(self.machine.layer2_state, "READY")
+        self.assertEqual(self.machine.layer3_state, "IDLE")
+
+    def test_full_layer2_homing_raise_and_stow_routes(self):
+        self.reach_ready()
+        result = self.machine.request_transition("STOWED")
+        self.assertTrue(result.accepted)
+        self.assertEqual(self.machine.next_action, "STOW")
+        self.assertEqual(result.effects[0].data["pose"], "safe_lifting")
+        result = self.machine.on_arm_motion_complete(True)
+        self.assertEqual(self.machine.layer2_state, "LIFTING_DOWN")
+        self.assertEqual(result.effects[0].name, "LIFT_GOTO_DOWN")
+        self.machine.on_lift_event("limit_hit")
+        self.assertEqual(self.machine.next_action, "TO_STOWED")
+        self.machine.on_arm_motion_complete(True)
+        self.assertEqual(self.machine.layer2_state, "STOWED")
+
+    def test_declare_up_uses_trust_up_then_home(self):
+        self.boot_to_lift_unknown()
+        result = self.machine.request_transition("READY")
+        self.assertEqual(self.machine.layer2_state, "MOVING_TO_HOME")
+        self.assertEqual(self.machine.next_action, "TO_READY")
+        self.assertEqual(
+            [effect.name for effect in result.effects],
+            ["LIFT_TRUST_UP", "MOVE_JOINT_POSE"],
+        )
+        self.machine.on_arm_motion_complete(True)
+        self.assertEqual(self.machine.layer2_state, "MOVING_TO_HOME")
+        self.machine.on_lift_event("trusted_up")
+        self.assertEqual(self.machine.layer2_state, "READY")
+
+    def test_layer3_pose_round_trip_and_auto_guard(self):
+        self.reach_ready()
+        result = self.machine.request_transition("PREP_POSE")
+        self.assertEqual(result.effects[0].data["pose"], "prep")
+        self.assertEqual(self.machine.layer3_state, "IDLE")
+        self.machine.on_arm_motion_complete(True)
+        self.assertEqual(self.machine.layer3_state, "PREP_POSE")
+        self.machine.toggle_mode()
+        self.assertFalse(self.machine.request_transition("OVER_POT").accepted)
+        self.machine.toggle_mode()
+        self.machine.request_transition("OVER_POT")
+        self.machine.on_arm_motion_complete(True)
+        self.assertEqual(self.machine.layer3_state, "OVER_POT")
+        self.machine.request_transition("PREP_POSE")
+        self.machine.on_arm_motion_complete(True)
+        self.assertEqual(self.machine.layer3_state, "PREP_POSE")
+
+    def test_stirring_checks_stop_only_between_atomic_rotations(self):
+        self.reach_ready()
+        self.machine.request_transition("PREP_POSE")
+        self.machine.on_arm_motion_complete(True)
+        self.machine.request_transition("OVER_POT")
+        self.machine.on_arm_motion_complete(True)
+        result = self.machine.request_transition("STIRRING", stir_direction="CCW")
+        self.assertEqual(result.effects[0].data["direction"], "CCW")
+        result = self.machine.on_stir_rotation_complete(True)
+        self.assertEqual(self.machine.layer3_state, "STIRRING")
+        self.assertEqual(result.effects[0].name, "START_STIR_ROTATION")
+        stop = self.machine.request_transition("OVER_POT")
+        self.assertTrue(stop.accepted)
+        self.assertEqual(self.machine.layer3_state, "STIRRING")
+        result = self.machine.on_stir_rotation_complete(True)
+        self.assertEqual(self.machine.layer3_state, "OVER_POT")
+        self.assertEqual(result.effects, ())
+
+    def test_stow_during_stirring_waits_for_rotation_boundary(self):
+        self.reach_ready()
+        self.machine.request_transition("PREP_POSE")
+        self.machine.on_arm_motion_complete(True)
+        self.machine.request_transition("OVER_POT")
+        self.machine.on_arm_motion_complete(True)
+        self.machine.request_transition("STIRRING")
+        queued = self.machine.request_transition("STOWED")
+        self.assertTrue(queued.accepted)
+        self.assertEqual(queued.effects, ())
+        self.assertEqual(self.machine.layer3_state, "STIRRING")
+        result = self.machine.on_stir_rotation_complete(True)
+        self.assertEqual(self.machine.layer2_state, "MOVING_TO_SAFE_LIFTING")
+        self.assertEqual(self.machine.next_action, "STOW")
+        self.assertEqual(result.effects[0].data["pose"], "safe_lifting")
+
+    def test_estop_is_latched_and_reset_returns_to_boot(self):
+        self.boot_to_lift_unknown()
+        result = self.machine.request_estop("test")
+        self.assertEqual(self.machine.layer2_state, "EMERGENCY_STOP")
+        self.assertEqual(result.effects[0].name, "STOP_ALL")
+        self.assertFalse(self.machine.request_transition("STOWED").accepted)
+        result = self.machine.reset_estop()
+        self.assertEqual(self.machine.layer2_state, "BOOT")
+        self.assertEqual(result.effects[0].name, "RECHECK_MOTORS")
+
+    def test_demo_rejects_tool_states(self):
+        self.reach_ready()
+        for target in ("HOLDING_TOOL", "APPROACHING_TOOL_1", "DOCKING", "UNDOCKING"):
+            with self.subTest(target=target):
+                self.assertFalse(self.machine.request_transition(target).accepted)
+                self.assertEqual(self.machine.current_tool, 0)
+
+    def test_uncalibrated_core_blocks_ready_motion(self):
+        machine = DemoStateMachine(safe_lifting_available=False)
+        machine.on_motors_ready(True)
+        machine.request_transition("CALIBRATING")
+        machine.on_calibration_complete(True)
+        machine.on_lift_state_checked(False)
+        result = machine.request_transition("READY")
+        self.assertFalse(result.accepted)
+        self.assertIn("not calibrated", result.reason)
+
+
+class JoystickMappingTest(unittest.TestCase):
+    def setUp(self):
+        self.mapper = JoystickEdgeMapper()
+        self.axes = [0.0] * 8
+        self.snapshot = {
+            "layer2_state": "READY",
+            "layer3_state": "IDLE",
+            "mode": "AUTO",
+        }
+
+    def press(self, button):
+        buttons = [0] * 10
+        buttons[button] = 1
+        command, _ = self.mapper.map(self.axes, buttons, self.snapshot)
+        self.mapper.map(self.axes, [0] * 10, self.snapshot)
+        return command
+
+    def test_preset_and_stir_buttons_map_to_requests(self):
+        self.assertEqual(self.press(2).target, "PREP_POSE")
+        self.snapshot["layer3_state"] = "PREP_POSE"
+        self.assertEqual(self.press(3).target, "OVER_POT")
+        self.snapshot["layer3_state"] = "OVER_POT"
+        self.assertEqual(self.press(4).stir_direction, "CW")
+        self.assertEqual(self.press(5).stir_direction, "CCW")
+        self.snapshot["layer3_state"] = "STIRRING"
+        self.assertEqual(self.press(3).target, "OVER_POT")
+
+    def test_options_has_estop_priority(self):
+        buttons = [0] * 10
+        buttons[2] = 1
+        buttons[9] = 1
+        command, _ = self.mapper.map(self.axes, buttons, self.snapshot)
+        self.assertEqual(command.kind, "ESTOP")
+
+    def test_cross_and_triangle_work_in_manual_but_over_pot_does_not(self):
+        self.snapshot["mode"] = "MANUAL"
+        self.assertEqual(self.press(2).target, "PREP_POSE")
+        self.snapshot["layer3_state"] = "PREP_POSE"
+        self.assertIsNone(self.press(3))
+        self.snapshot["layer3_state"] = "OVER_POT"
+        self.assertEqual(self.press(0).target, "IDLE")
+
+    def test_dpad_is_reported_for_debug_only(self):
+        self.axes[6] = -1.0
+        command, dpad = self.mapper.map(self.axes, [0] * 10, self.snapshot)
+        self.assertIsNone(command)
+        self.assertEqual(dpad, (-1, 0))
+
+
+class HeartbeatAndConfigTest(unittest.TestCase):
+    def test_heartbeat_uses_monotonic_deadline_and_exempts_boot_estop(self):
+        heartbeat = JoystickHeartbeat(3.0)
+        self.assertFalse(heartbeat.expired(10.0, "BOOT"))
+        self.assertFalse(heartbeat.expired(20.0, "WAITING_MANUAL_INIT"))
+        self.assertFalse(heartbeat.expired(22.9, "WAITING_MANUAL_INIT"))
+        self.assertTrue(heartbeat.expired(23.1, "WAITING_MANUAL_INIT"))
+        heartbeat.observe(30.0)
+        self.assertFalse(heartbeat.expired(32.9, "READY"))
+        self.assertTrue(heartbeat.expired(33.1, "READY"))
+        self.assertFalse(heartbeat.expired(100.0, "EMERGENCY_STOP"))
+
+    def test_pose_loader_enforces_safe_lifting_latch_and_distinct_prep(self):
+        with self.assertRaises(PoseConfigurationError):
+            load_pose_configuration(POSES_FILE)
+        config = load_pose_configuration(POSES_FILE, allow_uncalibrated=True)
+        self.assertFalse(config.safe_lifting_calibrated)
+        self.assertEqual(config.poses["prep"], (0.0, 0.471, 0.436, 0.035, 6.283))
+        self.assertNotEqual(config.poses["prep"], config.poses["safe_lifting"])
+
+
+if __name__ == "__main__":
+    unittest.main()
