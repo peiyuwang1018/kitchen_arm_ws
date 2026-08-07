@@ -144,6 +144,9 @@ class SystemStateHeader(QFrame):
         title.setObjectName("SectionTitle")
         self.mode_label = QLabel("Operation: AUTO")
         self.mode_label.setObjectName("Pill")
+        self.mode_label.setToolTip(
+            "AUTO = preset button triggers / MANUAL = continuous joystick control"
+        )
         self.tool_label = QLabel("TOOL ◇ NONE")
         self.tool_label.setObjectName("Pill")
         title_row.addWidget(title)

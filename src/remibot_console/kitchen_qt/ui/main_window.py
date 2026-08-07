@@ -189,21 +189,32 @@ class MainWindow(QMainWindow):
     def _build_top_bar(self) -> QFrame:
         bar = QFrame()
         bar.setObjectName("TopBar")
-        layout = QHBoxLayout(bar)
-        layout.setContentsMargins(14, 10, 14, 10)
+        outer_layout = QVBoxLayout(bar)
+        outer_layout.setContentsMargins(14, 8, 14, 8)
+        outer_layout.setSpacing(6)
+        title = QLabel("Runtime / I/O")
+        title.setObjectName("SectionTitle")
+        outer_layout.addWidget(title)
+
+        layout = QHBoxLayout()
+        layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(12)
+        outer_layout.addLayout(layout)
 
         self.status_label = self._pill("READY")
         self.world_label = self._pill("World Sim")
         self.hardware_label = self._pill("HW Off")
         self.homing_state_label = self._pill("Home --")
         self.motors_ready_label = self._pill("Motors Not Ready")
-        self.authority_label = self._pill("Auth GUI")
+        self.joy_link_label = self._pill("Joy link --")
+        self.joy_input_label = self._pill("Joy input --")
+        self.authority_label = self._pill("Authority GUI")
         self.backend_label = self._pill("mock off")
         self.contact_label = self._pill("No Contact")
         self.mode_combo = QComboBox()
         for mode in CONTROL_MODES:
             self.mode_combo.addItem(f"Motor: {mode}", mode)
+        self.mode_combo.setToolTip("Low-level motor control algorithm")
         self.mode_combo.setMaximumWidth(190)
         self.mode_combo.currentIndexChanged.connect(self._request_motor_mode)
         self.theme_button = QPushButton("Light")
@@ -215,6 +226,8 @@ class MainWindow(QMainWindow):
             self.homing_state_label,
             self.motors_ready_label,
             self.backend_label,
+            self.joy_link_label,
+            self.joy_input_label,
             self.mode_combo,
             self.authority_label,
             self.contact_label,
@@ -342,11 +355,7 @@ class MainWindow(QMainWindow):
 
     def _build_manual_operation_panel(self, layout: QVBoxLayout) -> None:
         layout.addWidget(self._subhead("Control Source"))
-        self.joystick_label = self._pill("Joystick: unknown")
-        self.control_source_label = self._pill("Active: GUI")
         self.data_source_label = self._pill("Data: sim")
-        layout.addWidget(self.joystick_label)
-        layout.addWidget(self.control_source_label)
         layout.addWidget(self.data_source_label)
         authority_row = QHBoxLayout()
         gui_authority = QPushButton("Use GUI")
@@ -771,7 +780,7 @@ class MainWindow(QMainWindow):
         if hasattr(self, "workbench_homing_summary"):
             self.workbench_homing_summary.setText(homing_text)
             self.workbench_homing_summary.setStyleSheet(f"color: {homing_color};")
-        self.authority_label.setText(f"Auth {snap['control_source']}")
+        self.authority_label.setText(f"Authority {snap['control_source']}")
         self.authority_label.setStyleSheet(f"color: {self._state_color(AUTHORITY_COLORS, LIGHT_AUTHORITY_COLORS, snap['control_source'])};")
         self.backend_label.setText(f"{snap['backend']} {'ok' if snap['connected'] else 'off'}")
         contact_text = self._short_contact(snap["contact"])
@@ -779,11 +788,26 @@ class MainWindow(QMainWindow):
             contact_text = f"{contact_text} (mock)"
         self.contact_label.setText(contact_text)
         self.contact_label.setStyleSheet(f"color: {self._state_color(CONTACT_COLORS, LIGHT_CONTACT_COLORS, snap['contact'])};")
-        joystick_text = "Joystick: active" if snap["joystick_active"] else ("Joystick: connected" if snap["joystick_connected"] else "Joystick: not connected")
-        self.joystick_label.setText(joystick_text)
-        self.joystick_label.setStyleSheet(f"color: {('#66c9a4' if self.dark_theme else '#047857') if snap['joystick_connected'] else ('#8c99ad' if self.dark_theme else '#667085')};")
-        self.control_source_label.setText(f"Active: {snap['control_source']}")
-        self.control_source_label.setStyleSheet(f"color: {self._state_color(AUTHORITY_COLORS, LIGHT_AUTHORITY_COLORS, snap['control_source'])};")
+        if is_mock:
+            joy_link_text = "Joy link N/A (mock)"
+            joy_input_text = "Joy input N/A (mock)"
+        else:
+            joy_link_text = (
+                "Joy link Connected"
+                if snap["joystick_connected"]
+                else "Joy link Disconnected"
+            )
+            joy_input_text = (
+                "Joy input Active" if snap["joystick_active"] else "Joy input Idle"
+            )
+        self.joy_link_label.setText(joy_link_text)
+        self.joy_link_label.setStyleSheet(
+            f"color: {('#66c9a4' if self.dark_theme else '#047857') if snap['joystick_connected'] and not is_mock else ('#8c99ad' if self.dark_theme else '#667085')};"
+        )
+        self.joy_input_label.setText(joy_input_text)
+        self.joy_input_label.setStyleSheet(
+            f"color: {('#66c9a4' if self.dark_theme else '#047857') if snap['joystick_active'] and not is_mock else ('#8c99ad' if self.dark_theme else '#667085')};"
+        )
         self.data_source_label.setText(f"Data: {snap['data_source']}")
         self.data_source_label.setStyleSheet(f"color: {('#66c9a4' if self.dark_theme else '#047857') if snap['data_source'] == 'real_teaching' else ('#7ab2f0' if self.dark_theme else '#155eef')};")
         self._set_combo_data_silent(self.mode_combo, snap["mode"])
