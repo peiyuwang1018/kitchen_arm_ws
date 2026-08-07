@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import math
 import time
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Optional, Sequence
@@ -645,6 +646,56 @@ class JoystickHeartbeat:
         return now - reference > self.timeout_sec
 
 
+class TransitionReplayCache:
+    """Bounded request-id cache that makes transition commands idempotent."""
+
+    def __init__(self, max_entries: int = 128) -> None:
+        self.max_entries = int(max_entries)
+        self._entries: OrderedDict[
+            str, tuple[tuple[str, str], TransitionResult]
+        ] = OrderedDict()
+
+    def lookup(
+        self,
+        request_id: str,
+        fingerprint: tuple[str, str],
+    ) -> Optional[TransitionResult]:
+        if not request_id or request_id not in self._entries:
+            return None
+        stored_fingerprint, result = self._entries[request_id]
+        self._entries.move_to_end(request_id)
+        if stored_fingerprint != fingerprint:
+            raise ValueError("request_id was reused with a different transition payload")
+        return result
+
+    def remember(
+        self,
+        request_id: str,
+        fingerprint: tuple[str, str],
+        result: TransitionResult,
+    ) -> None:
+        if not request_id:
+            return
+        self._entries[request_id] = (fingerprint, result)
+        self._entries.move_to_end(request_id)
+        while len(self._entries) > self.max_entries:
+            self._entries.popitem(last=False)
+
+
+class TransitionDebouncer:
+    """Suppress distinct requests with the same payload inside a short window."""
+
+    def __init__(self, window_sec: float = 0.25) -> None:
+        self.window_sec = float(window_sec)
+        self._last_seen: dict[tuple[str, str], float] = {}
+
+    def accept(self, fingerprint: tuple[str, str], now: float) -> bool:
+        now = float(now)
+        previous = self._last_seen.get(fingerprint)
+        self._last_seen[fingerprint] = now
+        return previous is None or now - previous >= self.window_sec
+
+
 JOINT_NAMES = ("joint1", "joint2", "joint3", "joint4", "joint5")
 STIR_CENTER = (-0.088, -0.240, 0.220)
 STIR_ORIENTATION = (0.0, 0.7071, 0.0, 0.7071)
@@ -702,6 +753,8 @@ class SystemStateManager(Node):
             self.get_parameter("calibration_settle_sec").value
         )
         self._joy_mapper = JoystickEdgeMapper()
+        self._transition_replay_cache = TransitionReplayCache()
+        self._transition_debouncer = TransitionDebouncer()
         self._joy_heartbeat = JoystickHeartbeat(
             float(self.get_parameter("joystick_timeout_sec").value)
         )
@@ -792,6 +845,7 @@ class SystemStateManager(Node):
     def _on_transition_command(self, message: String) -> None:
         request_id = ""
         direction = "CW"
+        replayed = False
         try:
             decoded = json.loads(message.data)
             if isinstance(decoded, str):
@@ -804,10 +858,40 @@ class SystemStateManager(Node):
                 raise ValueError("command JSON must be a string or object")
             if not isinstance(target, str) or not target.strip():
                 raise ValueError("transition is required")
-            result = self.machine.request_transition(target, stir_direction=direction)
+            normalized_target = target.strip().upper()
+            normalized_direction = direction.strip().upper()
+            fingerprint = (normalized_target, normalized_direction)
+            cached = self._transition_replay_cache.lookup(request_id, fingerprint)
+            if cached is not None:
+                result = cached
+                replayed = True
+            else:
+                if not self._transition_debouncer.accept(
+                    fingerprint,
+                    time.monotonic(),
+                ):
+                    result = TransitionResult(
+                        False,
+                        "duplicate transition suppressed by 250 ms debounce",
+                    )
+                else:
+                    result = self.machine.request_transition(
+                        normalized_target,
+                        stir_direction=normalized_direction,
+                    )
+                self._transition_replay_cache.remember(
+                    request_id,
+                    fingerprint,
+                    result,
+                )
         except (json.JSONDecodeError, ValueError) as exc:
             result = TransitionResult(False, f"invalid transition command: {exc}")
-        self._apply_result(result)
+        if replayed:
+            self.get_logger().info(
+                f"Replaying cached transition result for request_id={request_id}"
+            )
+        else:
+            self._apply_result(result)
         reply = String()
         reply.data = json.dumps(
             {
@@ -839,6 +923,19 @@ class SystemStateManager(Node):
                 f"D-pad {dpad} ignored: tool docking is deferred to Iteration 3b-full"
             )
         if command is None:
+            return
+        debounce_target = (
+            command.target
+            if command.kind == "TRANSITION"
+            else command.kind
+        )
+        if not self._transition_debouncer.accept(
+            (debounce_target, command.stir_direction),
+            time.monotonic(),
+        ):
+            self.get_logger().debug(
+                f"Suppressed duplicate joystick command: {debounce_target}"
+            )
             return
         if command.kind == "ESTOP":
             result = self.machine.request_estop("joystick Options button")

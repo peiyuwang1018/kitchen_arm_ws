@@ -6,6 +6,9 @@ from remibot_console.system_state_manager import (
     JoystickEdgeMapper,
     JoystickHeartbeat,
     PoseConfigurationError,
+    TransitionReplayCache,
+    TransitionDebouncer,
+    TransitionResult,
     load_pose_configuration,
 )
 
@@ -240,6 +243,24 @@ class HeartbeatAndConfigTest(unittest.TestCase):
         self.assertFalse(config.safe_lifting_calibrated)
         self.assertEqual(config.poses["prep"], (0.0, 0.471, 0.436, 0.035, 6.283))
         self.assertNotEqual(config.poses["prep"], config.poses["safe_lifting"])
+
+    def test_transition_request_ids_are_idempotent_and_payload_bound(self):
+        cache = TransitionReplayCache(max_entries=2)
+        result = TransitionResult(True, "mode changed")
+        cache.remember("request-1", ("TOGGLE_MODE", "CW"), result)
+        self.assertIs(
+            cache.lookup("request-1", ("TOGGLE_MODE", "CW")),
+            result,
+        )
+        with self.assertRaises(ValueError):
+            cache.lookup("request-1", ("READY", "CW"))
+
+    def test_duplicate_payloads_are_debounced_even_with_different_ids(self):
+        debounce = TransitionDebouncer(0.25)
+        fingerprint = ("TOGGLE_MODE", "CW")
+        self.assertTrue(debounce.accept(fingerprint, 10.0))
+        self.assertFalse(debounce.accept(fingerprint, 10.1))
+        self.assertTrue(debounce.accept(fingerprint, 10.35))
 
 
 if __name__ == "__main__":
