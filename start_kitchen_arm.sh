@@ -7,6 +7,8 @@ MOTOR_WS="${HOME}/motor_test_ws"
 PYTHON="/usr/bin/python3"
 PROFILE="${1:-hardware}"
 DRY_RUN="${REMIBOT_TMUX_DRY_RUN:-false}"
+ALLOW_UNCALIBRATED="${REMIBOT_ALLOW_UNCALIBRATED:-false}"
+LIFT_SERIAL_PORT="${REMIBOT_LIFT_SERIAL_PORT:-/dev/ttyACM0}"
 
 PROFILE_OUTPUT="$(
     PYTHONPATH="${WS}/src/remibot_bringup" "${PYTHON}" - "${PROFILE}" <<'PY'
@@ -65,6 +67,7 @@ add_pane() {
         printf "PLAN pane=%d label=%s command=%s\n" \
             "${PANE_COUNT}" "${label}" "${command}"
     else
+        tmux select-pane -t "${pane_id}" -T "${PANE_COUNT}: ${label}"
         tmux send-keys -t "${pane_id}" "${command}" Enter
     fi
 }
@@ -99,6 +102,16 @@ elif enabled start_motor_init; then
         "${MOTOR_PREFIX} && echo '启动 motor init...' && ${PYTHON} ${WS}/scripts/motor_init.py"
 fi
 
+if enabled start_lift_driver; then
+    add_pane "Lift driver" \
+        "${KITCHEN_PREFIX} && sleep 1 && echo '启动 lift_driver (${LIFT_SERIAL_PORT})...' && ros2 run remibot_console lift_driver --ros-args -p serial_port:=${LIFT_SERIAL_PORT}"
+fi
+
+if enabled start_gui && [[ "${FLAGS[gui_backend]}" =~ ^ros2(_state)?$ ]]; then
+    add_pane "Visualization renderer" \
+        "${KITCHEN_PREFIX} && sleep 1.5 && echo '启动 visualization_renderer...' && ros2 run remibot_console visualization_renderer"
+fi
+
 if enabled start_mapper && enabled start_trajectory_bridge; then
     add_pane "Mapper + trajectory bridge" \
         "${MOTOR_PREFIX} && echo '启动 mapper + trajectory bridge...' && (sleep 10 && ${PYTHON} ${WS}/scripts/trajectory_bridge.py &) && sleep 12 && ${PYTHON} ${WS}/scripts/arm_joint_mapper_filtered.py"
@@ -120,6 +133,11 @@ if enabled start_joy_arm_control; then
         "${KITCHEN_PREFIX} && sleep 10 && echo '启动手柄控制...' && ${PYTHON} ${WS}/scripts/joy_arm_control.py"
 fi
 
+if enabled start_state_manager; then
+    add_pane "System state manager" \
+        "${KITCHEN_PREFIX} && sleep 15 && echo '启动 system_state_manager...' && ros2 run remibot_console system_state_manager --ros-args -p poses_file:=${WS}/src/remibot_bringup/config/poses.yaml -p allow_uncalibrated:=${ALLOW_UNCALIBRATED}"
+fi
+
 if enabled start_kitchen_scene; then
     add_pane "Kitchen scene" \
         "${KITCHEN_PREFIX} && sleep 8 && echo '加载厨房场景...' && ${PYTHON} ${WS}/scripts/kitchen_scene.py"
@@ -131,8 +149,12 @@ if enabled start_recorder; then
 fi
 
 if enabled start_gui; then
+    GUI_DELAY=10
+    if enabled start_state_manager; then
+        GUI_DELAY=18
+    fi
     add_pane "GUI (${FLAGS[gui_backend]})" \
-        "${GUI_SOFTWARE_ENV} && ${KITCHEN_PREFIX} && sleep 10 && echo '启动操作台 GUI...' && ros2 run remibot_console kitchen_arm_gui --backend ${FLAGS[gui_backend]}"
+        "${GUI_SOFTWARE_ENV} && ${KITCHEN_PREFIX} && sleep ${GUI_DELAY} && echo '启动操作台 GUI...' && ros2 run remibot_console kitchen_arm_gui --backend ${FLAGS[gui_backend]}"
 fi
 
 if (( PANE_COUNT == 0 )); then
@@ -147,10 +169,18 @@ echo "   窗格布局（tmux tiled）："
 for ((index = 0; index < PANE_COUNT; index += 2)); do
     left="${PANE_LABELS[index]}"
     right=""
+    left_number=$((index + 1))
+    right_number=0
     if (( index + 1 < PANE_COUNT )); then
         right="${PANE_LABELS[index + 1]}"
+        right_number=$((index + 2))
     fi
-    printf "   [%-28s] [%-28s]\n" "${left}" "${right}"
+    if (( right_number > 0 )); then
+        printf "   [%02d %-25s] [%02d %-25s]\n" \
+            "${left_number}" "${left}" "${right_number}" "${right}"
+    else
+        printf "   [%02d %-25s]\n" "${left_number}" "${left}"
+    fi
 done
 echo "   Ctrl+B 方向键 切换窗格"
 echo "   Ctrl+B D      退出但保持运行"
