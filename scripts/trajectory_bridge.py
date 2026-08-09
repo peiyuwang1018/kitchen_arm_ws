@@ -23,6 +23,7 @@ import rclpy
 from rclpy.node import Node
 from rclpy.action import ActionServer, CancelResponse, GoalResponse
 from rclpy.callback_groups import ReentrantCallbackGroup
+from rclpy.executors import MultiThreadedExecutor
 from sensor_msgs.msg import JointState
 from control_msgs.action import FollowJointTrajectory
 from control_msgs.msg import JointTolerance
@@ -68,8 +69,6 @@ class TrajectoryBridge(Node):
             cancel_callback=self._cancel_cb,
             callback_group=ReentrantCallbackGroup(),
         )
-        self._cancel_requested = False
-
         self.get_logger().info('轨迹桥接节点就绪，等待 MoveIt 发送执行目标...')
 
     def _real_js_cb(self, msg: JointState):
@@ -91,11 +90,10 @@ class TrajectoryBridge(Node):
         return GoalResponse.ACCEPT
 
     def _cancel_cb(self, goal_handle):
-        self._cancel_requested = True
+        self.get_logger().warn('收到轨迹取消请求，正在停止后续路点发布')
         return CancelResponse.ACCEPT
 
     def _execute_cb(self, goal_handle):
-        self._cancel_requested = False
         traj = goal_handle.request.trajectory
         joint_names = traj.joint_names
         points = traj.points
@@ -110,7 +108,7 @@ class TrajectoryBridge(Node):
         start_time = time.time()
 
         for point in points:
-            if self._cancel_requested:
+            if goal_handle.is_cancel_requested:
                 goal_handle.canceled()
                 self.get_logger().info('轨迹执行被取消')
                 return FollowJointTrajectory.Result()
@@ -118,8 +116,9 @@ class TrajectoryBridge(Node):
             # 等到轨迹点规定的时间戳
             target_t = point.time_from_start.sec + point.time_from_start.nanosec * 1e-9
             while time.time() - start_time < target_t:
-                if self._cancel_requested:
+                if goal_handle.is_cancel_requested:
                     goal_handle.canceled()
+                    self.get_logger().info('轨迹执行被取消')
                     return FollowJointTrajectory.Result()
                 time.sleep(1.0 / PUBLISH_RATE)
 
@@ -151,8 +150,14 @@ class TrajectoryBridge(Node):
 def main():
     rclpy.init()
     node = TrajectoryBridge()
-    rclpy.spin(node)
-    rclpy.shutdown()
+    executor = MultiThreadedExecutor(num_threads=2)
+    executor.add_node(node)
+    try:
+        executor.spin()
+    finally:
+        executor.shutdown()
+        node.destroy_node()
+        rclpy.shutdown()
 
 
 if __name__ == '__main__':
