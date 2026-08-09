@@ -1,5 +1,8 @@
 from pathlib import Path
+import time
 import unittest
+
+from sensor_msgs.msg import JointState
 
 from remibot_console.system_state_manager import (
     DemoStateMachine,
@@ -9,8 +12,12 @@ from remibot_console.system_state_manager import (
     TransitionReplayCache,
     TransitionDebouncer,
     TransitionResult,
+    cartesian_attempt_can_retry,
+    joint_state_is_complete_and_fresh,
+    joint_state_is_newer_complete_and_fresh,
     lift_state_is_trusted_bottom,
     load_pose_configuration,
+    ordered_planning_joint_state,
 )
 
 
@@ -287,6 +294,36 @@ class JoystickMappingTest(unittest.TestCase):
 
 
 class HeartbeatAndConfigTest(unittest.TestCase):
+    def test_cartesian_start_state_requires_complete_fresh_feedback(self):
+        message = JointState()
+        message.name = ["joint5", "joint3", "joint1", "joint4", "joint2"]
+        message.position = [5.0, 3.0, 1.0, 4.0, 2.0]
+        message.velocity = [0.5, 0.3, 0.1, 0.4, 0.2]
+        now = time.monotonic()
+
+        self.assertTrue(joint_state_is_complete_and_fresh(message, now, now + 0.49))
+        self.assertFalse(joint_state_is_complete_and_fresh(message, now, now + 0.51))
+
+        incomplete = JointState()
+        incomplete.name = ["joint1", "joint2", "joint3", "joint4"]
+        incomplete.position = [1.0, 2.0, 3.0, 4.0]
+        self.assertFalse(joint_state_is_complete_and_fresh(incomplete, now, now))
+        self.assertFalse(
+            joint_state_is_newer_complete_and_fresh(message, now, now, 10, 10)
+        )
+        self.assertTrue(
+            joint_state_is_newer_complete_and_fresh(message, now, now, 11, 10)
+        )
+
+        ordered = ordered_planning_joint_state(message)
+        self.assertEqual(ordered.name, ["joint1", "joint2", "joint3", "joint4", "joint5"])
+        self.assertEqual(list(ordered.position), [1.0, 2.0, 3.0, 4.0, 5.0])
+        self.assertEqual(list(ordered.velocity), [0.1, 0.2, 0.3, 0.4, 0.5])
+
+    def test_cartesian_failure_allows_exactly_one_retry(self):
+        self.assertTrue(cartesian_attempt_can_retry(1))
+        self.assertFalse(cartesian_attempt_can_retry(2))
+
     def test_heartbeat_uses_monotonic_deadline_and_exempts_boot_estop(self):
         heartbeat = JoystickHeartbeat(3.0)
         self.assertFalse(heartbeat.expired(10.0, "BOOT"))
