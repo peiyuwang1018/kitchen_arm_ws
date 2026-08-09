@@ -1,4 +1,5 @@
 import ast
+import importlib.util
 import math
 from pathlib import Path
 import unittest
@@ -58,6 +59,46 @@ class TrajectoryLimitToleranceTest(unittest.TestCase):
 
     def test_safe_lifting_joint3_target_is_valid(self):
         self.assertTrue(self.within_limit("joint3", 0.785))
+
+
+class TrajectoryCancellationTest(unittest.TestCase):
+    def test_execute_loop_honors_goal_cancel_request(self):
+        spec = importlib.util.spec_from_file_location("trajectory_bridge", SCRIPT_PATH)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+
+        class Logger:
+            def info(self, _message):
+                pass
+
+        class FakeBridge:
+            def get_logger(self):
+                return Logger()
+
+        class Trajectory:
+            joint_names = ["joint1"]
+            points = [object()]
+
+        class Request:
+            trajectory = Trajectory()
+
+        class GoalHandle:
+            request = Request()
+            is_cancel_requested = True
+
+            def __init__(self):
+                self.was_canceled = False
+
+            def canceled(self):
+                self.was_canceled = True
+
+        goal = GoalHandle()
+        module.TrajectoryBridge._execute_cb(FakeBridge(), goal)
+        self.assertTrue(goal.was_canceled)
+
+    def test_main_uses_multithreaded_executor_for_cancel_callbacks(self):
+        source = SCRIPT_PATH.read_text(encoding="utf-8")
+        self.assertIn("MultiThreadedExecutor(num_threads=2)", source)
 
 
 if __name__ == "__main__":

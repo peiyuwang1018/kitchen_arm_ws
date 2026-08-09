@@ -729,7 +729,7 @@ STIR_ROTATION_DURATION_SEC = 2.0
 STIR_CARTESIAN_RETRY_DELAY_SEC = 0.2
 STIR_CARTESIAN_MAX_ATTEMPTS = 2
 STIR_IK_TIMEOUT_SEC = 3.0
-STIR_START_MOVE_TIMEOUT_SEC = 10.0
+STIR_START_MOVE_TIMEOUT_SEC = 20.0
 STIR_START_FEEDBACK_TIMEOUT_SEC = 1.0
 
 
@@ -849,6 +849,7 @@ class SystemStateManager(Node):
         self._motors_ready = False
         self._pending_effects: list[_PendingEffect] = []
         self._active_move_goal = None
+        self._move_cancel_in_flight = False
         self._active_stir_goal = None
         self._cartesian_request_in_flight = False
         self._stir_phase = ""
@@ -1147,8 +1148,7 @@ class SystemStateManager(Node):
             self._stir_start_goal_in_flight = False
             self._stir_start_ready = False
             self._cartesian_request_in_flight = False
-            if self._active_move_goal is not None:
-                self._active_move_goal.cancel_goal_async()
+            self._request_active_move_cancel("ESTOP")
             # A stirring FollowJointTrajectory rotation is intentionally not
             # cancelled mid-circle; ESTOP prevents the next rotation instead.
             if self.lift_stop_client.service_is_ready():
@@ -1278,7 +1278,9 @@ class SystemStateManager(Node):
             self._finish_arm_motion(False, "MoveIt rejected joint goal")
             return
         if self.machine.layer2_state == "EMERGENCY_STOP":
-            goal_handle.cancel_goal_async()
+            self._active_move_goal = goal_handle
+            goal_handle.get_result_async().add_done_callback(self._on_move_goal_result)
+            self._request_active_move_cancel("goal accepted after ESTOP")
             return
         self._active_move_goal = goal_handle
         goal_handle.get_result_async().add_done_callback(self._on_move_goal_result)
@@ -1293,6 +1295,7 @@ class SystemStateManager(Node):
             success = False
             detail = f"MoveIt result error: {exc}"
         self._active_move_goal = None
+        self._move_cancel_in_flight = False
         self._finish_arm_motion(success, detail)
 
     def _finish_arm_motion(self, success: bool, detail: str) -> None:
@@ -1359,10 +1362,33 @@ class SystemStateManager(Node):
             return
         self._stir_ik_in_flight = False
         self._stir_start_goal_in_flight = False
-        if self._active_move_goal is not None:
-            self._active_move_goal.cancel_goal_async()
-            self._active_move_goal = None
+        self._request_active_move_cancel(f"stir-start {stage.lower()} timeout")
         self._fail_stir_start(f"{stage.lower()} timeout")
+
+    def _request_active_move_cancel(self, context: str) -> bool:
+        if self._active_move_goal is None or self._move_cancel_in_flight:
+            return False
+        self._move_cancel_in_flight = True
+        self.get_logger().warning(f"Cancelling active MoveGroup goal: {context}")
+        self._active_move_goal.cancel_goal_async().add_done_callback(
+            lambda future: self._on_active_move_cancel_response(future, context)
+        )
+        return True
+
+    def _on_active_move_cancel_response(self, future, context: str) -> None:
+        self._move_cancel_in_flight = False
+        try:
+            response = future.result()
+            accepted = bool(response.goals_canceling)
+        except Exception as exc:
+            self.get_logger().error(
+                f"MoveGroup cancel response error ({context}): {exc}"
+            )
+            return
+        if accepted:
+            self.get_logger().warning(f"MoveGroup cancel accepted: {context}")
+        else:
+            self.get_logger().error(f"MoveGroup cancel rejected: {context}")
 
     def _fail_stir_start(self, reason: str) -> None:
         self._cancel_stir_start_timer()
@@ -1473,7 +1499,11 @@ class SystemStateManager(Node):
             return
         if not self._stir_start_goal_in_flight:
             if goal_handle.accepted:
-                goal_handle.cancel_goal_async()
+                self._active_move_goal = goal_handle
+                goal_handle.get_result_async().add_done_callback(
+                    self._on_stir_start_goal_result
+                )
+                self._request_active_move_cancel("late stir-start goal")
             return
         if not goal_handle.accepted:
             self._fail_stir_start("MoveGroup rejected the stir-start goal")
@@ -1485,6 +1515,8 @@ class SystemStateManager(Node):
 
     def _on_stir_start_goal_result(self, future) -> None:
         if not self._stir_start_goal_in_flight:
+            self._active_move_goal = None
+            self._move_cancel_in_flight = False
             return
         self._stir_start_goal_in_flight = False
         self._active_move_goal = None

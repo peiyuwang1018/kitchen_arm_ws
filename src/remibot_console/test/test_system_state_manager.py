@@ -9,6 +9,7 @@ from remibot_console.system_state_manager import (
     JoystickEdgeMapper,
     JoystickHeartbeat,
     PoseConfigurationError,
+    STIR_START_MOVE_TIMEOUT_SEC,
     TransitionReplayCache,
     TransitionDebouncer,
     TransitionResult,
@@ -295,6 +296,9 @@ class JoystickMappingTest(unittest.TestCase):
 
 
 class HeartbeatAndConfigTest(unittest.TestCase):
+    def test_stir_start_move_timeout_includes_hardware_timing_margin(self):
+        self.assertEqual(STIR_START_MOVE_TIMEOUT_SEC, 20.0)
+
     def test_cartesian_start_state_requires_complete_fresh_feedback(self):
         message = JointState()
         message.name = ["joint5", "joint3", "joint1", "joint4", "joint2"]
