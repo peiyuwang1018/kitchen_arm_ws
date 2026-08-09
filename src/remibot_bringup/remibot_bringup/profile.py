@@ -20,6 +20,7 @@ PROFILE_FLAG_KEYS = (
     "start_motor_init",
     "start_mapper",
     "start_trajectory_bridge",
+    "start_arm_feedback_bridge",
     "start_joy_node",
     "start_joy_arm_control",
     "start_kitchen_scene",
@@ -31,12 +32,15 @@ PROFILE_FLAG_KEYS = (
     "controller_type",
 )
 
+BOOLEAN_PROFILE_FLAGS = PROFILE_FLAG_KEYS[:-2]
+
 HARDWARE = {
     "start_moveit": True,
     "start_candle": True,
     "start_motor_init": True,
     "start_mapper": True,
     "start_trajectory_bridge": True,
+    "start_arm_feedback_bridge": True,
     "start_joy_node": True,
     "start_joy_arm_control": False,
     "start_kitchen_scene": True,
@@ -54,6 +58,7 @@ SIM = {
     "start_motor_init": False,
     "start_mapper": False,
     "start_trajectory_bridge": False,
+    "start_arm_feedback_bridge": False,
     "start_joy_node": True,
     "start_joy_arm_control": True,
     "start_kitchen_scene": True,
@@ -71,6 +76,7 @@ LIFT_ONLY = {
     "start_motor_init": False,
     "start_mapper": False,
     "start_trajectory_bridge": False,
+    "start_arm_feedback_bridge": False,
     "start_joy_node": True,
     "start_joy_arm_control": False,
     "start_kitchen_scene": False,
@@ -88,6 +94,7 @@ ARM_INSPECT = {
     "start_motor_init": True,
     "start_mapper": False,
     "start_trajectory_bridge": False,
+    "start_arm_feedback_bridge": False,
     "start_joy_node": False,
     "start_joy_arm_control": False,
     "start_kitchen_scene": False,
@@ -105,6 +112,7 @@ UI_DEV = {
     "start_motor_init": False,
     "start_mapper": False,
     "start_trajectory_bridge": False,
+    "start_arm_feedback_bridge": False,
     "start_joy_node": False,
     "start_joy_arm_control": False,
     "start_kitchen_scene": False,
@@ -122,6 +130,7 @@ HARDWARE_LEGACY = {
     "start_motor_init": True,
     "start_mapper": True,
     "start_trajectory_bridge": True,
+    "start_arm_feedback_bridge": False,
     "start_joy_node": True,
     "start_joy_arm_control": True,
     "start_kitchen_scene": True,
@@ -139,6 +148,7 @@ PREVIEW = {
     "start_motor_init": False,
     "start_mapper": False,
     "start_trajectory_bridge": False,
+    "start_arm_feedback_bridge": False,
     "start_joy_node": True,
     "start_joy_arm_control": True,
     "start_kitchen_scene": True,
@@ -190,7 +200,7 @@ def validate_profiles() -> None:
             raise ValueError(
                 f"Profile {name!r} has invalid keys; missing={missing}, extra={extra}"
             )
-        for key in PROFILE_FLAG_KEYS[:12]:
+        for key in BOOLEAN_PROFILE_FLAGS:
             if not isinstance(profile[key], bool):
                 raise TypeError(f"Profile {name!r} flag {key!r} must be bool")
         if profile["gui_backend"] not in {"ros2", "ros2_state", "mock", "none"}:

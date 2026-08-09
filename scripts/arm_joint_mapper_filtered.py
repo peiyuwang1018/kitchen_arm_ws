@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-白名单版 joint_states → 电机指令映射节点
+白名单版 joint_targets → 电机指令映射节点
 
 用途：通过 JOINTS_TO_FORWARD 白名单选择可接收新指令的关节。硬件维修或隔离
       测试期间可以缩小白名单；白名单覆盖 motor_config 全部关节时，行为等价于
@@ -21,7 +21,7 @@ from candle_ros2.msg import MotionCmd
 
 CONFIG_PATH = '/home/peiyu/kitchen_arm_ws/scripts/motor_config.yaml'
 
-# ⚠️ 只有这个白名单里的关节会被转发，其余的即使出现在 /joint_states 里也会被忽略
+# ⚠️ 只有这个白名单里的关节会被转发，其余的即使出现在目标消息里也会被忽略
 # 当前阶段：全部五轴已验证，J4今天单独确认过PID/固件限位状态正常，正式加入
 JOINTS_TO_FORWARD = ['joint1', 'joint2', 'joint3', 'joint4', 'joint5']
 
@@ -73,7 +73,9 @@ class FilteredArmJointMapper(Node):
         self.cmd_pub = self.create_publisher(MotionCmd, '/md/motion_command', 10)
         self._ready = False
         self.create_subscription(Bool, '/arm/motors_ready', self._ready_cb, READY_QOS)
-        self.create_subscription(JointState, '/joint_states', self._joint_state_cb, 10)
+        self.create_subscription(
+            JointState, '/arm/joint_targets', self._joint_state_cb, 10
+        )
 
         self.get_logger().info('等待 /arm/motors_ready ...')
 
@@ -82,7 +84,7 @@ class FilteredArmJointMapper(Node):
             self._ready = True
             mode = '全轴' if self._forwarding_mode == 'full' else '白名单过滤'
             self.get_logger().info(
-                f'电机就绪，开始映射（{mode}）joint_states → 电机指令'
+                f'电机就绪，开始映射（{mode}）/arm/joint_targets → 电机指令'
             )
 
     def _joint_state_cb(self, msg: JointState):
