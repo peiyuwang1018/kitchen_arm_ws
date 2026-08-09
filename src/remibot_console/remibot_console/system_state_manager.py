@@ -14,10 +14,10 @@ import yaml
 
 import rclpy
 from control_msgs.action import FollowJointTrajectory
-from geometry_msgs.msg import Pose
+from geometry_msgs.msg import Pose, PoseStamped
 from moveit_msgs.action import MoveGroup
 from moveit_msgs.msg import Constraints, JointConstraint, MotionPlanRequest
-from moveit_msgs.srv import GetCartesianPath
+from moveit_msgs.srv import GetCartesianPath, GetPositionIK
 from rclpy.action import ActionClient
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
@@ -728,6 +728,9 @@ STIR_EEF_STEP = 0.005
 STIR_ROTATION_DURATION_SEC = 2.0
 STIR_CARTESIAN_RETRY_DELAY_SEC = 0.2
 STIR_CARTESIAN_MAX_ATTEMPTS = 2
+STIR_IK_TIMEOUT_SEC = 3.0
+STIR_START_MOVE_TIMEOUT_SEC = 10.0
+STIR_START_FEEDBACK_TIMEOUT_SEC = 1.0
 
 
 def joint_state_is_complete_and_fresh(
@@ -774,6 +777,15 @@ def ordered_planning_joint_state(message: JointState) -> JointState:
             float(message.velocity[indexes[name]]) for name in JOINT_NAMES
         ]
     return result
+
+
+def ordered_joint_positions(message: JointState) -> tuple[float, ...]:
+    """Extract the five arm positions from an IK result in planning order."""
+    indexes = {name: index for index, name in enumerate(message.name)}
+    missing = [name for name in JOINT_NAMES if name not in indexes]
+    if missing:
+        raise ValueError(f"IK solution missing joints: {missing}")
+    return tuple(float(message.position[indexes[name]]) for name in JOINT_NAMES)
 
 
 @dataclass
@@ -839,6 +851,13 @@ class SystemStateManager(Node):
         self._active_move_goal = None
         self._active_stir_goal = None
         self._cartesian_request_in_flight = False
+        self._stir_phase = ""
+        self._stir_start_ready = False
+        self._stir_ik_in_flight = False
+        self._stir_start_goal_in_flight = False
+        self._stir_start_timer = None
+        self._stir_feedback_timer = None
+        self._stir_feedback_deadline = 0.0
         self._stir_cartesian_attempt = 0
         self._stir_cartesian_direction = "CW"
         self._stir_request_joint_sequence = -1
@@ -890,6 +909,7 @@ class SystemStateManager(Node):
         self.cartesian_client = self.create_client(
             GetCartesianPath, "/compute_cartesian_path"
         )
+        self.ik_client = self.create_client(GetPositionIK, "/compute_ik")
         self.lift_home_client = self.create_client(Trigger, "/lift/home")
         self.lift_stop_client = self.create_client(Trigger, "/lift/stop")
         self.lift_trust_up_client = self.create_client(Trigger, "/lift/trust_up")
@@ -905,6 +925,7 @@ class SystemStateManager(Node):
 
     def _publish_state(self) -> None:
         payload = self.machine.snapshot()
+        payload["stir_phase"] = self._stir_phase
         # Preserve the exact public field requested by the design prompt.
         payload["estop"] = payload.pop("estop_latched")
         message = String()
@@ -1120,6 +1141,11 @@ class SystemStateManager(Node):
         if effect.name == "STOP_ALL":
             self._pending_effects.clear()
             self._cancel_stir_retry_timer()
+            self._cancel_stir_start_timer()
+            self._cancel_stir_feedback_timer()
+            self._stir_ik_in_flight = False
+            self._stir_start_goal_in_flight = False
+            self._stir_start_ready = False
             self._cartesian_request_in_flight = False
             if self._active_move_goal is not None:
                 self._active_move_goal.cancel_goal_async()
@@ -1281,6 +1307,8 @@ class SystemStateManager(Node):
             and self.machine.layer3_state == "OVER_POT"
         ):
             self._over_pot_arrival_joint_sequence = self._joint_state_sequence
+            self._stir_start_ready = False
+            self._set_stir_phase("")
         self._apply_result(result, internal=True)
 
     @staticmethod
@@ -1297,6 +1325,55 @@ class SystemStateManager(Node):
         ) = STIR_ORIENTATION
         return pose
 
+    def _set_stir_phase(self, phase: str) -> None:
+        if phase == self._stir_phase:
+            return
+        self._stir_phase = phase
+        self.get_logger().info(f"Stir phase: {phase or 'IDLE'}")
+        self._publish_state()
+
+    def _cancel_stir_start_timer(self) -> None:
+        if self._stir_start_timer is not None:
+            self._stir_start_timer.cancel()
+            self._stir_start_timer = None
+
+    def _cancel_stir_feedback_timer(self) -> None:
+        if self._stir_feedback_timer is not None:
+            self._stir_feedback_timer.cancel()
+            self._stir_feedback_timer = None
+
+    def _arm_stir_start_timeout(self, timeout_sec: float, stage: str) -> None:
+        self._cancel_stir_start_timer()
+        self._stir_start_timer = self.create_timer(
+            timeout_sec,
+            lambda: self._on_stir_start_timeout(stage),
+        )
+
+    def _on_stir_start_timeout(self, stage: str) -> None:
+        self._cancel_stir_start_timer()
+        if self.machine.layer3_state != "STIRRING":
+            return
+        if stage == "IK" and not self._stir_ik_in_flight:
+            return
+        if stage == "MOVE" and not self._stir_start_goal_in_flight:
+            return
+        self._stir_ik_in_flight = False
+        self._stir_start_goal_in_flight = False
+        if self._active_move_goal is not None:
+            self._active_move_goal.cancel_goal_async()
+            self._active_move_goal = None
+        self._fail_stir_start(f"{stage.lower()} timeout")
+
+    def _fail_stir_start(self, reason: str) -> None:
+        self._cancel_stir_start_timer()
+        self._cancel_stir_feedback_timer()
+        self._stir_ik_in_flight = False
+        self._stir_start_goal_in_flight = False
+        self._stir_start_ready = False
+        self._set_stir_phase("STIR_START_FAILED")
+        self.get_logger().error(f"Failed to reach stirring start pose: {reason}")
+        self._finish_stir_rotation(False)
+
     def _start_stir_rotation(self, direction: str) -> bool:
         if (
             not self.cartesian_client.service_is_ready()
@@ -1311,7 +1388,142 @@ class SystemStateManager(Node):
             return False
         self._stir_cartesian_attempt = 0
         self._stir_cartesian_direction = direction
+        if not self._stir_start_ready:
+            if (
+                not self.ik_client.service_is_ready()
+                or not self.move_client.server_is_ready()
+                or self._active_move_goal is not None
+            ):
+                self._set_stir_phase("WAITING_FOR_STIR_START_DEPENDENCIES")
+                return False
+            return self._request_stir_start_ik()
+        self._set_stir_phase("PLANNING_STIR_PATH")
         return self._request_stir_cartesian_path(direction)
+
+    def _request_stir_start_ik(self) -> bool:
+        if self._stir_ik_in_flight or self._stir_start_goal_in_flight:
+            return False
+        request = GetPositionIK.Request()
+        request.ik_request.group_name = "arm"
+        target = PoseStamped()
+        target.header.frame_id = "base_link"
+        target.header.stamp = self.get_clock().now().to_msg()
+        target.pose = self._make_stir_pose(0.0)
+        request.ik_request.pose_stamped = target
+        request.ik_request.timeout.sec = 1
+        self._stir_ik_in_flight = True
+        self._set_stir_phase("COMPUTING_STIR_START_IK")
+        self._arm_stir_start_timeout(STIR_IK_TIMEOUT_SEC, "IK")
+        self.ik_client.call_async(request).add_done_callback(
+            self._on_stir_start_ik
+        )
+        return True
+
+    def _on_stir_start_ik(self, future) -> None:
+        if not self._stir_ik_in_flight:
+            return
+        self._stir_ik_in_flight = False
+        self._cancel_stir_start_timer()
+        if self.machine.layer3_state != "STIRRING":
+            return
+        try:
+            response = future.result()
+            if response is None or int(response.error_code.val) != 1:
+                code = "none" if response is None else int(response.error_code.val)
+                self._fail_stir_start(f"IK failed with error_code={code}")
+                return
+            positions = ordered_joint_positions(response.solution.joint_state)
+        except Exception as exc:
+            self._fail_stir_start(f"IK response error: {exc}")
+            return
+        self._send_stir_start_goal(positions)
+
+    def _send_stir_start_goal(self, positions: Sequence[float]) -> None:
+        request = MotionPlanRequest()
+        request.group_name = "arm"
+        request.num_planning_attempts = 10
+        request.allowed_planning_time = 5.0
+        request.max_velocity_scaling_factor = 0.5
+        request.max_acceleration_scaling_factor = 0.5
+        constraints = Constraints()
+        for name, position in zip(JOINT_NAMES, positions):
+            constraint = JointConstraint()
+            constraint.joint_name = name
+            constraint.position = float(position)
+            constraint.tolerance_above = 0.01
+            constraint.tolerance_below = 0.01
+            constraint.weight = 1.0
+            constraints.joint_constraints.append(constraint)
+        request.goal_constraints = [constraints]
+        goal = MoveGroup.Goal()
+        goal.request = request
+        self._stir_start_goal_in_flight = True
+        self._set_stir_phase("MOVING_TO_STIR_START")
+        self._arm_stir_start_timeout(STIR_START_MOVE_TIMEOUT_SEC, "MOVE")
+        self.move_client.send_goal_async(goal).add_done_callback(
+            self._on_stir_start_goal_response
+        )
+
+    def _on_stir_start_goal_response(self, future) -> None:
+        try:
+            goal_handle = future.result()
+        except Exception as exc:
+            if self._stir_start_goal_in_flight:
+                self._fail_stir_start(f"MoveGroup goal error: {exc}")
+            return
+        if not self._stir_start_goal_in_flight:
+            if goal_handle.accepted:
+                goal_handle.cancel_goal_async()
+            return
+        if not goal_handle.accepted:
+            self._fail_stir_start("MoveGroup rejected the stir-start goal")
+            return
+        self._active_move_goal = goal_handle
+        goal_handle.get_result_async().add_done_callback(
+            self._on_stir_start_goal_result
+        )
+
+    def _on_stir_start_goal_result(self, future) -> None:
+        if not self._stir_start_goal_in_flight:
+            return
+        self._stir_start_goal_in_flight = False
+        self._active_move_goal = None
+        self._cancel_stir_start_timer()
+        try:
+            wrapped = future.result()
+            error_code = int(wrapped.result.error_code.val)
+        except Exception as exc:
+            self._fail_stir_start(f"MoveGroup result error: {exc}")
+            return
+        if error_code != 1:
+            self._fail_stir_start(f"MoveGroup failed with error_code={error_code}")
+            return
+        self._stir_request_joint_sequence = self._joint_state_sequence
+        self._stir_feedback_deadline = (
+            time.monotonic() + STIR_START_FEEDBACK_TIMEOUT_SEC
+        )
+        self._set_stir_phase("WAITING_FOR_STIR_START_FEEDBACK")
+        self._cancel_stir_feedback_timer()
+        self._stir_feedback_timer = self.create_timer(
+            0.05,
+            self._wait_for_stir_start_feedback,
+        )
+
+    def _wait_for_stir_start_feedback(self) -> None:
+        if self.machine.layer3_state != "STIRRING":
+            self._cancel_stir_feedback_timer()
+            return
+        if self._joint_state_ready_after(self._stir_request_joint_sequence):
+            self._cancel_stir_feedback_timer()
+            self._stir_start_ready = True
+            self._set_stir_phase("PLANNING_STIR_PATH")
+            if not self._request_stir_cartesian_path(
+                self._stir_cartesian_direction
+            ):
+                self._fail_stir_start("fresh feedback could not seed Cartesian path")
+            return
+        if time.monotonic() >= self._stir_feedback_deadline:
+            self._fail_stir_start("fresh joint feedback timeout")
 
     def _joint_state_ready_after(self, minimum_sequence: int) -> bool:
         return joint_state_is_newer_complete_and_fresh(
@@ -1325,6 +1537,7 @@ class SystemStateManager(Node):
     def _request_stir_cartesian_path(self, direction: str) -> bool:
         if not self._joint_state_ready_after(self._stir_request_joint_sequence):
             return False
+        self._set_stir_phase("PLANNING_STIR_PATH")
         start_joint_state = ordered_planning_joint_state(self._joint_state)
 
         sign = -1.0 if direction == "CW" else 1.0
@@ -1369,6 +1582,7 @@ class SystemStateManager(Node):
         self._scale_trajectory_duration(trajectory, STIR_ROTATION_DURATION_SEC)
         goal = FollowJointTrajectory.Goal()
         goal.trajectory = trajectory
+        self._set_stir_phase("EXECUTING_STIR_ROTATION")
         self.trajectory_client.send_goal_async(goal).add_done_callback(
             self._on_stir_goal_response
         )
@@ -1386,6 +1600,7 @@ class SystemStateManager(Node):
             f"({reason}); retrying once after "
             f"{STIR_CARTESIAN_RETRY_DELAY_SEC:.1f}s"
         )
+        self._set_stir_phase("WAITING_FOR_CARTESIAN_RETRY")
         self._cancel_stir_retry_timer()
         self._stir_retry_timer = self.create_timer(
             STIR_CARTESIAN_RETRY_DELAY_SEC,
@@ -1456,15 +1671,19 @@ class SystemStateManager(Node):
     def _finish_stir_rotation(self, success: bool) -> None:
         self._cancel_stir_retry_timer()
         self._cartesian_request_in_flight = False
-        self._apply_result(
-            self.machine.on_stir_rotation_complete(success),
-            internal=True,
-        )
+        result = self.machine.on_stir_rotation_complete(success)
+        self._apply_result(result, internal=True)
+        if self.machine.layer3_state != "STIRRING":
+            self._stir_start_ready = False
+            if success:
+                self._set_stir_phase("")
 
     def destroy_node(self) -> bool:
         if self._calibration_timer is not None:
             self._calibration_timer.cancel()
         self._cancel_stir_retry_timer()
+        self._cancel_stir_start_timer()
+        self._cancel_stir_feedback_timer()
         if rclpy.ok():
             if self._active_move_goal is not None:
                 self._active_move_goal.cancel_goal_async()

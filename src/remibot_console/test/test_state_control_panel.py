@@ -3,7 +3,7 @@ import unittest
 from PySide6.QtWidgets import QApplication
 
 from kitchen_qt.backend.base import StateBackend, SystemStateSnapshot
-from kitchen_qt.ui.system_state_panels import StateControlPanel
+from kitchen_qt.ui.system_state_panels import StateControlPanel, SystemStateHeader
 
 
 class RecordingStateBackend(StateBackend):
@@ -19,8 +19,11 @@ class RecordingStateBackend(StateBackend):
         layer3: str | None = None,
         tool: int = 0,
         mode: str = "AUTO",
+        operation_phase: str = "",
     ) -> None:
-        self.snapshot = SystemStateSnapshot(layer2, layer3, tool, mode, False)
+        self.snapshot = SystemStateSnapshot(
+            layer2, layer3, tool, mode, False, operation_phase
+        )
         for callback in self.callbacks:
             callback(self.snapshot)
 
@@ -74,6 +77,25 @@ class StateControlPanelTest(unittest.TestCase):
         button.click()
         self.app.processEvents()
         self.assertEqual(self.backend.requests, [])
+
+    def test_header_shows_internal_stir_phase(self) -> None:
+        header = SystemStateHeader(self.backend)
+        try:
+            self.backend.set_state(
+                "READY",
+                "STIRRING",
+                operation_phase="MOVING_TO_STIR_START",
+            )
+            self.assertEqual(
+                header.operation_phase_label.text(),
+                "Phase: MOVING TO STIR START",
+            )
+            self.assertFalse(header.operation_phase_label.isHidden())
+
+            self.backend.set_state("READY", "OVER_POT")
+            self.assertTrue(header.operation_phase_label.isHidden())
+        finally:
+            header.close()
 
     def test_initialize_and_enter_working_guards(self) -> None:
         self.backend.set_state("WAITING_MANUAL_INIT")

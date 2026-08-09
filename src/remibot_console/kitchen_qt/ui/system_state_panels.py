@@ -173,6 +173,9 @@ class SystemStateHeader(QFrame):
         layer3_layout = QHBoxLayout(self.layer3_container)
         layer3_layout.setContentsMargins(0, 0, 0, 0)
         layer3_layout.addWidget(QLabel("READY:"))
+        self.operation_phase_label = QLabel()
+        self.operation_phase_label.setObjectName("Pill")
+        layer3_layout.addWidget(self.operation_phase_label)
         self.layer3_strip = StatePillStrip(LAYER3_STATES, LAYER3_TOOLTIPS)
         layer3_layout.addWidget(self.layer3_strip, 1)
         layout.addWidget(self.layer3_container)
@@ -185,6 +188,9 @@ class SystemStateHeader(QFrame):
             layer3_state = "HOLDING_TOOL"
         self.layer3_strip.set_current(layer3_state)
         self.layer3_container.setVisible(snapshot.layer2_state == "READY")
+        phase = snapshot.operation_phase.replace("_", " ")
+        self.operation_phase_label.setText(f"Phase: {phase}")
+        self.operation_phase_label.setVisible(bool(phase))
         self.mode_label.setText(f"Operation: {snapshot.mode}")
         self.tool_label.setText(
             f"TOOL ◇ {TOOL_NAMES.get(snapshot.current_tool, 'UNKNOWN')}"

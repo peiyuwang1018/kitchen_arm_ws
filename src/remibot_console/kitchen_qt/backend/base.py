@@ -83,6 +83,7 @@ class SystemStateSnapshot:
     current_tool: int
     mode: str
     emergency_stop: bool
+    operation_phase: str = ""
 
 
 StateCallback = Callable[[SystemStateSnapshot], None]
