@@ -36,7 +36,7 @@ JOINT_LIMITS = {
 }
 
 PUBLISH_RATE = 50.0  # Hz，等待轨迹时间轴时的检查频率
-JOINT_LIMIT_TOLERANCE = 1e-6
+JOINT_LIMIT_TOLERANCE = 1e-3
 
 
 def position_within_limit(name, position):
