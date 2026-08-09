@@ -19,4 +19,4 @@ poses:
 lift:
   up_position: 76500
   down_position: 0
-  timeout_sec: 30.0
+  timeout_sec: 120.0
