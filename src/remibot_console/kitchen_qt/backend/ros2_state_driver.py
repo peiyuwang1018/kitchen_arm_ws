@@ -283,6 +283,7 @@ class Ros2StateDriver(StateBackend):
             current_tool = payload["current_tool"]
             mode = payload["mode"]
             estop = payload["estop"]
+            operation_phase = payload.get("stir_phase", "")
             if not isinstance(layer2, str) or not layer2:
                 raise ValueError("layer2_state must be a non-empty string")
             if layer3 is not None and not isinstance(layer3, str):
@@ -293,12 +294,15 @@ class Ros2StateDriver(StateBackend):
                 raise ValueError("mode must be AUTO or MANUAL")
             if not isinstance(estop, bool):
                 raise ValueError("estop must be boolean")
+            if not isinstance(operation_phase, str):
+                raise ValueError("stir_phase must be a string")
             snapshot = SystemStateSnapshot(
                 layer2_state=layer2,
                 layer3_state=layer3,
                 current_tool=current_tool,
                 mode=mode,
                 emergency_stop=estop,
+                operation_phase=operation_phase,
             )
         except (KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
             if self.node is not None:

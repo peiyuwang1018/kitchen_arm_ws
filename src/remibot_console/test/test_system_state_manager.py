@@ -17,6 +17,7 @@ from remibot_console.system_state_manager import (
     joint_state_is_newer_complete_and_fresh,
     lift_state_is_trusted_bottom,
     load_pose_configuration,
+    ordered_joint_positions,
     ordered_planning_joint_state,
 )
 
@@ -319,6 +320,16 @@ class HeartbeatAndConfigTest(unittest.TestCase):
         self.assertEqual(ordered.name, ["joint1", "joint2", "joint3", "joint4", "joint5"])
         self.assertEqual(list(ordered.position), [1.0, 2.0, 3.0, 4.0, 5.0])
         self.assertEqual(list(ordered.velocity), [0.1, 0.2, 0.3, 0.4, 0.5])
+        self.assertEqual(
+            ordered_joint_positions(message),
+            (1.0, 2.0, 3.0, 4.0, 5.0),
+        )
+
+        missing_ik_joint = JointState()
+        missing_ik_joint.name = ["joint1", "joint2", "joint3", "joint4"]
+        missing_ik_joint.position = [1.0, 2.0, 3.0, 4.0]
+        with self.assertRaisesRegex(ValueError, "joint5"):
+            ordered_joint_positions(missing_ik_joint)
 
     def test_cartesian_failure_allows_exactly_one_retry(self):
         self.assertTrue(cartesian_attempt_can_retry(1))

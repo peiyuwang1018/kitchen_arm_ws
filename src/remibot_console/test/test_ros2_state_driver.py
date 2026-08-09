@@ -117,12 +117,14 @@ class Ros2StateDriverTest(unittest.TestCase):
                 "current_tool": 0,
                 "mode": "AUTO",
                 "estop": False,
+                "stir_phase": "MOVING_TO_STIR_START",
             }
         )
         self.driver._on_state_message(message)
         snapshot = self.driver.state_snapshot()
         self.assertEqual(snapshot.layer2_state, "READY")
         self.assertEqual(snapshot.layer3_state, "PREP_POSE")
+        self.assertEqual(snapshot.operation_phase, "MOVING_TO_STIR_START")
         self.assertEqual(snapshots[-1], snapshot)
 
 
