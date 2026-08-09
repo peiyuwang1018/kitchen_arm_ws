@@ -107,6 +107,11 @@ if enabled start_lift_driver; then
         "${KITCHEN_PREFIX} && sleep 1 && echo '启动 lift_driver (${LIFT_SERIAL_PORT})...' && ros2 run remibot_console lift_driver --ros-args -p serial_port:=${LIFT_SERIAL_PORT}"
 fi
 
+if enabled start_arm_feedback_bridge; then
+    add_pane "Arm feedback bridge" \
+        "${MOTOR_PREFIX} && sleep 8 && echo '启动真实反馈桥...' && ${PYTHON} ${WS}/scripts/arm_feedback_bridge.py"
+fi
+
 if enabled start_gui && [[ "${FLAGS[gui_backend]}" =~ ^ros2(_state)?$ ]]; then
     add_pane "Visualization renderer" \
         "${KITCHEN_PREFIX} && sleep 1.5 && echo '启动 visualization_renderer...' && ros2 run remibot_console visualization_renderer"

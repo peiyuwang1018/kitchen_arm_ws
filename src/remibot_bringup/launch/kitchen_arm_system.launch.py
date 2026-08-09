@@ -42,6 +42,7 @@ LEGACY_OVERRIDES = {
 LIFT_DRIVER_DELAY_SEC = 1.0
 MOTOR_INIT_DELAY_SEC = 2.0
 KITCHEN_SCENE_DELAY_SEC = 8.0
+ARM_FEEDBACK_BRIDGE_DELAY_SEC = 8.0
 JOY_NODE_DELAY_SEC = 9.0
 TRAJECTORY_BRIDGE_DELAY_SEC = 10.0
 MAPPER_DELAY_SEC = 12.0
@@ -149,6 +150,7 @@ def _system_actions(context, *_args, **_kwargs):
             "start_motor_init",
             "start_mapper",
             "start_trajectory_bridge",
+            "start_arm_feedback_bridge",
             "start_joy_node",
             "start_joy_arm_control",
             "start_kitchen_scene",
@@ -203,7 +205,8 @@ def _system_actions(context, *_args, **_kwargs):
         logger.info(
             "Hardware startup schedule: t+0 MoveIt/CANdle; t+1 lift_driver; "
             "t+1.5 visualization_renderer; t+2 motor_init/recorder; "
-            "t+8 scene; t+9 joy; t+10 trajectory_bridge; t+12 mapper; "
+            "t+8 scene/arm_feedback_bridge; t+9 joy; "
+            "t+10 trajectory_bridge; t+12 mapper; "
             "t+15 system_state_manager; t+18 GUI"
         )
 
@@ -249,6 +252,19 @@ def _system_actions(context, *_args, **_kwargs):
                         motor_prefix,
                         python_executable,
                         scripts_dir / "motor_init.py",
+                    )
+                ],
+            )
+        )
+    if flags["start_arm_feedback_bridge"]:
+        actions.append(
+            TimerAction(
+                period=ARM_FEEDBACK_BRIDGE_DELAY_SEC,
+                actions=[
+                    _script_process(
+                        motor_prefix,
+                        python_executable,
+                        scripts_dir / "arm_feedback_bridge.py",
                     )
                 ],
             )
@@ -439,6 +455,7 @@ def generate_launch_description():
             "start_motor_init",
             "start_mapper",
             "start_trajectory_bridge",
+            "start_arm_feedback_bridge",
             "start_joy_node",
             "start_joy_arm_control",
             "start_kitchen_scene",

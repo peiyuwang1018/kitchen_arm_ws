@@ -129,6 +129,15 @@ must remain available throughout the demo.
 - Full repaired-hardware validation, motion-speed tuning, and final calibrated
   `safe_lifting` values.
 - Broader recovery handling based on the findings from on-site integration.
+- Replace the emergency trajectory playback loop with true interpolation.
+- Move blocking trajectory execution onto a multi-threaded/non-blocking runtime.
+- Add a state-manager preflight gate that requires fresh, complete arm feedback
+  before requesting motion.
+
+The demo hotfix intentionally keeps these three items deferred. Its minimum
+feedback loop separates `/arm/joint_targets` commands from measured
+`/joint_states`, which are published at 20 Hz only while all five CANdle motor
+feedback samples are present and no older than 0.5 seconds.
 
 Motor parameter abstraction and tuning UI remain Iteration 4 work rather than
 part of 3b-full.

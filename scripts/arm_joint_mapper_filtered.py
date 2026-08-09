@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
 """
-过滤版 joint_states → 电机指令映射节点（仅J1、J5）
+白名单版 joint_targets → 电机指令映射节点
 
-用途：隔离测试，只转发 joint1、joint5 的指令给电机，其余关节（joint2/3/4）
-      完全不转发任何新指令——它们会继续停留在 motor_init.py 设置的zero位置，
-      靠自己的 POSITION_PID 保持住（这些关节已经调过参数，能稳定持位），
-      不会因为手柄/MoveIt的联动指令被卷入这次的隔离测试。
+用途：通过 JOINTS_TO_FORWARD 白名单选择可接收新指令的关节。硬件维修或隔离
+      测试期间可以缩小白名单；白名单覆盖 motor_config 全部关节时，行为等价于
+      全臂 mapper，但启动脚本无需改动。
 
 其余逻辑（限位裁剪、方向/减速比换算）跟 arm_joint_mapper.py 完全一致，
-等这两个轴验证没问题后，再切回完整版 arm_joint_mapper.py 覆盖全部关节。
+当前白名单覆盖 joint1-5，因此 hardware profile 处于全轴转发模式。
 """
 
 import math
@@ -22,7 +21,7 @@ from candle_ros2.msg import MotionCmd
 
 CONFIG_PATH = '/home/peiyu/kitchen_arm_ws/scripts/motor_config.yaml'
 
-# ⚠️ 只有这个白名单里的关节会被转发，其余的即使出现在 /joint_states 里也会被忽略
+# ⚠️ 只有这个白名单里的关节会被转发，其余的即使出现在目标消息里也会被忽略
 # 当前阶段：全部五轴已验证，J4今天单独确认过PID/固件限位状态正常，正式加入
 JOINTS_TO_FORWARD = ['joint1', 'joint2', 'joint3', 'joint4', 'joint5']
 
@@ -42,28 +41,51 @@ JOINT_LIMITS = {
 }
 
 
+def forwarding_mode(configured_joints, joints_to_forward):
+    """Return the runtime mode and deterministic forwarded/skipped lists."""
+    configured = list(configured_joints)
+    allowed = set(joints_to_forward)
+    forwarded = [name for name in configured if name in allowed]
+    skipped = [name for name in configured if name not in allowed]
+    mode = 'filtered' if skipped else 'full'
+    return mode, forwarded, skipped
+
+
 class FilteredArmJointMapper(Node):
     def __init__(self):
         super().__init__('arm_joint_mapper_filtered')
         with open(CONFIG_PATH) as f:
             self.config = yaml.safe_load(f)['motors']
 
-        skipped = set(self.config.keys()) - set(JOINTS_TO_FORWARD)
-        self.get_logger().warn(
-            f'隔离测试模式：只转发 {JOINTS_TO_FORWARD}，'
-            f'以下关节不会收到任何新指令（保持motor_init.py设置的zero位置）: {skipped}')
+        self._forwarding_mode, forwarded, skipped = forwarding_mode(
+            self.config.keys(), JOINTS_TO_FORWARD
+        )
+        if skipped:
+            self.get_logger().warn(
+                f'隔离测试模式：只转发 {forwarded}；以下关节不会收到任何新指令'
+                f'（保持 motor_init.py 设置的 zero 位置）：{skipped}'
+            )
+        else:
+            self.get_logger().info(
+                f'全轴转发模式：白名单覆盖 motor_config 全部关节 {forwarded}'
+            )
 
         self.cmd_pub = self.create_publisher(MotionCmd, '/md/motion_command', 10)
         self._ready = False
         self.create_subscription(Bool, '/arm/motors_ready', self._ready_cb, READY_QOS)
-        self.create_subscription(JointState, '/joint_states', self._joint_state_cb, 10)
+        self.create_subscription(
+            JointState, '/arm/joint_targets', self._joint_state_cb, 10
+        )
 
         self.get_logger().info('等待 /arm/motors_ready ...')
 
     def _ready_cb(self, msg: Bool):
         if msg.data and not self._ready:
             self._ready = True
-            self.get_logger().info('电机就绪，开始映射（仅J1/J5）joint_states → 电机指令')
+            mode = '全轴' if self._forwarding_mode == 'full' else '白名单过滤'
+            self.get_logger().info(
+                f'电机就绪，开始映射（{mode}）/arm/joint_targets → 电机指令'
+            )
 
     def _joint_state_cb(self, msg: JointState):
         if not self._ready:

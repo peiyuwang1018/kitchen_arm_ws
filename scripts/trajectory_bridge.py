@@ -3,7 +3,7 @@
 MoveIt2 轨迹执行桥接节点
 
 作用：实现一个 FollowJointTrajectory action server，MoveIt2 执行轨迹时会把目标
-发到这里。本节点按时间轴插值轨迹点，转换成 /joint_states 发布出去，
+发到这里。本节点按时间轴发布轨迹点到 /arm/joint_targets，
 arm_joint_mapper.py 订阅这个话题，自动转发给真实电机。
 
 这样 MoveIt2 侧完全不用改（还是照常"Plan & Execute"），
@@ -35,13 +35,13 @@ JOINT_LIMITS = {
     'joint5': (-2 * math.pi, 2 * math.pi),
 }
 
-PUBLISH_RATE = 50.0  # Hz，向 /joint_states 发布插值点的频率
+PUBLISH_RATE = 50.0  # Hz，等待轨迹时间轴时的检查频率
 
 
 class TrajectoryBridge(Node):
     def __init__(self):
         super().__init__('trajectory_bridge')
-        self.js_pub = self.create_publisher(JointState, '/joint_states', 10)
+        self.js_pub = self.create_publisher(JointState, '/arm/joint_targets', 10)
 
         self._real_positions = {}
         self.create_subscription(JointState, '/md/joint_states', self._real_js_cb, 10)
@@ -108,7 +108,8 @@ class TrajectoryBridge(Node):
                     return FollowJointTrajectory.Result()
                 time.sleep(1.0 / PUBLISH_RATE)
 
-            # 发布这个路点到 /joint_states，交给 arm_joint_mapper.py 处理
+            # 发布这个路点到目标话题，交给 arm_joint_mapper.py 处理。
+            # /joint_states 只允许由真实反馈桥发布。
             js = JointState()
             js.header.stamp = self.get_clock().now().to_msg()
             js.name = list(joint_names)
