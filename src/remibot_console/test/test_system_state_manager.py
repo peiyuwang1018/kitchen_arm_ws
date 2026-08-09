@@ -304,6 +304,7 @@ class HeartbeatAndConfigTest(unittest.TestCase):
         config = load_pose_configuration(POSES_FILE, allow_uncalibrated=True)
         self.assertFalse(config.safe_lifting_calibrated)
         self.assertEqual(config.lift_up_position, 76500)
+        self.assertEqual(config.lift_timeout_sec, 120.0)
         self.assertEqual(
             config.poses["safe_lifting"],
             (0.0, 0.244, 0.785, 1.047, 0.0),

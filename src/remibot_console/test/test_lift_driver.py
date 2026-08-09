@@ -119,6 +119,7 @@ class LiftDriverFakeSerialTest(unittest.TestCase):
 
     def test_goto_topic_requires_homing_then_times_out(self) -> None:
         self.assertEqual(self.node.up_position, 76500)
+        self.assertEqual(self.node.command_timeout_sec, 120.0)
         target = Int32(data=76500)
         writes_before_goto = list(self.serial.written)
         self.node._on_goto_cmd(target)

@@ -159,7 +159,7 @@ class LiftDriver(Node):
     ) -> None:
         super().__init__("lift_driver")
         self.declare_parameter("serial_port", DEFAULT_SERIAL_PORT)
-        self.declare_parameter("command_timeout_sec", 30.0)
+        self.declare_parameter("command_timeout_sec", 120.0)
         self.declare_parameter("up_position", DEFAULT_UP_POSITION)
 
         self.serial_port = str(self.get_parameter("serial_port").value)
