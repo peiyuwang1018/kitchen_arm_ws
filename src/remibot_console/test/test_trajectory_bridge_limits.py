@@ -1,0 +1,57 @@
+import ast
+import math
+from pathlib import Path
+import unittest
+
+
+SCRIPT_PATH = Path(__file__).resolve().parents[3] / "scripts" / "trajectory_bridge.py"
+
+
+def load_limit_helpers():
+    tree = ast.parse(SCRIPT_PATH.read_text(encoding="utf-8"))
+    selected = []
+    wanted_assignments = {"JOINT_LIMITS", "JOINT_LIMIT_TOLERANCE"}
+    wanted_functions = {"position_within_limit", "clamp_position_to_limit"}
+    for node in tree.body:
+        if isinstance(node, ast.Assign):
+            names = {target.id for target in node.targets if isinstance(target, ast.Name)}
+            if names & wanted_assignments:
+                selected.append(node)
+        elif isinstance(node, ast.FunctionDef) and node.name in wanted_functions:
+            selected.append(node)
+    namespace = {"math": math}
+    exec(
+        compile(ast.Module(body=selected, type_ignores=[]), str(SCRIPT_PATH), "exec"),
+        namespace,
+    )
+    return namespace
+
+
+class TrajectoryLimitToleranceTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        helpers = load_limit_helpers()
+        cls.within_limit = staticmethod(helpers["position_within_limit"])
+        cls.clamp = staticmethod(helpers["clamp_position_to_limit"])
+
+    def test_small_negative_roundoff_at_zero_limit_is_accepted_and_clamped(self):
+        position = -5e-7
+        self.assertTrue(self.within_limit("joint3", position))
+        self.assertEqual(self.clamp("joint3", position), 0.0)
+
+    def test_exact_negative_zero_is_accepted_and_normalized(self):
+        self.assertTrue(self.within_limit("joint3", -0.0))
+        normalized = self.clamp("joint3", -0.0)
+        self.assertEqual(normalized, 0.0)
+        self.assertEqual(math.copysign(1.0, normalized), 1.0)
+
+    def test_real_limit_violation_is_still_rejected(self):
+        self.assertFalse(self.within_limit("joint3", -2e-6))
+        self.assertFalse(self.within_limit("joint3", 2.182002))
+
+    def test_safe_lifting_joint3_target_is_valid(self):
+        self.assertTrue(self.within_limit("joint3", 0.785))
+
+
+if __name__ == "__main__":
+    unittest.main()

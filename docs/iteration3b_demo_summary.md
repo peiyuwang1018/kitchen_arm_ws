@@ -133,8 +133,11 @@ must remain available throughout the demo.
 - Move blocking trajectory execution onto a multi-threaded/non-blocking runtime.
 - Add a state-manager preflight gate that requires fresh, complete arm feedback
   before requesting motion.
+- Investigate any recurring CAN Watchdog Warning after the temporary
+  `candletool clear` recovery, including CAN bus load and the physical terminal
+  resistance/topology at both ends of the bus.
 
-The demo hotfix intentionally keeps these three items deferred. Its minimum
+The demo hotfix intentionally keeps these items deferred. Its minimum
 feedback loop separates `/arm/joint_targets` commands from measured
 `/joint_states`, which are published at 20 Hz only while all five CANdle motor
 feedback samples are present and no older than 0.5 seconds.
