@@ -36,6 +36,19 @@ JOINT_LIMITS = {
 }
 
 PUBLISH_RATE = 50.0  # Hz，等待轨迹时间轴时的检查频率
+JOINT_LIMIT_TOLERANCE = 1e-6
+
+
+def position_within_limit(name, position):
+    """Accept numerical noise around a configured joint-limit boundary."""
+    lo, hi = JOINT_LIMITS.get(name, (-math.inf, math.inf))
+    return lo - JOINT_LIMIT_TOLERANCE <= position <= hi + JOINT_LIMIT_TOLERANCE
+
+
+def clamp_position_to_limit(name, position):
+    """Normalize an accepted near-boundary value to the exact limit."""
+    lo, hi = JOINT_LIMITS.get(name, (-math.inf, math.inf))
+    return max(lo, min(hi, position))
 
 
 class TrajectoryBridge(Node):
@@ -66,12 +79,14 @@ class TrajectoryBridge(Node):
     def _goal_cb(self, goal_request):
         traj = goal_request.trajectory
         # 执行前先做一次全轨迹限位检查，任何一个路点超限就直接拒绝整条轨迹
-        for point in traj.points:
+        for point_index, point in enumerate(traj.points):
             for name, pos in zip(traj.joint_names, point.positions):
                 lo, hi = JOINT_LIMITS.get(name, (-math.inf, math.inf))
-                if pos < lo or pos > hi:
+                if not position_within_limit(name, pos):
                     self.get_logger().error(
-                        f'轨迹中 {name} 目标 {pos:.3f} 超出限位[{lo:.3f}, {hi:.3f}]，拒绝执行')
+                        f'轨迹点[{point_index}] {name} 目标 {pos:.12g} '
+                        f'超出限位[{lo:.6f}, {hi:.6f}] '
+                        f'（容差 {JOINT_LIMIT_TOLERANCE:.1e}），拒绝执行')
                     return GoalResponse.REJECT
         return GoalResponse.ACCEPT
 
@@ -113,7 +128,10 @@ class TrajectoryBridge(Node):
             js = JointState()
             js.header.stamp = self.get_clock().now().to_msg()
             js.name = list(joint_names)
-            js.position = list(point.positions)
+            js.position = [
+                clamp_position_to_limit(name, position)
+                for name, position in zip(joint_names, point.positions)
+            ]
             js.velocity = list(point.velocities) if point.velocities else [0.0] * len(joint_names)
             self.js_pub.publish(js)
 
