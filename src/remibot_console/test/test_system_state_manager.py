@@ -9,6 +9,7 @@ from remibot_console.system_state_manager import (
     TransitionReplayCache,
     TransitionDebouncer,
     TransitionResult,
+    lift_state_is_trusted_bottom,
     load_pose_configuration,
 )
 
@@ -81,6 +82,31 @@ class DemoStateMachineTest(unittest.TestCase):
         self.assertEqual(self.machine.next_action, "TO_STOWED")
         self.machine.on_arm_motion_complete(True)
         self.assertEqual(self.machine.layer2_state, "STOWED")
+
+    def test_lift_check_requires_homed_and_physical_limit(self):
+        cases = (
+            (True, True, True),
+            (False, True, False),
+            (True, False, False),
+            (False, False, False),
+        )
+        for homed, limit_triggered, expected in cases:
+            with self.subTest(homed=homed, limit_triggered=limit_triggered):
+                lift_state = {
+                    "homed": homed,
+                    "limit_triggered": limit_triggered,
+                    "position": 0,
+                }
+                trusted_bottom = lift_state_is_trusted_bottom(lift_state)
+                self.assertEqual(trusted_bottom, expected)
+
+                machine = DemoStateMachine(safe_lifting_available=True)
+                machine._set_layer2("CHECK_LIFT_STATE")
+                machine.on_lift_state_checked(trusted_bottom)
+                self.assertEqual(
+                    machine.layer2_state,
+                    "STOWED" if expected else "LIFT_UNKNOWN",
+                )
 
     def test_declare_up_uses_trust_up_then_home(self):
         self.boot_to_lift_unknown()
