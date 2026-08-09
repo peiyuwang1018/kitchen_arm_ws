@@ -719,12 +719,61 @@ class TransitionDebouncer:
 
 
 JOINT_NAMES = ("joint1", "joint2", "joint3", "joint4", "joint5")
+JOINT_STATE_MAX_AGE_SEC = 0.5
 STIR_CENTER = (-0.088, -0.240, 0.220)
 STIR_ORIENTATION = (0.0, 0.7071, 0.0, 0.7071)
 STIR_RADIUS = 0.050
 STIR_STEPS = 36
 STIR_EEF_STEP = 0.005
 STIR_ROTATION_DURATION_SEC = 2.0
+STIR_CARTESIAN_RETRY_DELAY_SEC = 0.2
+STIR_CARTESIAN_MAX_ATTEMPTS = 2
+
+
+def joint_state_is_complete_and_fresh(
+    message: Optional[JointState],
+    received_at: Optional[float],
+    now: float,
+) -> bool:
+    if message is None or received_at is None:
+        return False
+    if now - received_at > JOINT_STATE_MAX_AGE_SEC:
+        return False
+    indexes = {name: index for index, name in enumerate(message.name)}
+    return all(
+        name in indexes and indexes[name] < len(message.position)
+        for name in JOINT_NAMES
+    )
+
+
+def joint_state_is_newer_complete_and_fresh(
+    message: Optional[JointState],
+    received_at: Optional[float],
+    now: float,
+    sequence: int,
+    minimum_sequence: int,
+) -> bool:
+    return sequence > minimum_sequence and joint_state_is_complete_and_fresh(
+        message, received_at, now
+    )
+
+
+def cartesian_attempt_can_retry(attempt: int) -> bool:
+    return attempt < STIR_CARTESIAN_MAX_ATTEMPTS
+
+
+def ordered_planning_joint_state(message: JointState) -> JointState:
+    """Copy the five arm joints into deterministic MoveIt group order."""
+    indexes = {name: index for index, name in enumerate(message.name)}
+    result = JointState()
+    result.header = message.header
+    result.name = list(JOINT_NAMES)
+    result.position = [float(message.position[indexes[name]]) for name in JOINT_NAMES]
+    if all(indexes[name] < len(message.velocity) for name in JOINT_NAMES):
+        result.velocity = [
+            float(message.velocity[indexes[name]]) for name in JOINT_NAMES
+        ]
+    return result
 
 
 @dataclass
@@ -781,11 +830,19 @@ class SystemStateManager(Node):
             float(self.get_parameter("joystick_timeout_sec").value)
         )
         self._joint_state: Optional[JointState] = None
+        self._joint_state_received_at: Optional[float] = None
+        self._joint_state_sequence = 0
+        self._over_pot_arrival_joint_sequence = -1
         self._lift_state: Optional[dict[str, Any]] = None
         self._motors_ready = False
         self._pending_effects: list[_PendingEffect] = []
         self._active_move_goal = None
         self._active_stir_goal = None
+        self._cartesian_request_in_flight = False
+        self._stir_cartesian_attempt = 0
+        self._stir_cartesian_direction = "CW"
+        self._stir_request_joint_sequence = -1
+        self._stir_retry_timer = None
         self._calibration_timer = None
 
         transient_qos = QoSProfile(
@@ -928,6 +985,8 @@ class SystemStateManager(Node):
 
     def _on_joint_state(self, message: JointState) -> None:
         self._joint_state = message
+        self._joint_state_received_at = time.monotonic()
+        self._joint_state_sequence += 1
 
     def _on_motors_ready(self, message: Bool) -> None:
         self._motors_ready = bool(message.data)
@@ -1060,6 +1119,8 @@ class SystemStateManager(Node):
             return self._start_stir_rotation(str(effect.data.get("direction", "CW")))
         if effect.name == "STOP_ALL":
             self._pending_effects.clear()
+            self._cancel_stir_retry_timer()
+            self._cartesian_request_in_flight = False
             if self._active_move_goal is not None:
                 self._active_move_goal.cancel_goal_async()
             # A stirring FollowJointTrajectory rotation is intentionally not
@@ -1211,7 +1272,16 @@ class SystemStateManager(Node):
     def _finish_arm_motion(self, success: bool, detail: str) -> None:
         if not success:
             self.get_logger().error(detail)
-        self._apply_result(self.machine.on_arm_motion_complete(success), internal=True)
+        previous_layer3 = self.machine.layer3_state
+        result = self.machine.on_arm_motion_complete(success)
+        if (
+            success
+            and result.accepted
+            and previous_layer3 != "OVER_POT"
+            and self.machine.layer3_state == "OVER_POT"
+        ):
+            self._over_pot_arrival_joint_sequence = self._joint_state_sequence
+        self._apply_result(result, internal=True)
 
     @staticmethod
     def _make_stir_pose(angle: float) -> Pose:
@@ -1232,8 +1302,31 @@ class SystemStateManager(Node):
             not self.cartesian_client.service_is_ready()
             or not self.trajectory_client.server_is_ready()
             or self._active_stir_goal is not None
+            or self._cartesian_request_in_flight
         ):
             return False
+        if not self._joint_state_ready_after(
+            self._over_pot_arrival_joint_sequence
+        ):
+            return False
+        self._stir_cartesian_attempt = 0
+        self._stir_cartesian_direction = direction
+        return self._request_stir_cartesian_path(direction)
+
+    def _joint_state_ready_after(self, minimum_sequence: int) -> bool:
+        return joint_state_is_newer_complete_and_fresh(
+            self._joint_state,
+            self._joint_state_received_at,
+            time.monotonic(),
+            self._joint_state_sequence,
+            minimum_sequence,
+        )
+
+    def _request_stir_cartesian_path(self, direction: str) -> bool:
+        if not self._joint_state_ready_after(self._stir_request_joint_sequence):
+            return False
+        start_joint_state = ordered_planning_joint_state(self._joint_state)
+
         sign = -1.0 if direction == "CW" else 1.0
         request = GetCartesianPath.Request()
         request.header.frame_id = "base_link"
@@ -1247,26 +1340,30 @@ class SystemStateManager(Node):
         request.max_step = STIR_EEF_STEP
         request.jump_threshold = 0.0
         request.avoid_collisions = True
+        request.start_state.joint_state = start_joint_state
+        request.start_state.is_diff = False
+        self._stir_cartesian_attempt += 1
+        self._stir_request_joint_sequence = self._joint_state_sequence
+        self._cartesian_request_in_flight = True
         self.cartesian_client.call_async(request).add_done_callback(
             self._on_cartesian_path
         )
         return True
 
     def _on_cartesian_path(self, future) -> None:
+        self._cartesian_request_in_flight = False
         if self.machine.layer3_state != "STIRRING":
             return
         try:
             response = future.result()
         except Exception as exc:
-            self.get_logger().error(f"Cartesian stirring path failed: {exc}")
-            self._finish_stir_rotation(False)
+            self._retry_or_fail_cartesian(f"service error: {exc}")
             return
         if response is None or float(response.fraction) < 0.9:
             fraction = 0.0 if response is None else float(response.fraction)
-            self.get_logger().error(
-                f"Cartesian stirring path only {fraction * 100.0:.1f}% complete"
+            self._retry_or_fail_cartesian(
+                f"path only {fraction * 100.0:.1f}% complete"
             )
-            self._finish_stir_rotation(False)
             return
         trajectory = response.solution.joint_trajectory
         self._scale_trajectory_duration(trajectory, STIR_ROTATION_DURATION_SEC)
@@ -1275,6 +1372,40 @@ class SystemStateManager(Node):
         self.trajectory_client.send_goal_async(goal).add_done_callback(
             self._on_stir_goal_response
         )
+
+    def _retry_or_fail_cartesian(self, reason: str) -> None:
+        if not cartesian_attempt_can_retry(self._stir_cartesian_attempt):
+            self.get_logger().error(
+                f"Cartesian stirring failed after {self._stir_cartesian_attempt} "
+                f"attempts: {reason}"
+            )
+            self._finish_stir_rotation(False)
+            return
+        self.get_logger().warning(
+            f"Cartesian stirring attempt {self._stir_cartesian_attempt} failed "
+            f"({reason}); retrying once after "
+            f"{STIR_CARTESIAN_RETRY_DELAY_SEC:.1f}s"
+        )
+        self._cancel_stir_retry_timer()
+        self._stir_retry_timer = self.create_timer(
+            STIR_CARTESIAN_RETRY_DELAY_SEC,
+            self._retry_stir_cartesian_once,
+        )
+
+    def _retry_stir_cartesian_once(self) -> None:
+        self._cancel_stir_retry_timer()
+        if self.machine.layer3_state != "STIRRING":
+            return
+        if not self._request_stir_cartesian_path(self._stir_cartesian_direction):
+            self.get_logger().error(
+                "Cartesian stirring retry has no newer complete joint state"
+            )
+            self._finish_stir_rotation(False)
+
+    def _cancel_stir_retry_timer(self) -> None:
+        if self._stir_retry_timer is not None:
+            self._stir_retry_timer.cancel()
+            self._stir_retry_timer = None
 
     @staticmethod
     def _scale_trajectory_duration(trajectory, target_duration_sec: float) -> None:
@@ -1323,6 +1454,8 @@ class SystemStateManager(Node):
         self._finish_stir_rotation(success)
 
     def _finish_stir_rotation(self, success: bool) -> None:
+        self._cancel_stir_retry_timer()
+        self._cartesian_request_in_flight = False
         self._apply_result(
             self.machine.on_stir_rotation_complete(success),
             internal=True,
@@ -1331,6 +1464,7 @@ class SystemStateManager(Node):
     def destroy_node(self) -> bool:
         if self._calibration_timer is not None:
             self._calibration_timer.cancel()
+        self._cancel_stir_retry_timer()
         if rclpy.ok():
             if self._active_move_goal is not None:
                 self._active_move_goal.cancel_goal_async()
