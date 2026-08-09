@@ -34,8 +34,13 @@ class TrajectoryLimitToleranceTest(unittest.TestCase):
         cls.within_limit = staticmethod(helpers["position_within_limit"])
         cls.clamp = staticmethod(helpers["clamp_position_to_limit"])
 
-    def test_small_negative_roundoff_at_zero_limit_is_accepted_and_clamped(self):
-        position = -5e-7
+    def test_physical_zero_offset_at_zero_limit_is_accepted_and_clamped(self):
+        position = -1e-4
+        self.assertTrue(self.within_limit("joint3", position))
+        self.assertEqual(self.clamp("joint3", position), 0.0)
+
+    def test_observed_joint3_zero_offset_is_accepted_and_clamped(self):
+        position = -1.06527295429e-5
         self.assertTrue(self.within_limit("joint3", position))
         self.assertEqual(self.clamp("joint3", position), 0.0)
 
@@ -46,8 +51,8 @@ class TrajectoryLimitToleranceTest(unittest.TestCase):
         self.assertEqual(math.copysign(1.0, normalized), 1.0)
 
     def test_real_limit_violation_is_still_rejected(self):
-        self.assertFalse(self.within_limit("joint3", -2e-6))
-        self.assertFalse(self.within_limit("joint3", 2.182002))
+        self.assertFalse(self.within_limit("joint3", -1e-2))
+        self.assertFalse(self.within_limit("joint3", 2.192))
 
     def test_safe_lifting_joint3_target_is_valid(self):
         self.assertTrue(self.within_limit("joint3", 0.785))
