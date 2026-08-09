@@ -55,6 +55,15 @@ UNSUPPORTED_DEMO_STATES = {
 }
 
 
+def lift_state_is_trusted_bottom(lift_state: Optional[Mapping[str, Any]]) -> bool:
+    """Require both homing trust and physical bottom-limit confirmation."""
+    return bool(
+        lift_state
+        and lift_state.get("homed", False)
+        and lift_state.get("limit_triggered", False)
+    )
+
+
 @dataclass(frozen=True)
 class Effect:
     """Side effect requested by the pure state machine core."""
@@ -1024,11 +1033,7 @@ class SystemStateManager(Node):
         if effect.name == "CHECK_LIFT_STATE":
             if self._lift_state is None:
                 return False
-            at_bottom = bool(self._lift_state.get("limit_triggered", False)) or (
-                bool(self._lift_state.get("homed", False))
-                and int(self._lift_state.get("position", -1))
-                == self.pose_config.lift_down_position
-            )
+            at_bottom = lift_state_is_trusted_bottom(self._lift_state)
             self._apply_result(self.machine.on_lift_state_checked(at_bottom), internal=True)
             return True
         if effect.name == "MOVE_JOINT_POSE":
