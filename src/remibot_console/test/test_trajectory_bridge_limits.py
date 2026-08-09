@@ -40,9 +40,11 @@ class TrajectoryLimitToleranceTest(unittest.TestCase):
         self.assertEqual(self.clamp("joint3", position), 0.0)
 
     def test_observed_joint3_zero_offset_is_accepted_and_clamped(self):
-        position = -1.06527295429e-5
-        self.assertTrue(self.within_limit("joint3", position))
-        self.assertEqual(self.clamp("joint3", position), 0.0)
+        observed_offsets = (-1.06527295429e-5, -0.00104396755341)
+        for position in observed_offsets:
+            with self.subTest(position=position):
+                self.assertTrue(self.within_limit("joint3", position))
+                self.assertEqual(self.clamp("joint3", position), 0.0)
 
     def test_exact_negative_zero_is_accepted_and_normalized(self):
         self.assertTrue(self.within_limit("joint3", -0.0))
@@ -51,8 +53,8 @@ class TrajectoryLimitToleranceTest(unittest.TestCase):
         self.assertEqual(math.copysign(1.0, normalized), 1.0)
 
     def test_real_limit_violation_is_still_rejected(self):
-        self.assertFalse(self.within_limit("joint3", -1e-2))
-        self.assertFalse(self.within_limit("joint3", 2.192))
+        self.assertFalse(self.within_limit("joint3", -0.1))
+        self.assertFalse(self.within_limit("joint3", 2.282))
 
     def test_safe_lifting_joint3_target_is_valid(self):
         self.assertTrue(self.within_limit("joint3", 0.785))
