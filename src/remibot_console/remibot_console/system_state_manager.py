@@ -497,17 +497,30 @@ class DemoStateMachine:
             return self._reject("stir completion ignored outside STIRRING")
         if not success:
             return self.request_estop("stirring trajectory failed")
-        if self._stir_stop_requested:
-            self._stir_stop_requested = False
-            if self._stow_after_stir:
-                self._stow_after_stir = False
-                return self._start_layer2_action("STOW")
-            self.layer3_state = "OVER_POT"
-            return self._accept("current rotation completed; stirring stopped at OVER_POT")
+        stop_result = self.complete_stir_boundary_if_stop_requested()
+        if stop_result is not None:
+            return stop_result
         return self._accept(
             "rotation completed; starting the next atomic rotation",
             Effect("START_STIR_ROTATION", {"direction": self._stir_direction}),
         )
+
+    def complete_stir_boundary_if_stop_requested(
+        self,
+    ) -> Optional[TransitionResult]:
+        """Consume a stop/stow request while no stirring rotation is active."""
+        if (
+            self.layer2_state != "READY"
+            or self.layer3_state != "STIRRING"
+            or not self._stir_stop_requested
+        ):
+            return None
+        self._stir_stop_requested = False
+        if self._stow_after_stir:
+            self._stow_after_stir = False
+            return self._start_layer2_action("STOW")
+        self.layer3_state = "OVER_POT"
+        return self._accept("stirring stopped at completed rotation boundary")
 
     def toggle_mode(self) -> TransitionResult:
         if self._pending_layer3_target is not None:
@@ -731,6 +744,7 @@ STIR_CARTESIAN_MAX_ATTEMPTS = 2
 STIR_IK_TIMEOUT_SEC = 3.0
 STIR_START_MOVE_TIMEOUT_SEC = 20.0
 STIR_START_FEEDBACK_TIMEOUT_SEC = 1.0
+STIR_INTER_ROTATION_SETTLE_SEC = 2.0
 
 
 def joint_state_is_complete_and_fresh(
@@ -758,6 +772,24 @@ def joint_state_is_newer_complete_and_fresh(
 ) -> bool:
     return sequence > minimum_sequence and joint_state_is_complete_and_fresh(
         message, received_at, now
+    )
+
+
+def inter_rotation_feedback_ready(
+    message: Optional[JointState],
+    received_at: Optional[float],
+    now: float,
+    sequence: int,
+    minimum_sequence: int,
+    ready_at: float,
+) -> bool:
+    """Require both the fixed settle interval and post-completion feedback."""
+    return now >= ready_at and joint_state_is_newer_complete_and_fresh(
+        message,
+        received_at,
+        now,
+        sequence,
+        minimum_sequence,
     )
 
 
@@ -859,6 +891,9 @@ class SystemStateManager(Node):
         self._stir_start_timer = None
         self._stir_feedback_timer = None
         self._stir_feedback_deadline = 0.0
+        self._inter_rotation_waiting = False
+        self._inter_rotation_feedback_sequence = -1
+        self._inter_rotation_ready_at = 0.0
         self._stir_cartesian_attempt = 0
         self._stir_cartesian_direction = "CW"
         self._stir_request_joint_sequence = -1
@@ -1147,6 +1182,7 @@ class SystemStateManager(Node):
             self._stir_ik_in_flight = False
             self._stir_start_goal_in_flight = False
             self._stir_start_ready = False
+            self._clear_inter_rotation_wait()
             self._cartesian_request_in_flight = False
             self._request_active_move_cancel("ESTOP")
             # A stirring FollowJointTrajectory rotation is intentionally not
@@ -1401,6 +1437,32 @@ class SystemStateManager(Node):
         self._finish_stir_rotation(False)
 
     def _start_stir_rotation(self, direction: str) -> bool:
+        if self._inter_rotation_waiting:
+            stop_result = self.machine.complete_stir_boundary_if_stop_requested()
+            if stop_result is not None:
+                self._clear_inter_rotation_wait()
+                self._stir_start_ready = False
+                self._apply_result(stop_result, internal=True)
+                self._set_stir_phase("")
+                return True
+            now = time.monotonic()
+            if not inter_rotation_feedback_ready(
+                self._joint_state,
+                self._joint_state_received_at,
+                now,
+                self._joint_state_sequence,
+                self._inter_rotation_feedback_sequence,
+                self._inter_rotation_ready_at,
+            ):
+                if now >= self._inter_rotation_ready_at:
+                    self._clear_inter_rotation_wait()
+                    self._fail_stir_start(
+                        "no fresh joint feedback during 2.0s inter-rotation settle"
+                    )
+                    return True
+                self._set_stir_phase("WAITING_FOR_ROTATION_SETTLE")
+                return False
+            self._clear_inter_rotation_wait()
         if (
             not self.cartesian_client.service_is_ready()
             or not self.trajectory_client.server_is_ready()
@@ -1425,6 +1487,11 @@ class SystemStateManager(Node):
             return self._request_stir_start_ik()
         self._set_stir_phase("PLANNING_STIR_PATH")
         return self._request_stir_cartesian_path(direction)
+
+    def _clear_inter_rotation_wait(self) -> None:
+        self._inter_rotation_waiting = False
+        self._inter_rotation_feedback_sequence = -1
+        self._inter_rotation_ready_at = 0.0
 
     def _request_stir_start_ik(self) -> bool:
         if self._stir_ik_in_flight or self._stir_start_goal_in_flight:
@@ -1704,8 +1771,22 @@ class SystemStateManager(Node):
         self._cancel_stir_retry_timer()
         self._cartesian_request_in_flight = False
         result = self.machine.on_stir_rotation_complete(success)
+        continues_stirring = (
+            success
+            and self.machine.layer3_state == "STIRRING"
+            and any(effect.name == "START_STIR_ROTATION" for effect in result.effects)
+        )
+        if continues_stirring:
+            self._stir_start_ready = False
+            self._inter_rotation_waiting = True
+            self._inter_rotation_feedback_sequence = self._joint_state_sequence
+            self._inter_rotation_ready_at = (
+                time.monotonic() + STIR_INTER_ROTATION_SETTLE_SEC
+            )
+            self._set_stir_phase("WAITING_FOR_ROTATION_SETTLE")
         self._apply_result(result, internal=True)
         if self.machine.layer3_state != "STIRRING":
+            self._clear_inter_rotation_wait()
             self._stir_start_ready = False
             if success:
                 self._set_stir_phase("")
