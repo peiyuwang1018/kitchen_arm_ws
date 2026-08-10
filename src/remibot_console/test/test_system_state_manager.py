@@ -9,13 +9,16 @@ from remibot_console.system_state_manager import (
     JoystickEdgeMapper,
     JoystickHeartbeat,
     PoseConfigurationError,
+    STIR_INTER_ROTATION_SETTLE_SEC,
     STIR_START_MOVE_TIMEOUT_SEC,
+    SystemStateManager,
     TransitionReplayCache,
     TransitionDebouncer,
     TransitionResult,
     cartesian_attempt_can_retry,
     joint_state_is_complete_and_fresh,
     joint_state_is_newer_complete_and_fresh,
+    inter_rotation_feedback_ready,
     lift_state_is_trusted_bottom,
     load_pose_configuration,
     ordered_joint_positions,
@@ -166,6 +169,60 @@ class DemoStateMachineTest(unittest.TestCase):
         self.assertEqual(self.machine.layer3_state, "OVER_POT")
         self.assertEqual(result.effects, ())
 
+    def test_stop_during_inter_rotation_wait_skips_next_start_motion(self):
+        self.reach_ready()
+        self.machine.request_transition("PREP_POSE")
+        self.machine.on_arm_motion_complete(True)
+        self.machine.request_transition("OVER_POT")
+        self.machine.on_arm_motion_complete(True)
+        self.machine.request_transition("STIRRING")
+
+        completed = self.machine.on_stir_rotation_complete(True)
+        self.assertEqual(completed.effects[0].name, "START_STIR_ROTATION")
+        stop = self.machine.request_transition("OVER_POT")
+        self.assertTrue(stop.accepted)
+
+        boundary = self.machine.complete_stir_boundary_if_stop_requested()
+        self.assertIsNotNone(boundary)
+        self.assertEqual(self.machine.layer3_state, "OVER_POT")
+        self.assertEqual(boundary.effects, ())
+
+    def test_adapter_consumes_boundary_stop_before_any_ik_or_move_access(self):
+        self.reach_ready()
+        self.machine.request_transition("PREP_POSE")
+        self.machine.on_arm_motion_complete(True)
+        self.machine.request_transition("OVER_POT")
+        self.machine.on_arm_motion_complete(True)
+        self.machine.request_transition("STIRRING")
+        self.machine.on_stir_rotation_complete(True)
+        self.machine.request_transition("OVER_POT")
+
+        class BoundaryAdapter:
+            def __init__(adapter, machine):
+                adapter.machine = machine
+                adapter._inter_rotation_waiting = True
+                adapter._stir_start_ready = True
+                adapter.applied = []
+                adapter.phase = "WAITING_FOR_ROTATION_SETTLE"
+
+            def _clear_inter_rotation_wait(adapter):
+                adapter._inter_rotation_waiting = False
+
+            def _apply_result(adapter, result, *, internal=False):
+                adapter.applied.append((result, internal))
+
+            def _set_stir_phase(adapter, phase):
+                adapter.phase = phase
+
+        adapter = BoundaryAdapter(self.machine)
+        handled = SystemStateManager._start_stir_rotation(adapter, "CW")
+        self.assertTrue(handled)
+        self.assertFalse(adapter._inter_rotation_waiting)
+        self.assertFalse(adapter._stir_start_ready)
+        self.assertEqual(adapter.phase, "")
+        self.assertEqual(self.machine.layer3_state, "OVER_POT")
+        self.assertEqual(adapter.applied[0][0].effects, ())
+
     def test_stow_during_stirring_waits_for_rotation_boundary(self):
         self.reach_ready()
         self.machine.request_transition("PREP_POSE")
@@ -296,6 +353,23 @@ class JoystickMappingTest(unittest.TestCase):
 
 
 class HeartbeatAndConfigTest(unittest.TestCase):
+    def test_inter_rotation_gate_waits_two_seconds_and_new_feedback(self):
+        message = JointState()
+        message.name = ["joint1", "joint2", "joint3", "joint4", "joint5"]
+        message.position = [0.0] * 5
+        ready_at = 12.0
+
+        self.assertEqual(STIR_INTER_ROTATION_SETTLE_SEC, 2.0)
+        self.assertFalse(
+            inter_rotation_feedback_ready(message, 11.9, 11.9, 11, 10, ready_at)
+        )
+        self.assertFalse(
+            inter_rotation_feedback_ready(message, 12.0, 12.0, 10, 10, ready_at)
+        )
+        self.assertTrue(
+            inter_rotation_feedback_ready(message, 12.0, 12.0, 11, 10, ready_at)
+        )
+
     def test_stir_start_move_timeout_includes_hardware_timing_margin(self):
         self.assertEqual(STIR_START_MOVE_TIMEOUT_SEC, 20.0)
 
