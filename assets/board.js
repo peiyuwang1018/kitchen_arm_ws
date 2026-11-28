@@ -26,36 +26,66 @@
     if(!task.owners.length)group.append(node("span","unassigned",unassigned));
     return group;
   }
-  function card(task,compact=false){
-    const button=node("button",compact?"todo-task":"task");
+function card(task) {
+    const button=node("button","task");
     button.type="button";button.dataset.task=task.id;button.dataset.lane=task.lane;
     button.setAttribute("aria-pressed",String(selected===task.id));
-    const label=node("strong","",local(task.title)); const meta=node("span","task-meta");
-    meta.append(node("span","",dates(task)),avatars(task));button.append(label,meta);
+    const meta=node("span","task-meta");
+    meta.append(node("span","",dates(task)),avatars(task));
+    button.append(node("strong","",local(task.title)),meta);
     if(task.branch)button.append(node("small","branch-tag",task.branch));
     if(task.status!=="planned")button.append(node("small","task-status",labels[task.status]));
     button.onclick=()=>selectTask(task.id,true);return button;
   }
-  function taskLink(id){const b=node("button","text-link",local(byId.get(id).title));b.type="button";b.onclick=()=>selectTask(id,true);return b;}
+  function taskLink(id) {
+    const b=node("button","text-link",local(byId.get(id).title));
+    b.type="button";b.onclick=()=>selectTask(id,true);return b;
+  }
   function infoRow(list,title,items){const dt=node("dt","",title),dd=node("dd");items.forEach((item,i)=>{if(i)dd.append(" · ");dd.append(item);});if(!items.length)dd.textContent="—";list.append(dt,dd);}
-  function selectTask(id,focus){
-    if(!byId.has(id))return;
-    selected=id;const task=byId.get(id);
-    root.querySelectorAll("[data-task]").forEach(c=>c.setAttribute("aria-pressed",String(c.dataset.task===id)));
-    detail.hidden=false;detail.replaceChildren();
-    const header=node("div","detail-head"),close=node("button","",t("Close","关闭"));
-    close.onclick=()=>{detail.hidden=true;selected=null;root.querySelectorAll("[data-task]").forEach(c=>c.setAttribute("aria-pressed","false"));syncUrl();lines();};
-    header.append(node("strong","",local(task.title)),close);
+  function taskContent(task) {
     const attrs=node("dl","task-attrs");
     infoRow(attrs,t("Phase / lane","阶段 / 泳道"),[local(data.phases[task.phase]),local(data.lanes[task.lane])]);
     infoRow(attrs,t("Date / state","日期 / 状态"),[dates(task),labels[task.status]]);
     infoRow(attrs,t("Owners","负责人"),[avatars(task)]);
     if(task.branch){const a=node("a","",task.branch);a.href=root.dataset.repo+"/tree/"+task.branch;infoRow(attrs,t("Branch","分支"),[a]);}
     infoRow(attrs,t("Prerequisites","前置任务"),task.depends.map(taskLink));
-    infoRow(attrs,t("Successors","后续任务"),data.tasks.filter(x=>x.depends.includes(id)).map(x=>taskLink(x.id)));
-    detail.append(header,node("p","",local(task.detail)),attrs);
-    if(focus){detail.scrollIntoView({block:"nearest"});detail.tabIndex=-1;detail.focus({preventScroll:true});}
-    syncUrl();lines();
+    infoRow(attrs,t("Successors","后续任务"),data.tasks.filter(x=>x.depends.includes(task.id)).map(x=>taskLink(x.id)));
+    return [node("p","",local(task.detail)),attrs];
+  }
+  function inlineSelection() {
+    for(const button of root.querySelectorAll(".todo-toggle")) {
+      const open=button.dataset.task===selected;
+      button.setAttribute("aria-expanded",String(open));
+      document.getElementById(button.getAttribute("aria-controls")).hidden=!open;
+    }
+  }
+  function selectTask(id,focus) {
+    const task=byId.get(id);if(!task)return;
+    selected=id;
+    if(view==="todo"){
+      if(!document.getElementById("todo-toggle-"+id)){
+        if(!matches(task))branch.value="";
+        if(!matchesOwner(task))owner.value="";
+        if(!matchesStatus(task))status.value="all";
+        display();
+      }
+      inlineSelection();
+      if(focus)document.getElementById("todo-toggle-"+id).focus();
+    } else {
+      swim.querySelectorAll("[data-task]").forEach(c=>c.setAttribute("aria-pressed",String(c.dataset.task===id)));
+      const header=node("div","detail-head"),close=node("button","",t("Close","关闭"));
+      close.onclick=()=>{
+        selected=null;detail.hidden=true;
+        const card=swim.querySelector('[data-task="'+id+'"]');
+        if(card){card.setAttribute("aria-pressed","false");card.focus();}
+        syncUrl();lines();
+      };
+      header.append(node("strong","",local(task.title)),close);
+      detail.replaceChildren(header,...taskContent(task));detail.hidden=false;
+      if(focus){detail.scrollIntoView({block:"nearest"});detail.tabIndex=-1;detail.focus({preventScroll:true});}
+      lines();
+    }
+    syncUrl();
   }
   function drawBoard(){
     swim.querySelectorAll(".swim-row").forEach(r=>r.remove());
@@ -93,13 +123,31 @@
       }
     }
   }
-  function drawTodo(){
+function matchesOwner(task) {
+    return !owner.value || (owner.value==="none" ? !task.owners.length : task.owners.includes(owner.value));
+  }
+  function matchesStatus(task) {
+    return status.value==="all" || (status.value==="open" ? task.status!=="done" : task.status===status.value);
+  }
+  function drawTodo() {
     const list=root.querySelector("#todo-list");list.replaceChildren();
-    const shown=data.tasks.filter(x=>matches(x)&&(!owner.value||(owner.value==="none"?!x.owners.length:x.owners.includes(owner.value)))&&(status.value==="all"||(status.value==="open"?x.status!=="done":x.status===status.value)));
+    const shown=data.tasks.filter(x=>matches(x)&&matchesOwner(x)&&matchesStatus(x));
     shown.sort((a,b)=>(a.dates?.[0]||"9999").localeCompare(b.dates?.[0]||"9999"));
-    shown.forEach(task=>{const row=node("div","todo-row");row.append(card(task,true),node("span","todo-lane",local(data.lanes[task.lane])),node("span","todo-state",labels[task.status]));list.append(row);});
+    for(const task of shown) {
+      const row=node("div","todo-entry"),button=node("button","todo-toggle");
+      button.type="button";button.dataset.task=task.id;button.dataset.lane=task.lane;
+      const content=node("div","todo-content inspector"), name=node("span","todo-title");
+      button.id="todo-toggle-"+task.id;content.id="todo-detail-"+task.id;
+      button.setAttribute("aria-controls",content.id);content.setAttribute("aria-labelledby",button.id);
+      content.setAttribute("role","region");content.append(...taskContent(task));
+      const meta=node("span","task-meta");meta.append(dates(task),avatars(task));
+      name.append(node("strong","",local(task.title)),meta);
+      button.append(node("span","chevron"),name,node("span","todo-lane",local(data.lanes[task.lane])),node("span","todo-state",labels[task.status]));
+      button.onclick=()=>{selected=selected===task.id?null:task.id;inlineSelection();syncUrl();};
+      row.append(button,content);list.append(row);
+    }
     if(!shown.length)list.append(node("p","muted",t("No tasks match these filters.","当前筛选条件下没有任务。")));
-    return shown.length;
+    inlineSelection();return shown.length;
   }
   function drawLog(){
     const target=root.querySelector("#log");target.replaceChildren();
@@ -124,8 +172,8 @@
     if(view==="todo")count=drawTodo();
     if(view==="log")count=drawLog();
     root.querySelector("#board-summary").textContent=view==="log"?(count+t(" dated events"," 条工作记录")):(count+t(" tasks"," 项任务")+" · "+t("3 phases / 5 workstreams","3 个阶段 / 5 条泳道"));
-    detail.hidden=!selected||view==="log";
-    if(!detail.hidden)selectTask(selected,false);
+    detail.hidden=view!=="roadmap"||!selected;
+    if(selected && view!=="log")selectTask(selected,false);
     syncUrl();
   }
   const query=new URLSearchParams(location.search);

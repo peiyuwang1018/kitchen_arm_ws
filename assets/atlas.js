@@ -4,43 +4,73 @@
   const cn = document.documentElement.lang === "zh-CN", t = (a,b) => cn ? b : a;
   const svg = root.querySelector("svg"), rev = root.querySelector("select");
   const colors = {mount:"#485361",drive:"#b5562e",support:"#497cb0",aux:"#907098",open:"#78838c",power:"#ae504a",data:"#376898",signal:"#45816a"};
-  const names = {mount:t("Mount / coupling","固定 / 联接"),drive:t("Torque","扭矩传递"),support:t("Bearing support","轴承支撑"),aux:t("Accessory","附件"),open:t("Interface TBD","接口待定"),power:t("DC power","直流供电"),data:t("USB / CAN-FD","USB / CAN-FD"),signal:t("I/O signal","控制信号")};
-  let kind="mechanical", selected="", scale=1, nodes=[], edges=[];
+  const names = {mount:t("Mount / coupling","固定 / 联接"),drive:t("Torque","扭矩传递"),support:t("Bearing support","轴承支撑"),aux:t("Accessory","附件"),open:t("Proposed connection","规划连接"),power:t("DC power","直流供电"),data:t("USB / CAN-FD","USB / CAN-FD"),signal:t("I/O signal","控制信号")};
+  let kind="mechanical", selected="", scale=1, nodes=[], edges=[], frames=[];
   const el=(tag,props,txt) => {const e=document.createElementNS("http://www.w3.org/2000/svg",tag); Object.entries(props).forEach(([k,v])=>e.setAttribute(k,v)); if(txt) e.textContent=txt; return e;};
-  function add(id,col,row,title,sub,note,page) {nodes.push({id,x:16+col*244,y:16+row*72,title,sub,note,page});}
-  function wire(from,to,type,ends) {edges.push({from,to,type,ends});}
-  function model(six) {
-    const m=(id,col,row,en,zh,sub,note,cnNote,page=8)=>add(id,col,row,t(en,zh),sub,t(note,cnNote),page);
-    const l=(id,r,en,zh,note,cnNote)=>m(id,1,r,en,zh,t("Structural member","结构件"),note,cnNote);
-    m("tool",1,0,six?"Parallel gripper":"Utensil interface",six?"平行夹爪":"厨具接口",six?t("Selection open","待选型"):t("Tool exchange","换具"),six?"Flange, mass and actuation are open.":"The course build demonstrated manual exchange.",six?"法兰、质量和驱动方案待选。":"课程实物演示了手动换具。",six?null:26);
-    let r=1;
+  function add(id,col,row,title,sub,note,page) {nodes.push({id,x:16+col*244,y:16+row*72,w:204,h:48,title,sub,note,page});}
+  function wire(from,to,type,ends,label) {edges.push({from,to,type,ends,label});}
+function model(six) {
+    const centre = 390, motorX = 103, accessoryX = 644;
+    let top = 6, previous;
+    function part(id, x, y, w, h, title, note, page, role, group, sub = "") {
+      nodes.push({id, x:x-w/2, y, w, h, title, sub, note, page, role, group});
+    }
+    function chain(id, type = "mount") {
+      if (previous) wire(id, previous, type);
+      previous = id;
+    }
+    function link(id, title, note, page = 8, type = "mount") {
+      part(id, centre, top, 170, 26, title, note, page, "link");
+      chain(id,type);
+      top += 37;
+    }
+    function joint(id, title, children) {
+      const frame = {id, title, top};
+      frames.push(frame);
+      for (const [partId, x, name, sub, note, page, role] of children) {
+        part(partId, x, top+25, 148, 39, name, note, page, role, frame.id, sub);
+      }
+      top += 81;
+    }
+    function integrated(id, title, sub, note, page) {
+      joint(id+"-assembly", title, [[id,centre,id.toUpperCase()+" "+t("actuator","执行器"),sub,note,page,"motor"]]);
+      chain(id);
+    }
+    const pitch = t("Belt-driven joint","带传动关节"), integratedLabel = t("Integrated joint","集成关节");
+    link("tool",six?t("Parallel gripper","平行夹爪"):t("Utensil interface","厨具接口"),
+      six?t("The proposed terminal interface carries a parallel gripper.","六轴草图将平行夹爪作为末端工具。"):t("The course build demonstrated manual utensil exchange.","课程实物演示了手动换具。"),six?null:26);
     if(six) {
-      l("link6",r++,"Link 6","连杆 6","Terminal link in the proposed serial chain.","规划串联链的末端连杆。");
-      m("j6",1,r++,"J6 · integrated joint","J6 · 集成关节",t("Proposed actuator","执行器待定"),"The sketch adds a sixth joint. Model, axis, limits and CAN address await confirmation.","草图增加了第六轴。型号、轴向、限位和 CAN 地址均待确认。",null);
+      link("link6",t("Link 6","连杆 6"),t("Connects J6 output to the end effector.","连接第六轴输出与末端工具。"),null);
+      integrated("j6","J6 · "+integratedLabel,"",t("Sixth wrist axis in the team's proposed assembly.","团队六轴方案中新增加的腕部关节。"),null);
     }
-    l("link5",r++,"Link 5 · wrist","连杆 5 · 腕部","Carries the terminal interface.","承载末端接口。");
-    m("j5",1,r++,"J5 · wrist roll","J5 · 腕部滚转","MA-p-40-10 · ID 15","Course wrist-roll actuator. IDs shown identify the five-axis baseline.","课程版腕部滚转执行器。图中已有地址均取自五轴基线。",33);
-    l("link4",r++,"Link 4","连杆 4","Carries the wrist assembly downstream of J4.","位于 J4 输出侧，支承腕部总成。");
-    m("j4",1,r,"J4 · output","J4 · 输出端",t("Wrist pitch","腕部俯仰"),"The belt transmits wrist pitch from a proximally mounted motor.","同步带把近端安装的电机扭矩送到腕部俯仰输出端。");
-    m("m4",0,r,"J4 · offset motor","J4 · 偏置电机","MA-p-45-10 · ID 14","Separate motor and output shaft reduce the mass carried near the wrist.","电机与输出轴分置，减少腕部负载。"); r++;
-    l("link3",r++,"Link 3 · forearm","连杆 3 · 前臂","Supports the J4 motor mount and output bearings.","支承 J4 电机座与输出轴承。");
-    m("j3",1,r++,"J3 · elbow","J3 · 肘关节","MA-p-45-36 · ID 13","Integrated elbow actuator positions the forearm.","集成式肘关节调节前臂位置。",33);
-    l("link2",r++,"Link 2 · upper arm","连杆 2 · 上臂","Connects shoulder output to the elbow.","连接肩部输出与肘关节。");
-    m("j2",1,r++,"J2 · shoulder","J2 · 肩关节","MA-p-45-36 · ID 12","The shoulder actuator pitches the upper arm.","肩部执行器驱动上臂俯仰。",33);
-    l("link1",r++,"Link 1","连杆 1","Couples the rotating base output to the shoulder mount.","连接底座回转输出与肩关节安装座。");
-    m("j1",1,r,"J1 · output shaft","J1 · 输出轴",t("Base yaw","底座回转"),"An offset belt drive preserves the hollow centre for the harness.","偏置带传动为线束留出中空通道。");
-    m("m1",0,r,"J1 · base motor","J1 · 底座电机","MA-p-45-36 · ID 11","Base motor drives the output pulley via the timing belt.","底座电机经同步带驱动输出带轮。");
-    m("hollow",2,r,"Hollow passage","中空走线孔",t("Cable routing","线束通道"),"The five-axis harness shares the 16 mm hollow passage.","五轴线束共用直径 16 mm 的中空通道。",33);r++;
-    m("base",1,r,"Base","底座",six?t("Fixed bench · proposed","固定台架 · 规划"):t("Course assembly","课程装配"),six?"The learning platform is planned around a fixed base.":"Mounts the arm on the course lifting assembly.",six?"学习平台计划使用固定底座。":"课程版底座安装在升降总成上。");
-    if(six){
-      m("stopper",2,4,"Mechanical stop","机械限位件",t("Placement TBD","安装位置待定"),"The sketch lists a mechanical stop as a candidate link accessory. Location and travel are open.","草图将机械限位件列为连杆附件，具体位置和行程待定。",null);
-      m("tensioner",2,6,"Belt tensioner","同步带张紧件",t("Placement TBD","安装位置待定"),"The sketch reserves a tensioning accessory. Its placement is still open.","草图预留张紧件，安装位置待定。",null);
-      wire("link4","stopper","open","side");wire("j4","tensioner","open");
+    link("link5",t("Link 5 · wrist","连杆 5 · 腕部"),t("Carries the terminal interface on the course arm.","课程版在此安装末端接口。"));
+    integrated("j5","J5 · "+integratedLabel,"MA-p-40-10 · ID 15",t("The course wrist-roll drive rotates the end effector.","课程版腕部滚转执行器带动末端旋转。"),33);
+    link("link4",t("Link 4","连杆 4"),t("Carries the wrist assembly on the output of J4.","安装在 J4 输出侧，承载腕部总成。"));
+    joint("j4-assembly","J4 · "+pitch,[
+      ["m4",motorX,t("J4 motor","J4 电机"),"MA-p-45-10 · ID 14",t("The motor sits nearer the elbow to reduce distal mass.","电机靠近肘部安装，以减少远端质量。"),16,"motor"],
+      ["j4",centre,t("J4 output","J4 输出轴"),t("Wrist pitch","腕部俯仰"),t("The timing belt transfers torque to the wrist-pitch shaft.","同步带把扭矩送到腕部俯仰输出轴。"),16,"output"]
+    ]);
+    chain("j4");wire("m4","j4","drive",null,"HTD-3M");
+    link("link3",t("Link 3 · forearm","连杆 3 · 前臂"),t("The forearm carries the motor mount and supports the J4 output shaft.","前臂承载电机座并支撑 J4 输出轴。"),8,"support");
+    wire("link3","m4","mount","elbow");
+    integrated("j3","J3 · "+integratedLabel,"MA-p-45-36 · ID 13",t("The integrated elbow pitches the forearm.","集成肘关节驱动前臂俯仰。"),33);
+    link("link2",t("Link 2 · upper arm","连杆 2 · 上臂"),t("Connects shoulder output to the elbow.","连接肩部输出与肘关节。"));
+    integrated("j2","J2 · "+integratedLabel,"MA-p-45-36 · ID 12",t("The shoulder actuator pitches the upper arm.","肩部执行器驱动上臂俯仰。"),33);
+    link("link1",t("Link 1","连杆 1"),t("Connects the rotating base to the shoulder mount.","连接底座回转输出与肩关节安装座。"));
+    joint("j1-assembly","J1 · "+pitch,[
+      ["m1",motorX,t("J1 motor","J1 电机"),"MA-p-45-36 · ID 11",t("The offset motor drives the base pulley via a timing belt.","偏置电机经同步带驱动底座带轮。"),16,"motor"],
+      ["j1",centre,t("J1 output shaft","J1 输出轴"),t("Base yaw","底座回转"),t("Bearings support the rotating output shaft on the base.","轴承将回转输出轴支撑在底座上。"),16,"output"],
+      ["hollow",accessoryX,t("Hollow shaft","中空轴"),t("Cable routing","走线通道"),t("The five-axis harness passes through the 16 mm hollow passage.","五轴线束穿过直径 16 mm 的中空通道。"),33,"accessory"]
+    ]);
+    chain("j1");wire("m1","j1","drive",null,"HTD-5M");wire("j1","hollow","aux");
+    part("base",centre,top,716,30,t("Base","底座"),six?t("Fixed bench in the research platform proposal.","研究平台计划采用固定台架。"):t("Mounts the arm on the course lift.","课程版底座安装在升降总成上。"),six?null:30,"link");
+    chain("base","support");wire("base","m1","mount","baseMount");
+    if (six) {
+      const y=frames.find(f=>f.id==="j3-assembly").top;
+      frames.push({id:"accessories",title:t("Accessory examples","附件示例"),top:y});
+      part("stopper",accessoryX,y+25,148,32,t("Mechanical stop","机械限位件"),t("A link-mounted stop is one option in the team's sketch.","结构草图列出在连杆上安装机械限位件的方案。"),null,"accessory","accessories");
+      part("tensioner",accessoryX,y+65,148,32,t("Belt tensioner","同步带张紧件"),t("An accessory for adjusting belt tension. Its mounting point depends on the assembly.","用于调整同步带张力的附件，安装点取决于装配设计。"),null,"accessory","accessories");
     }
-    const spine=nodes.filter(n=>n.x===260);
-    spine.slice(1).forEach((n,i)=>wire(n.id,spine[i].id,six&&["link6","j6"].includes(n.id)?"open":["base","link3"].includes(n.id)?"support":"mount"));
-    wire("m1","j1","drive");wire("j1","hollow","aux");wire("m4","j4","drive");
-    wire("base","m1","mount","side");wire("link3","m4","mount","side");
   }
   function electric(six) {
     const n=(id,c,r,en,zh,sub,a,b,page=33)=>add(id,c,r,t(en,zh),sub,t(a,b),page);
@@ -53,9 +83,9 @@
     n("motors",1,2,"J1 → J2 → J3 → J4 → J5","J1 → J2 → J3 → J4 → J5","MD20 · CAN 11–15","Five modules share one CAN-FD chain with termination at both ends. These are baseline addresses.","五台 MD20 共用两端终端匹配的 CAN-FD 链。图中为五轴基线地址。");
     wire("candle","motors","data");wire("pds","motors","power","side");
     if(six) {
-      n("j6",1,3,"Sixth drive","第六轴驱动",t("Model / ID TBD","型号 / 地址待定"),"Confirm drive, address and termination layout when the new hardware is chosen.","待硬件定型后确认驱动器、地址及终端位置。",null);
-      n("grip",1,4,"Parallel gripper","平行夹爪",t("Interface TBD","接口待定"),"Power, control interface and mounting depend on the chosen gripper.","供电、控制接口与安装方式取决于夹爪选型。",null);
-      n("touch",2,4,"FlexiTac candidate","FlexiTac 候选",t("Optional tactile sensor","可选触觉传感器"),"Candidate tactile observation for a future experiment. Interface is open.","后续实验的触觉观测候选，接口待定。",null);
+      n("j6",1,3,"Sixth drive","第六轴驱动",t("Wrist drive","腕部驱动"),"Confirm drive, address and termination layout when the new hardware is chosen.","待硬件定型后确认驱动器、地址及终端位置。",null);
+      n("grip",1,4,"Parallel gripper","平行夹爪",t("End effector","末端工具"),"Power, control interface and mounting depend on the chosen gripper.","供电、控制接口与安装方式取决于夹爪选型。",null);
+      n("touch",2,4,"FlexiTac candidate","FlexiTac 候选",t("Optional tactile sensor","可选触觉传感器"),"The team is evaluating fingertip touch as an observation for a future experiment.","团队计划评估指尖触觉能否用于后续操作实验。",null);
       wire("motors","j6","open");wire("j6","grip","open");wire("grip","touch","open");
     } else {
       n("lift",2,1,"Lift controller","升降控制器","Arduino / CNC Shield","The host sends serial position and homing requests over its separate USB port.","主机通过独立 USB 串口发送回零与位置请求。",34);
@@ -67,7 +97,14 @@
     }
   }
   function path(a,b,ends) {
-    const x=a.x+102,y=a.y+24,u=b.x+102,v=b.y+24;
+    const x=a.x+a.w/2,y=a.y+a.h/2,u=b.x+b.w/2,v=b.y+b.h/2;
+    if(kind==="mechanical"){
+      const boundary=(n,upper)=>n.group ? (upper?frames.find(f=>f.id===n.group).top:n.y+n.h+7) : n.y+(upper?0:n.h);
+      if(ends==="baseMount")return "M "+u+" "+a.y+" V "+boundary(b,false);
+      if(ends==="elbow")return "M "+a.x+" "+y+" H "+u+" V "+boundary(b,false);
+      if(x===u)return "M "+x+" "+boundary(a,v<y)+" V "+boundary(b,y<v);
+      return "M "+(a.x+a.w)+" "+y+" H "+b.x;
+    }
     if(ends==="right")return "M "+(x+102)+" "+y+" h 15 V "+v+" H "+(u+102);
     if(ends==="channel")return "M "+x+" "+(y-24)+" v -12 H "+(u-116)+" V "+(v+13)+" H "+(u-102);
     if(ends==="side")return "M "+(x+Math.sign(u-x)*102)+" "+y+" H "+((x+u)/2)+" V "+v+" H "+(u-Math.sign(u-x)*102);
@@ -77,7 +114,7 @@
   function inspect(id) {
     selected=id;
     const n=nodes.find(v=>v.id===id);
-    root.querySelector("#part-title").textContent=n.title+" · "+n.sub;
+    root.querySelector("#part-title").textContent=[n.title,n.sub].filter(Boolean).join(" · ");
     root.querySelector("#part-note").textContent=n.note;
     const source=root.querySelector("#part-source");
     source.hidden=!n.page;
@@ -88,18 +125,43 @@
   }
   function resize(){svg.style.width=(scale*100)+"%";}
   function render() {
-    const six=rev.value==="six";nodes=[];edges=[];svg.replaceChildren();
+    const six=rev.value==="six";nodes=[];edges=[];frames=[];svg.replaceChildren();
     if(kind==="mechanical") model(six); else electric(six);
-    svg.setAttribute("viewBox","0 0 732 "+(Math.max(...nodes.map(n=>n.y))+64));
+    svg.setAttribute("viewBox","0 0 "+(kind==="mechanical"?760:732)+" "+(Math.max(...nodes.map(n=>n.y+n.h))+12));
     root.querySelector("#drawing-title").textContent=(six?t("Six-axis proposal","六轴方案"):t("Five-axis course build","五轴课程实物"))+" / "+(kind==="mechanical"?t("mechanical assembly","机械总成"):t("power and communication","供电与通信"));
-    for(const e of edges){
+const partGroup = new Map();
+    for (const frame of frames) {
+      const members = nodes.filter(n => n.group === frame.id);
+      const x = Math.min(...members.map(n => n.x))-12;
+      const right = Math.max(...members.map(n => n.x+n.w))+12;
+      const bottom = Math.max(...members.map(n => n.y+n.h))+7;
+      const group = el("g",{role:"group","aria-label":frame.title,"data-assembly":frame.id});
+      group.append(el("rect",{x,y:frame.top,width:right-x,height:bottom-frame.top,rx:2,class:"assembly-frame"}),
+        el("text",{x:x+9,y:frame.top+16,class:"assembly-name"},frame.title));
+      svg.append(group);partGroup.set(frame.id,group);
+    }
+    function drawWire(e,layer) {
       const a=nodes.find(n=>n.id===e.from),b=nodes.find(n=>n.id===e.to);
-      svg.append(el("path",{d:path(a,b,e.ends),fill:"none",stroke:colors[e.type],"stroke-width":2,"stroke-dasharray":e.type==="open"?"6 4":"none","data-wire":e.from+" "+e.to}));
+      const attrs={d:path(a,b,e.ends),fill:"none",stroke:colors[e.type],"stroke-width":1.6,"data-wire":e.from+" "+e.to};
+      if(e.type==="open")attrs["stroke-dasharray"]="6 4";
+      if(e.type==="drive")attrs["marker-end"]="url(#torque-arrow)";
+      layer.append(el("path",attrs));
+      if(e.label)layer.append(el("text",{x:(a.x+a.w+b.x)/2,y:a.y+a.h/2-5,class:"belt-label","text-anchor":"middle"},e.label));
+    }
+    const defs=el("defs",{}), marker=el("marker",{id:"torque-arrow",viewBox:"0 0 8 8",refX:8,refY:4,markerWidth:5,markerHeight:5,orient:"auto"});
+    marker.append(el("path",{d:"M0 0 L8 4 L0 8 Z",fill:colors.drive}));defs.append(marker);svg.prepend(defs);
+    for(const e of edges) {
+      const a=nodes.find(n=>n.id===e.from),b=nodes.find(n=>n.id===e.to);
+      drawWire(e,a.group && a.group===b.group?partGroup.get(a.group):svg);
     }
     for(const n of nodes){
-      const g=el("g",{tabindex:0,role:"button","aria-label":n.title+" · "+n.sub,"data-part":n.id});
-      g.append(el("rect",{x:n.x,y:n.y,width:204,height:48,rx:6}),el("text",{x:n.x+12,y:n.y+20,class:"part-name"},n.title),el("text",{x:n.x+12,y:n.y+36,class:"part-sub"},n.sub));
-      g.onclick=()=>inspect(n.id); g.onkeydown=e=>{if(["Enter"," "].includes(e.key)){e.preventDefault();inspect(n.id);}};svg.append(g);
+      const layer=partGroup.get(n.group)||svg;
+      const g=el("g",{tabindex:0,role:"button","aria-label":[n.title,n.sub].filter(Boolean).join(" · "),"data-part":n.id,"data-role":n.role||"electrical"});
+      g.append(el("rect",{x:n.x,y:n.y,width:n.w,height:n.h,rx:n.role?2:6}));
+      const middle=!!n.role, x=middle?n.x+n.w/2:n.x+12, anchor=middle?"middle":"start";
+      g.append(el("text",{x,y:n.y+(n.sub?n.h/2-2:n.h/2+4),class:"part-name","text-anchor":anchor},n.title));
+      if(n.sub)g.append(el("text",{x,y:n.y+n.h/2+12,class:"part-sub","text-anchor":anchor},n.sub));
+      g.onclick=()=>inspect(n.id); g.onkeydown=e=>{if(["Enter"," "].includes(e.key)){e.preventDefault();inspect(n.id);}};layer.append(g);
     }
     const key=root.querySelector("#line-key"); key.replaceChildren();
     [...new Set(edges.map(e=>e.type))].forEach(type=>{const label=document.createElement("span"),line=document.createElement("i");line.style.borderColor=colors[type];if(type==="open")line.style.borderTopStyle="dashed";label.append(line,names[type]);key.append(label);});

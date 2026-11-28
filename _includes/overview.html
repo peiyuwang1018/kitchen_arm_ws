@@ -4,7 +4,7 @@
 {% assign archive = guides | where: 'translation_key', 'semester-one' | first %}
 <div class="hero">
   <div class="hero-copy">
-    <h1>Remibot<span>{{ ui.handbook }}</span></h1>
+    <h1><span class="home-icon" aria-hidden="true">{{ site.data.icons.pages.home }}</span>Remibot<span>{{ ui.handbook }}</span></h1>
     <p>{{ ui.lead }}</p>
     <div class="actions"><a class="button primary" href="{{ quick.url | relative_url }}">{{ ui.quick }} →</a><a class="button" href="{{ atlas.url | relative_url }}">{{ atlas.title }}</a><a class="button" href="{{ board.url | relative_url }}">{{ board.title }}</a></div>
   </div>
@@ -20,8 +20,8 @@
 </div>
 <dl class="specs">
   <div><dt>{{ ui.platform }}</dt><dd>{{ ui.axes }}</dd></div>
-  <div><dt>{{ ui.host }}</dt><dd>Ubuntu 22.04</dd></div>
-  <div><dt>{{ ui.stack }}</dt><dd>ROS 2 Humble</dd></div>
+  <div class="stack-spec"><dt>{{ ui.host }}</dt><dd><span>Ubuntu 22.04</span><img class="ubuntu-wordmark" src="{{ '/assets/ubuntu-mark.svg' | relative_url }}" alt=""></dd></div>
+  <div class="stack-spec"><dt>{{ ui.stack }}</dt><dd><span>ROS 2 Humble</span><img class="ros-wordmark" src="https://raw.githubusercontent.com/ros2/ros2_documentation/9294cc22fb4b05024afda2423ab5e47106be6139/source/Concepts/images/ros2_logo.png" alt=""></dd></div>
 </dl>
 <section class="project-feature">
   <div><h2 id="course-project">{{ ui.origins }}</h2><p>{{ ui.archiveText }}</p></div>
@@ -31,7 +31,7 @@
   <h2 id="handbook-guides">{{ ui.directory }}</h2>
   <div class="guide-grid">
   {% for item in guides %}
-    <a class="guide"{% if item.legacy %} id="{{ item.legacy }}"{% endif %} href="{{ item.url | relative_url }}"><span><strong>{{ item.title }}</strong><small>{{ item.summary }}</small></span><span aria-hidden="true">→</span></a>
+    <a class="guide"{% if item.legacy %} id="{{ item.legacy }}"{% endif %} href="{{ item.url | relative_url }}"><span class="guide-icon" aria-hidden="true">{{ site.data.icons.pages[item.translation_key] }}</span><span class="guide-copy"><strong>{{ item.title }}</strong><small>{{ item.summary }}</small></span><span aria-hidden="true">→</span></a>
   {% endfor %}
   </div>
 </section>

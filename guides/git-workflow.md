@@ -10,6 +10,10 @@ legacy: mac-to-lab-pc
 summary: Move a change from the Mac to the Ubuntu test bench and record the exact commit you tested.
 ---
 
+## Hand off an Ubuntu work session
+
+Start each session with a dated task brief. Include the base branch and commit, code entry points, test commands, expected results and rollback. On the Ubuntu PC, verify the source on GitHub, implement on the task branch, test and commit. Return the commit, segment IDs and outstanding checks. Document reusable diagnostics in a guide and link each dated result from the work log. [Diagnose joint tracking](../tracking-diagnostics/)
+
 ## Which branch should I use?
 
 | Branch | Role | When to use it |

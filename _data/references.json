@@ -1,0 +1,147 @@
+[
+  {
+    "id": "fusion",
+    "group": "used",
+    "title": "Autodesk Fusion",
+    "credit": "Autodesk",
+    "en": "We model mechanical parts and assemblies in Fusion. Start here when changing joint housings, flange geometry or clearances before printing.",
+    "cn": "团队在 Fusion 中建立零件和装配模型。修改关节壳体、法兰或打印前的装配间隙，可以从这里开始。",
+    "links": [
+      [
+        "Product",
+        "产品主页",
+        "https://www.autodesk.com/products/fusion-360/overview"
+      ],
+      [
+        "Remibot assembly",
+        "本项目结构图",
+        "@system-atlas"
+      ]
+    ]
+  },
+  {
+    "id": "matlab",
+    "group": "used",
+    "title": "MATLAB",
+    "credit": "MathWorks",
+    "en": "The first-semester team scripted the cooktop geometry, sampled the reachable workspace and estimated joint torques in MATLAB. The report includes the actual scripts.",
+    "cn": "第一学期在 MATLAB 中建立灶台几何、采样机械臂工作空间并估算关节力矩。原报告附录收录了当时使用的脚本。",
+    "links": [
+      [
+        "Product",
+        "产品主页",
+        "https://www.mathworks.com/products/matlab.html"
+      ],
+      [
+        "Original scripts · A.1",
+        "原始脚本 · A.1",
+        "@semester-one?69"
+      ]
+    ]
+  },
+  {
+    "id": "rtb",
+    "group": "used",
+    "title": "Robotics Toolbox for MATLAB",
+    "credit": "Peter Corke",
+    "en": "The MATLAB simulation uses Corke's RTB for the five-axis kinematic chain and inverse dynamics. Read the toolbox alongside the modelling assumptions in Appendix A.1.",
+    "cn": "五轴仿真使用 Peter Corke 的 RTB 建立运动链并计算逆动力学。阅读工具箱时，可以对照报告附录 A.1 中的建模假设。",
+    "links": [
+      [
+        "Author’s site",
+        "作者主页",
+        "https://petercorke.com/toolboxes/robotics-toolbox/"
+      ],
+      [
+        "Source",
+        "工具箱源码",
+        "https://github.com/petercorke/robotics-toolbox-matlab"
+      ]
+    ]
+  },
+  {
+    "id": "moveit",
+    "group": "used",
+    "title": "MoveIt 2",
+    "credit": "MoveIt community",
+    "en": "MoveIt plans trajectories for the arm. Our trajectory bridge dispatches the planned waypoints before the mapper converts them to motor coordinates.",
+    "cn": "MoveIt 为机械臂规划轨迹。项目的轨迹桥按时下发路点，映射器再将关节目标换算到电机坐标。",
+    "links": [
+      [
+        "Humble documentation",
+        "Humble 文档",
+        "https://moveit.picknik.ai/humble/index.html"
+      ],
+      [
+        "Control path",
+        "本项目控制链",
+        "@control-architecture"
+      ]
+    ]
+  },
+  {
+    "id": "ros",
+    "group": "used",
+    "title": "ROS 2 Humble",
+    "credit": "Open Robotics · ROS community",
+    "en": "The lab PC runs the ROS nodes for planning, encoder feedback and recording. Topic, service and action names in the handbook refer to this environment.",
+    "cn": "实验室 PC 运行规划、编码器反馈和数据录制节点。手册中的话题、服务与动作名称都对应这套 ROS 环境。",
+    "links": [
+      [
+        "Humble docs",
+        "Humble 文档",
+        "https://docs.ros.org/en/humble/"
+      ],
+      [
+        "ROS artwork",
+        "标识来源",
+        "https://github.com/ros2/ros2_documentation/blob/humble/source/Concepts/images/ros2_logo.png"
+      ]
+    ]
+  },
+  {
+    "id": "ubuntu",
+    "group": "used",
+    "title": "Ubuntu 22.04 LTS",
+    "credit": "Canonical · Ubuntu community",
+    "en": "The lab host runs Jammy. It is the reference environment for the build commands and ROS 2 tests in this handbook.",
+    "cn": "上位机使用 Jammy。手册里的编译命令与 ROS 2 测试以这台 Ubuntu 电脑为基准。",
+    "links": [
+      [
+        "Jammy release",
+        "发行版",
+        "https://releases.ubuntu.com/22.04/"
+      ],
+      [
+        "Ubuntu artwork",
+        "标识来源",
+        "https://github.com/canonical/ubuntu-desktop-provision/blob/main/apps/ubuntu_bootstrap/assets/welcome/logo-light.svg"
+      ]
+    ]
+  },
+  {
+    "id": "flexitac",
+    "group": "explore",
+    "title": "FlexiTac",
+    "credit": "Binghao Huang · Yunzhu Li",
+    "en": "An open-source tactile sensing project we are considering for the parallel gripper. We want to check fingertip fit, cable routing and how to timestamp touch alongside joint measurements. Remibot integration has yet to be tested.",
+    "cn": "平行夹爪正在参考的开源触觉传感工作。我们想优先验证指尖安装空间、走线方式，以及触觉与关节数据如何对时；项目尚未完成装机验证。",
+    "links": [
+      [
+        "Project & paper",
+        "项目与论文",
+        "https://flexitac.github.io/"
+      ],
+      [
+        "Developer handbook",
+        "开发手册",
+        "https://flexitac.github.io/doc/"
+      ],
+      [
+        "Hardware & firmware",
+        "硬件与固件",
+        "https://github.com/FlexiTac/FlexiTac"
+      ]
+    ]
+  }
+]

@@ -14,9 +14,9 @@
   <title>{% unless page.home %}{{ page.title | escape }} · {% endunless %}{{ ui.site }}</title>
   {% for alt in translations %}<link rel="alternate" hreflang="{{ alt.lang }}" href="{{ alt.url | absolute_url }}">{% endfor %}
   <link rel="stylesheet" href="{{ '/assets/handbook.css' | relative_url }}">
-  <link rel="stylesheet" href="{{ '/assets/project.css' | relative_url }}">
+  <link rel="stylesheet" href="{{ '/assets/project.css' | relative_url }}?v={{ site.github.build_revision }}">
   <script src="{{ '/assets/portal.js' | relative_url }}" defer></script>
-  {% if page.widget %}<script src="{{ '/assets/' | append: page.widget | append: '.js' | relative_url }}" defer></script>{% endif %}
+  {% if page.widget %}<script src="{{ '/assets/' | append: page.widget | append: '.js' | relative_url }}?v={{ site.github.build_revision }}" defer></script>{% endif %}
   <script src="{{ '/assets/handbook.js' | relative_url }}" defer></script>
 </head>
 <body data-home="{{ page.home | default: false }}" data-index="{{ '/search.json' | relative_url }}">
@@ -36,7 +36,7 @@
       <nav aria-label="{{ ui.chapters }}">
         <a class="nav-item" href="{{ home.url | relative_url }}"{% if page.home %} aria-current="page"{% endif %}>{{ ui.home }}</a>
         {% for group in ui.sections %}
-        <div class="nav-group"><div class="group-label">{{ group[1] }}</div>
+        <div class="nav-group">{% assign section_key = group[0] %}<div class="group-label"><span aria-hidden="true">{{ site.data.icons.sections[section_key] }}</span>{{ group[1] }}</div>
           {% for item in guides %}{% if item.section == group[0] %}
           <a class="nav-item" data-chapter{% if item.legacy %} data-legacy="{{ item.legacy }}"{% endif %} href="{{ item.url | relative_url }}"{% if item.url == page.url %} aria-current="page"{% endif %}>{{ item.title | escape }}</a>
           {% endif %}{% endfor %}
@@ -52,15 +52,12 @@
     </header>
     <main id="main" tabindex="-1"{% if page.widget %} class="widget-page {{ page.widget }}-page"{% endif %}>
     {% if page.home %}
-      <div class="reading-grid home-grid">
-      {% include outline.html %}
-      <div class="home-content">{% include overview.html %}</div>
-      </div>
+      {% include overview.html %}
     {% else %}
       <div class="reading-grid">
       {% include outline.html %}
       <article>
-        <header class="article-intro"><h1>{{ page.title | escape }}</h1><p>{{ page.summary | escape }}</p></header>
+        <header class="article-intro"><h1><span class="heading-icon" aria-hidden="true">{{ site.data.icons.pages[page.translation_key] }}</span>{{ page.title | escape }}</h1><p>{{ page.summary | escape }}</p></header>
         <div class="prose">{{ content }}</div>
       </article>
       </div>

@@ -1,0 +1,14 @@
+{% assign cn = false %}{% if page.lang == 'zh-CN' %}{% assign cn = true %}{% endif %}
+{% assign groups = 'used,explore' | split: ',' %}
+{% for group in groups %}
+<h2 id="{{ group }}">{% if group == 'used' %}{% if cn %}已使用的工具链{% else %}Tools used on Remibot{% endif %}{% else %}{% if cn %}正在探索的工作{% else %}Research we are exploring{% endif %}{% endif %}</h2>
+<div class="ref-grid">
+{% assign cards = site.data.references | where: 'group', group %}
+{% for card in cards %}
+<div class="ref-card"><small>{{ card.credit }}</small><h3 id="{{ card.id }}">{{ card.title }}</h3><p>{% if cn %}{{ card.cn }}{% else %}{{ card.en }}{% endif %}</p>
+<div class="ref-links">{% for link in card.links %}
+{% assign dest = link[2] %}{% assign prefix = dest | slice: 0 %}
+{% if prefix == '@' %}{% assign ref = dest | remove_first: '@' | split: '?' %}{% assign key = ref[0] %}{% assign chapter = site.pages | where: 'lang', page.lang | where: 'translation_key', key | first %}{% assign dest = chapter.url | relative_url %}{% if ref[1] %}{% assign dest = dest | append: '?page=' | append: ref[1] | append: '#report-reader' %}{% endif %}{% endif %}
+<a href="{{ dest }}">{% if cn %}{{ link[1] }}{% else %}{{ link[0] }}{% endif %}</a>{% endfor %}</div></div>
+{% endfor %}
+</div>{% endfor %}
