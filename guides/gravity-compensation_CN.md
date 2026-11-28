@@ -9,6 +9,8 @@ permalink: /guides/gravity-compensation_CN/
 summary: 先用离线模型和静止保持数据核对重力矩的符号与尺度，再决定是否在驱动层接入前馈。
 ---
 
+模式、增益与反馈力矩的含义可先读[MAB MD20 电机控制模式](../mab-control-modes_CN/#impedance)。
+
 ## 0. 当前状态
 
 | 项目 | 状态（2026-11-28） |

@@ -9,6 +9,8 @@ permalink: /guides/gravity-compensation/
 summary: Check the sign and scale of the gravity torque with an offline model and static holds before any drive-level feedforward.
 ---
 
+For an introduction to drive modes, gains and feedback torque, read [MAB MD20 motor control modes](../mab-control-modes/#impedance).
+
 ## 0. Status
 
 | Item | Status (2026-11-28) |

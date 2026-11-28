@@ -19,9 +19,9 @@
   <link rel="stylesheet" href="{{ '/assets/project.css' | relative_url }}?v={{ site.github.build_revision }}">
   <script src="{{ '/assets/portal.js' | relative_url }}" defer></script>
   {% if page.widget %}<script src="{{ '/assets/' | append: page.widget | append: '.js' | relative_url }}?v={{ site.github.build_revision }}" defer></script>{% endif %}
-  <script src="{{ '/assets/handbook.js' | relative_url }}" defer></script>
+  <script src="{{ '/assets/handbook.js' | relative_url }}?v={{ site.github.build_revision }}" defer></script>
 </head>
-<body data-home="{{ page.home | default: false }}" data-index="{{ '/search.json' | relative_url }}">
+<body data-home="{{ page.home | default: false }}" data-index="{{ '/search.json' | relative_url }}?v={{ site.github.build_revision }}">
 <a class="skip" href="#main">{{ ui.skip }}</a>
 <div class="shell">
   <aside class="side" aria-label="{{ ui.chapters }}">
@@ -33,7 +33,10 @@
       <div class="search" hidden>
         <label for="query">{{ ui.search }}</label>
         <div class="search-field"><span class="lens" aria-hidden="true"></span><input id="query" type="search" placeholder="{{ ui.search }}" autocomplete="off"><kbd>/</kbd></div>
-        <div class="results" hidden><span class="count" role="status"></span><ul></ul></div>
+        <div class="results" hidden>
+          <label class="report-option"><input id="include-report" type="checkbox"> {{ ui.searchReport }}</label>
+          <span class="count" role="status"></span><ul></ul>
+        </div>
       </div>
       <nav aria-label="{{ ui.chapters }}">
         <a class="nav-item" href="{{ home.url | relative_url }}"{% if page.home %} aria-current="page"{% endif %}>{{ home_label }}</a>
@@ -45,6 +48,7 @@
         </div>
         {% endfor %}
       </nav>
+      <footer class="side-footer"><span>{{ ui.updated }}</span><time datetime="{{ site.time | date: '%Y-%m-%d' }}">{{ site.time | date: '%Y-%m-%d' }}</time></footer>
     </div>
   </aside>
   <div class="reading">

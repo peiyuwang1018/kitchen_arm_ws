@@ -5,6 +5,8 @@ en:
   handbook: Lab handbook
   skip: Skip to content
   contents: Contents
+  updated: Handbook updated
+  searchReport: Include original report (EN)
   search: Search handbook
   chapters: Handbook chapters
   language: Language
@@ -13,13 +15,14 @@ en:
   sections:
     Start here: Start here
     Robot reference: Robot reference
+    Learning: Learning guides
     Experiments: Experiments
     Project: Project
   lead: A hands-on guide to our five-axis research arm. Set up the ROS workspace, follow a joint command and measure how the physical arm responds.
   quick: Quick start
   resources: Hardware resources
   cad: Five-axis assembly
-  cadAlt: CAD assembly of the five-axis Remibot arm with its wrist extended
+  cadAlt: Five-axis Remibot CAD assembly with a black upper arm and a white forearm
   platform: Platform
   axes: 5-DoF serial arm
   host: Lab computer
@@ -35,6 +38,8 @@ zh-CN:
   handbook: 实验手册
   skip: 跳至正文
   contents: 目录
+  updated: 手册上次更新
+  searchReport: 同时搜索英文报告原文
   search: 搜索手册
   chapters: 手册章节
   language: 页面语言
@@ -43,13 +48,14 @@ zh-CN:
   sections:
     Start here: 从这里开始
     Robot reference: 机器人参考
+    Learning: 学习指南
     Experiments: 实验
     Project: 课程项目
   lead: 从配置 ROS 工作空间开始，跟随一条关节指令穿过控制栈，再用实测数据检查五轴机械臂的响应。
   quick: 快速开始
   resources: 硬件资料
   cad: 五轴机械臂总成
-  cadAlt: 五轴 Remibot 机械臂的 CAD 总成，腕部向前伸展
+  cadAlt: 五轴 Remibot 的 CAD 总成，黑色大臂向上抬起，白色小臂向前伸展
   platform: 硬件平台
   axes: 五自由度串联臂
   host: 实验室上位机

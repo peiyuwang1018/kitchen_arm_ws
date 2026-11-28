@@ -1,9 +1,11 @@
 sections:
   Start here: "🧭"
   Robot reference: "🦾"
+  Learning: "🎓"
   Experiments: "🧪"
   Project: "📚"
 pages:
+  mab-control-modes: "🎛️"
   quick-start: "🚀"
   git-workflow: "🌿"
   launch-profiles: "🎛️"

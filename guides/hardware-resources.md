@@ -25,7 +25,7 @@ The torque values are the manufacturer's actuator-output ratings. The ROS mapper
 
 ## Controller, bus and software
 
-The five-axis bench uses **MD20** controllers. The MAB documentation address contains the historical string `MD80`. Use the MD20 chapter for the controller fitted to this arm.
+The five-axis bench uses **MD20** controllers. For the position PID baseline, impedance mode and gravity feedforward, see [MD20 motor control modes](../mab-control-modes/). The MAB documentation address contains the historical string `MD80`. Use the MD20 chapter for the controller fitted to this arm.
 
 | What are you looking for? | Where to go |
 | --- | --- |

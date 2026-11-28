@@ -25,44 +25,204 @@ showMenu(false);
 menu.addEventListener("click", () => showMenu(menu.getAttribute("aria-expanded") !== "true"));
 
 const search = sidebar.querySelector(".search");
-const query = search.querySelector("input");
+const query = search.querySelector("input[type=search]");
 const results = search.querySelector(".results");
 const count = results.querySelector(".count");
 const list = results.querySelector("ul");
-let entries = chapterLinks.map(link => ({ title: link.textContent.trim(), url: link.href, text: "" }));
+const reportOption = results.querySelector("#include-report");
+const language = document.documentElement.lang;
+const local = (en, zh) => chinese ? zh : en;
+const tidy = value => String(value || "").replace(/\s+/g, " ").trim();
+const normal = value => tidy(value).normalize("NFKC").toLowerCase();
+const segmenter = typeof Intl.Segmenter === "function" ? new Intl.Segmenter("zh", {granularity: "word"}) : null;
+
+function record(page, id, title, body, suffix = "") {
+  const text = tidy(body);
+  return {id: page.key + "/" + id, title, text, name: page.title, lang: page.lang,
+    url: page.url + suffix, heading: normal(title), body: normal(text), parent: normal(page.title)};
+}
+
+function pageRecords(page) {
+  const rows = [record(page, "page", page.title, page.summary)];
+  const template = document.createElement("template");
+  template.innerHTML = page.html;
+  const root = template.content.querySelector(".prose") || template.content;
+  root.querySelectorAll("script,style,nav,button,form,.report-actions,.report-reader").forEach(el => el.remove());
+  let part = { title: page.title, text: [], anchor: "", id: "intro" };
+  let number = 0;
+  function finish() {
+    const text = tidy(part.text.join(" ").replace(/{[%{][\s\S]*?[%}]}/g, ""));
+    if (part.anchor || text) rows.push(record(page, part.id, part.title, text, part.anchor));
+  }
+  const blocks = root.querySelectorAll("h2,h3,p,pre,tr,li,figcaption");
+  for (const el of blocks) {
+    if (el.matches("h2,h3")) {
+      finish();
+      number++;
+      part = {title: tidy(el.textContent), text: [], anchor: "#" + encodeURIComponent(el.id || "section-" + number), id: "heading-" + number};
+    } else if (!el.parentElement?.closest("p,pre,tr,li,figcaption")) {
+      part.text.push(el.matches("tr") ? [...el.cells].map(cell => cell.textContent).join(" · ") : el.textContent);
+    }
+  }
+  finish();
+  return rows;
+}
+
+function buildIndex(data) {
+  const rows = data.pages.flatMap(page => {
+    const langIndex = page.lang === "en" ? 0 : 1;
+    if (page.key === "references") {
+      return [record(page, "page", page.title, page.summary), ...data.references.map(card =>
+        record(page, card.id, card.title, [card.credit, langIndex ? card.cn : card.en, ...card.links.map(link => link[langIndex])].join(" "), "#" + card.id))];
+    }
+    if (page.key === "project-board") {
+      return [record(page, "page", page.title, page.summary), ...data.project.tasks.map(task =>
+        record(page, task.id, task.title[langIndex], [task.detail[langIndex], task.branch, data.project.lanes[task.lane][langIndex]].join(" "),
+          "?view=todo&task=" + encodeURIComponent(task.id))),
+        ...data.project.log.map((event, i) => record(page, "log-" + i, event.title[langIndex],
+          [event.date, event.note[langIndex], event.branch].join(" "), "?view=log"))];
+    }
+    if (page.key === "home") {
+      const people = Object.values(data.contributors).flat().join(" · ");
+      return [record(page, "page", page.title, page.summary),
+        record(page, "credits", langIndex ? "贡献者" : "Contributors", people + " · E.G.O.", "#contributors")];
+    }
+    return pageRecords(page);
+  });
+  return rows;
+}
+
+let entries = chapterLinks.map(link => record({key: link.pathname, url: link.href, title: tidy(link.textContent), lang: language}, "page", tidy(link.textContent), ""));
+let manifest, loading, reportLoading, reportRows = [], missingIndex = false, reportPartial = false;
 search.hidden = false;
 
-function showMatches() {
-  const words = query.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  results.hidden = !words.length;
-  list.replaceChildren();
-  if (!words.length) return;
-  const matches = entries.filter(entry => {
-    const text = (entry.title + " " + entry.text).toLowerCase();
-    return words.every(word => text.includes(word));
-  }).sort((a, b) => {
-    const score = entry => words.filter(word => entry.title.toLowerCase().includes(word)).length;
-    return score(b) - score(a);
-  });
-  if (chinese) count.textContent = matches.length ? `找到 ${matches.length} 篇` : labels.empty;
-  else count.textContent = matches.length ? matches.length + (matches.length === 1 ? " guide" : " guides") : labels.empty;
-  for (const entry of matches) {
-    const item = document.createElement("li");
-    const link = document.createElement("a");
-    link.href = entry.url;
-    link.textContent = entry.title;
-    item.append(link);
-    list.append(item);
+async function jsonAt(url) {
+  const response = await fetch(url);
+  if (!response.ok) throw Error("Search resource unavailable");
+  return response.json();
+}
+
+function loadIndex() {
+  if (loading) return loading;
+  missingIndex = false;
+  loading = jsonAt(document.body.dataset.index).then(data => {
+    entries = buildIndex(data);
+    manifest = data;
+    if (reportOption.checked) loadReport();
+  }).catch(() => { missingIndex = true; loading = null; }).finally(showMatches);
+  return loading;
+}
+
+async function loadReport() {
+  if (!manifest || reportLoading) return;
+  const archive = manifest.pages.find(p => p.key === "semester-one" && p.lang === language);
+  reportPartial = false;
+  reportLoading = Promise.allSettled(manifest.transcripts.map(async (url, batch) => {
+    const texts = await jsonAt(url);
+    return texts.map((text, i) => {
+      const pageNo = batch * 8 + i + 1;
+      const label = local("Original report · PDF p. ", "英文原报告 · PDF 第 ") + pageNo + local("", " 页");
+      return {...record(archive, "pdf-" + pageNo, label, text, "?page=" + pageNo + "#report-reader"), pdf: true};
+    });
+  }));
+  showMatches();
+  const batches = await reportLoading;
+  reportRows = batches.flatMap(batch => batch.status === "fulfilled" ? batch.value : []);
+  reportPartial = batches.some(batch => batch.status === "rejected");
+  showMatches();
+}
+
+function termsFor(phrase) {
+  const chunks = phrase.split(/\s+/);
+  return [...new Set(chunks.flatMap(chunk => segmenter && /[\u3400-\u9fff]/.test(chunk)
+    ? [...segmenter.segment(chunk)].filter(s => s.isWordLike).map(s => s.segment)
+    : [chunk]))];
+}
+
+function score(row, phrase, terms) {
+  const text = row.heading + " " + row.body;
+  if (!terms.every(word => text.includes(word) || row.parent.includes(word))) return 0;
+  if (!terms.some(word => text.includes(word))) return 0;
+  let rank = row.heading === phrase ? 100 : row.heading.includes(phrase) ? 55 : 0;
+  rank += terms.filter(word => row.heading.includes(word)).length * 12;
+  if (row.body.includes(phrase)) rank += 10;
+  if (!row.pdf && terms.every(word => row.parent.includes(word)) && row.heading !== row.parent && !terms.some(word => row.heading.includes(word))) return 0;
+  return 1 + rank + (row.lang === language ? 4 : 0) + (row.pdf ? 0 : 4);
+}
+
+function excerpt(text, terms) {
+  const lower = text.toLowerCase();
+  const startAt = terms.map(word => lower.indexOf(word)).filter(i => i >= 0);
+  const index = startAt.length ? Math.min(...startAt) : 0;
+  const start = Math.max(0, index - 30);
+  return (start ? "…" : "") + text.slice(start, start + 110) + (text.length > start + 110 ? "…" : "");
+}
+
+function highlight(el, text, terms) {
+  const lower = text.toLowerCase();
+  let pos = 0;
+  while (pos < text.length) {
+    const found = terms.map(word => ({word, i: lower.indexOf(word, pos)})).filter(hit => hit.i >= 0)
+      .sort((a,b) => a.i - b.i || b.word.length - a.word.length)[0];
+    if (!found) { el.append(text.slice(pos)); break; }
+    const mark = document.createElement("mark");
+    mark.textContent = text.slice(found.i, found.i + found.word.length);
+    el.append(text.slice(pos, found.i), mark);
+    pos = found.i + found.word.length;
   }
 }
-fetch(document.body.dataset.index)
-  .then(response => {
-    if (!response.ok) throw Error("Search index unavailable");
-    return response.json();
-  })
-  .then(index => { entries = index.filter(entry => entry.lang === document.documentElement.lang); showMatches(); })
-  .catch(() => { query.placeholder = labels.fallback; });
-query.addEventListener("input", showMatches);
+
+function showMatches() {
+  const phrase = normal(query.value);
+  results.hidden = !phrase;
+  list.replaceChildren();
+  if (!phrase) return;
+  const terms = termsFor(phrase);
+  const best = new Map();
+  for (const row of reportOption.checked ? entries.concat(reportRows) : entries) {
+    const rank = score(row, phrase, terms);
+    if (rank && rank > (best.get(row.id)?.rank || 0)) best.set(row.id, {row, rank});
+  }
+  const unique = new Set();
+  const matches = [...best.values()].sort((a,b) => b.rank-a.rank).filter(({row}) => {
+    const key = row.url + "|" + row.title;
+    if (unique.has(key)) return false;
+    unique.add(key); return true;
+  });
+  const notice = [];
+  if (!manifest) notice.push(missingIndex ? local("Index unavailable · titles only", "索引未载入，仅搜索目录") : local("Loading index…", "正在载入索引…"));
+  if (reportOption.checked && manifest && !reportRows.length && !reportPartial) notice.push(local("Loading report…", "正在载入报告…"));
+  if (reportOption.checked && reportPartial) notice.push(local("Some report pages unavailable", "部分报告页未载入"));
+  count.textContent = [matches.length ? matches.length + local(" results", " 条结果") : local("No matches", "没有匹配结果"), ...notice].join(" · ");
+  for (const {row} of matches) {
+    const item = document.createElement("li"), link = document.createElement("a");
+    const heading = document.createElement("strong"), meta = document.createElement("small"), snippet = document.createElement("span");
+    link.href = row.url;
+    highlight(heading, row.title, terms);
+    meta.textContent = [row.title !== row.name ? row.name : "", row.lang !== language ? (row.lang === "en" ? "EN" : "中文") : ""].filter(Boolean).join(" · ");
+    snippet.className = "excerpt";
+    highlight(snippet, excerpt(row.text, terms), terms);
+    link.append(heading, meta, snippet); item.append(link); list.append(item);
+  }
+}
+
+query.addEventListener("focus", loadIndex);
+query.addEventListener("input", () => { loadIndex(); showMatches(); });
+reportOption.addEventListener("change", () => {
+  if (reportOption.checked) { if (reportPartial) reportLoading = null; loadReport(); }
+  showMatches();
+});
+search.addEventListener("keydown", event => {
+  if (event.isComposing || !query.value.trim()) return;
+  const links = [...list.querySelectorAll("a")], i = links.indexOf(document.activeElement);
+  if (event.key === "Enter" && document.activeElement === query && links.length) {
+    event.preventDefault(); links[0].click();
+  } else if (event.key === "ArrowDown" && links.length) {
+    event.preventDefault(); links[Math.min(i + 1, links.length - 1)].focus();
+  } else if (event.key === "ArrowUp" && i >= 0) {
+    event.preventDefault(); (links[i - 1] || query).focus();
+  }
+});
 document.addEventListener("keydown", event => {
   if (event.key === "Escape" && sidebar.contains(document.activeElement)) {
     query.value = ""; showMatches();
