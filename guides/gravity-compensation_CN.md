@@ -22,6 +22,8 @@ summary: 先用离线模型和静止保持数据核对重力矩的符号与尺�
 
 本分支只新增离线工具：`scripts/gravity_model.py` 和 `scripts/gravity_replay.py`。两者都不打开 CAN，也不发布话题。
 
+后续分支 [`lab/console-no-lift` @ `a8c2c03`](https://github.com/peiyuwang1018/kitchen_arm_ws/tree/a8c2c03911006921fe8b5d53e94d7445f1a99f61) 在此基础上去掉了升降台，并把同一模型接进控制台：System State → **Feedback and Torque** 实时显示 τ meas、τ model、Δτ 和"静止保持"标志；History 页可以开始/结束片段、写备注、运行 **Gravity replay**。该分支实机未验证，使用前先完成[启动模式 · 无升降台分支的首次检查](../launch-profiles_CN/)。两个分支的离线工具和命令相同。
+
 ## 1. 先确认的两个事实
 
 **基线驱动模式不接受力矩前馈。** `motor_init.py` 把五个 MD20 设成 `POSITION_PID`。根据 [MAB 运动模式文档](https://mabrobotics.github.io/MD80-x-CANdle-Documentation/MD/motion.html)，只有 Impedance（及其 kP = kD = 0 的 Raw torque 特例）会把 `torque_ff` 加到输出上；Position PID 是位置环串速度环，没有前馈输入。因此在基线上给 `/md/motion_command.target_torque` 填值，不能当作"前馈已生效"的证据。要做真正的前馈，必须切换控制模式并重新调参，这需要单独设计和授权（见第 8 节）。
@@ -74,7 +76,7 @@ python3 -m unittest discover -s src/remibot_console/test -p test_arm_feedback_br
 python3 scripts/gravity_model.py --poses src/remibot_bringup/config/poses.yaml
 ```
 
-预期（节选，关节侧 / 执行器侧，N·m）：`home` J2 +1.2001、J3 +0.7503、J4 +0.0716 / −0.1073；`safe_lifting` J2 +1.0808、J3 +0.6097、J4 −0.0359 / +0.0538；`over_pot` J2 −1.4981、J3 +0.6958。J1 和 J5 在底座竖直时为 0。数值不一致时，先查 URDF 路径和哈希（输出首行）。
+预期（节选，关节侧 / 执行器侧，N·m）：`home` J2 +1.2001、J3 +0.7503、J4 +0.0716 / −0.1073；`prep` J2 +0.6127、J3 +0.7456、J4 +0.0716 / −0.1073；`over_pot` J2 −1.4981、J3 +0.6958。J1 和 J5 在底座竖直时为 0。数值不一致时，先查 URDF 路径和哈希（输出首行）。
 
 ## 4. 回放已有片段
 
@@ -126,14 +128,14 @@ sha256sum "$segment"/gravity/*.csv /tmp/gravity_rerun/*.csv
 | 0.90 | −0.178 | +0.735 | +0.075 / −0.113 |
 | 1.20 | −0.724 | +0.651 | +0.080 / −0.119 |
 
-另加 `safe_lifting`，可以和 8 月数据对照。可用 `gravity_model.py --q ...` 为现场改过的姿态重新算模型值。
+另加 8 月对照姿态 `(0, 0.244, 0.785, 1.047, 0)`（主线 `poses.yaml` 中的旧 `safe_lifting`，模型值 J2 +1.081、J3 +0.610、J4 −0.036 / +0.054），可以和 8 月数据对照。可用 `gravity_model.py --q ...` 为现场改过的姿态重新算模型值。
 
 **每个姿态的做法：**
 
-1. 用现场批准的方式（GUI 路点或轨迹桥）先下发 `目标 − 0.1 rad`，到位后开片段：`ros2 service call /remibot/recording/start_segment std_srvs/srv/Trigger '{}'`。
+1. 用现场批准的方式（GUI 路点或轨迹桥）先下发 `目标 − 0.1 rad`，到位后开片段：`ros2 service call /remibot/recording/start_segment std_srvs/srv/Trigger '{}'`（`lab/console-no-lift` 上也可以点 History → Start segment）。
 2. 下发目标，静止保持 ≥ 5 s（从下方逼近）。
 3. 下发 `目标 + 0.1 rad`，再回到目标并保持 ≥ 5 s（从上方逼近）。
-4. 关片段：`ros2 service call /remibot/recording/end_segment std_srvs/srv/Trigger '{}'`，在片段 `metadata.yaml` 的 `notes` 里写姿态名，或记到实验日志里。
+4. 关片段：`ros2 service call /remibot/recording/end_segment std_srvs/srv/Trigger '{}'`，在片段 `metadata.yaml` 的 `notes` 里写姿态名，或记到实验日志里（控制台：History → 选中片段 → Notes → Save notes）。保持期间可以看 Feedback and Torque 面板，确认"Still hold: yes"且横幅为 `Feedback OK`。
 5. 回放：`/usr/bin/python3 scripts/gravity_replay.py "$segment"`，预期 `holds=2`。
 
 **读数与判据（初版，第一轮数据后修订）：**

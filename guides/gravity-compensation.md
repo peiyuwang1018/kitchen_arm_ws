@@ -22,6 +22,8 @@ For an introduction to drive modes, gains and feedback torque, read [MAB MD20 mo
 
 The branch adds two offline tools, `scripts/gravity_model.py` and `scripts/gravity_replay.py`. Neither opens CAN or publishes topics.
 
+The follow-up branch [`lab/console-no-lift` @ `a8c2c03`](https://github.com/peiyuwang1018/kitchen_arm_ws/tree/a8c2c03911006921fe8b5d53e94d7445f1a99f61) removes the lift and wires the same model into the console: System State → **Feedback and Torque** shows τ meas, τ model, Δτ and a still-hold flag live, and the History tab starts and ends segments, saves notes and runs **Gravity replay**. That branch is not verified on hardware; complete [Launch profiles · Lift-free bringup check](../launch-profiles/) before using it. The offline tools and commands are identical on both branches.
+
 ## 1. Two facts to settle first
 
 **The baseline drive mode has no torque feedforward.** `motor_init.py` puts all five MD20 drives in `POSITION_PID`. According to the [MAB motion-mode documentation](https://mabrobotics.github.io/MD80-x-CANdle-Documentation/MD/motion.html), only Impedance mode (and Raw torque, its kP = kD = 0 case) adds `torque_ff` to the output. Position PID cascades a position loop into a velocity loop and has no feedforward input. A non-zero `target_torque` in `/md/motion_command` is therefore no evidence that feedforward is active on the baseline. Real feedforward needs a mode change and retuning, which is a separate design and authorisation (section 8).
@@ -74,7 +76,7 @@ Compute model torque for the named poses as a reference:
 python3 scripts/gravity_model.py --poses src/remibot_bringup/config/poses.yaml
 ```
 
-Expected excerpt (joint side / actuator side, N·m): `home` J2 +1.2001, J3 +0.7503, J4 +0.0716 / −0.1073; `safe_lifting` J2 +1.0808, J3 +0.6097, J4 −0.0359 / +0.0538; `over_pot` J2 −1.4981, J3 +0.6958. J1 and J5 are zero with the base upright. If the values differ, check the URDF path and hash in the first output line.
+Expected excerpt (joint side / actuator side, N·m): `home` J2 +1.2001, J3 +0.7503, J4 +0.0716 / −0.1073; `prep` J2 +0.6127, J3 +0.7456, J4 +0.0716 / −0.1073; `over_pot` J2 −1.4981, J3 +0.6958. J1 and J5 are zero with the base upright. If the values differ, check the URDF path and hash in the first output line.
 
 ## 4. Replay existing segments
 
@@ -126,14 +128,14 @@ No control code or parameter changes: `motor_init.py` stays in `POSITION_PID` an
 | 0.90 | −0.178 | +0.735 | +0.075 / −0.113 |
 | 1.20 | −0.724 | +0.651 | +0.080 / −0.119 |
 
-Add `safe_lifting` to compare with the August data. Recompute model values for any pose changed on site with `gravity_model.py --q ...`.
+Add the August reference pose `(0, 0.244, 0.785, 1.047, 0)` (the old `safe_lifting` in the main-branch `poses.yaml`; model J2 +1.081, J3 +0.610, J4 −0.036 / +0.054) to compare with the August data. Recompute model values for any pose changed on site with `gravity_model.py --q ...`.
 
 **Per pose:**
 
-1. Use the approved command path (GUI waypoint or trajectory bridge) to reach `target − 0.1 rad`, then start a segment: `ros2 service call /remibot/recording/start_segment std_srvs/srv/Trigger '{}'`.
+1. Use the approved command path (GUI waypoint or trajectory bridge) to reach `target − 0.1 rad`, then start a segment: `ros2 service call /remibot/recording/start_segment std_srvs/srv/Trigger '{}'` (on `lab/console-no-lift`, History → Start segment does the same).
 2. Command the target and hold still for ≥ 5 s (approach from below).
 3. Command `target + 0.1 rad`, return to the target and hold ≥ 5 s (approach from above).
-4. End the segment: `ros2 service call /remibot/recording/end_segment std_srvs/srv/Trigger '{}'`. Write the pose name in the segment's `metadata.yaml` `notes` or in the lab log.
+4. End the segment: `ros2 service call /remibot/recording/end_segment std_srvs/srv/Trigger '{}'`. Write the pose name in the segment's `metadata.yaml` `notes` or in the lab log (console: History → select the segment → Notes → Save notes). During the hold, the Feedback and Torque panel should show "Still hold: yes" under a `Feedback OK` banner.
 5. Replay: `/usr/bin/python3 scripts/gravity_replay.py "$segment"`; expect `holds=2`.
 
 **Readings and criteria (first draft, revise after the first round):**
