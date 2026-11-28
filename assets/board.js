@@ -176,7 +176,7 @@ function matchesOwner(task) {
     if(view==="roadmap"){drawBoard();count=data.tasks.filter(matches).length;}
     if(view==="todo")count=drawTodo();
     if(view==="log")count=drawLog();
-    root.querySelector("#board-summary").textContent=view==="log"?(count+t(" dated events"," 条工作记录")):(count+t(" tasks"," 项任务")+" · "+t("3 phases / 5 workstreams","3 个阶段 / 5 条泳道"));
+    root.querySelector("#board-summary").textContent=view==="log"?(count+t(" dated events"," 条工作记录")):(count+t(" tasks"," 项任务")+" · "+t("3 phases · 5 workstreams","3 个阶段 · 5 条泳道"));
     detail.hidden=view!=="roadmap"||!selected;
     if(selected && view!=="log")selectTask(selected,false);
     syncUrl();

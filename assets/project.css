@@ -49,11 +49,12 @@ main:has(.reading-grid) { max-width:1480px; }
 .inspector a { font-size:13px; }
 .board-heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px 20px; margin:2rem 0 .8rem; }
 .prose .board-heading h2 { margin:0; }
-.board-tools { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:8px clamp(12px,1.4vw,20px); margin-inline-start:auto; max-width:100%; }
-.board-meta { display:grid; align-content:center; gap:2px; width:12.5rem; min-height:2.5rem; }
+.board-tools { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:12px clamp(20px,2.2vw,32px); margin-inline-start:auto; max-width:100%; }
+.board-meta { display:grid; align-content:center; gap:5px; inline-size:max-content; min-inline-size:min(14rem,100%); max-inline-size:100%; min-height:2.5rem; }
 .board-summary { font:12px/1.4 var(--sans); }
 .edge-toggle,.board-branch { display:inline-flex; align-items:center; color:var(--muted); }
-.edge-toggle { gap:5px; font-size:12px; }
+.edge-toggle { gap:7px; font-size:12px; }
+.edge-toggle input { margin:0; }
 .board-branch { gap:8px; font-size:13px; max-width:100%; }
 .board-branch select { width:11rem; min-width:0; }
 .board-scroll { max-width:100%; overflow-x:auto; border:1px solid #d5dde7; border-radius:8px; }
