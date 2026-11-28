@@ -154,7 +154,10 @@ function matchesOwner(task) {
     const entries=data.log.filter(matches).sort((a,b)=>b.date.localeCompare(a.date));
     entries.forEach(x=>{const row=node("div","log-row"),date=node("time","",x.date);date.dateTime=x.date;
       const copy=node("div");copy.append(node("strong","",local(x.title)),node("p","",local(x.note)));
-      const link=node("a","",x.branch+" ↗");link.href=root.dataset.repo+x.url;copy.append(link);row.append(date,copy);target.append(row);});
+      if(x.branch&&x.url){
+        const link=node("a","",x.branch+" ↗");link.href=root.dataset.repo+x.url;copy.append(link);
+      }
+      row.append(date,copy);target.append(row);});
     if(!entries.length)target.append(node("p","muted",t("No dated events for this branch.","该分支尚无带日期的日志。")));
     return entries.length;
   }

@@ -406,6 +406,19 @@
     {
       "date": "2026-11-28",
       "title": [
+        "H/L short at the motor driver connector",
+        "电机驱动板端口 H/L 短路"
+      ],
+      "note": [
+        "The H and L signal lines at the connector repaired on 27 November were shorted together, preventing device detection. Disassembly, inspection and resoldering are planned for today.",
+        "排查发现，11 月 27 日维修过的电机驱动板端口上，H、L 两根信号线短路，导致设备无法识别。今日计划拆检并重新焊接。"
+      ],
+      "branch": null,
+      "url": null
+    },
+    {
+      "date": "2026-11-28",
+      "title": [
         "Course report archived",
         "课程报告归档"
       ],
