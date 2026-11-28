@@ -130,6 +130,7 @@ html:has(.board-page) { overflow-y:scroll; scrollbar-gutter:stable; }
 
 @media (min-width:561px) {
   .assembly { margin-block-start: calc(var(--title-size) * .13); }
+  .hero .actions { margin-block-end: 10px; }
 }
 .site-credit { margin-inline-start:auto; display:flex; align-items:baseline; flex-wrap:wrap; gap:3px 14px; font-size:14px; line-height:1.5; color:var(--muted); }
 .site-credit strong { font-weight:600; color:var(--ink); }

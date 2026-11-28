@@ -8,8 +8,12 @@
       <span class="hero-title"><img class="hero-mark" src="{{ '/assets/remibot-stir.svg' | relative_url }}?v={{ site.github.build_revision }}#hero" width="115" height="86" alt="">Remibot</span>
       <span class="hero-subtitle">{{ ui.handbook }}</span>
     </h1>
-    <p>{{ ui.lead }}</p>
-    <div class="actions"><a class="button primary" href="{{ quick.url | relative_url }}">{{ ui.quick }} →</a><a class="button" href="{{ atlas.url | relative_url }}">{{ atlas.title }}</a><a class="button" href="{{ board.url | relative_url }}">{{ board.title }}</a></div>
+    <p class="hero-lead">
+      {% for edition in translations %}
+      <span lang="{{ edition.lang }}"{% unless edition.lang == page.lang %} aria-hidden="true"{% endunless %}>{{ site.data.labels[edition.lang].lead }}</span>
+      {% endfor %}
+    </p>
+    <div class="actions"><a class="button primary" href="{{ quick.url | relative_url }}">{{ ui.quick }}&nbsp;→</a><a class="button" href="{{ atlas.url | relative_url }}">{{ atlas.title }}</a><a class="button" href="{{ board.url | relative_url }}">{{ board.title }}</a></div>
   </div>
   <figure class="assembly">
     <img src="{{ '/assets/five-axis-arm.png' | relative_url }}?pose=reclined" width="850" height="655" alt="{{ ui.cadAlt }}">
