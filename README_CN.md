@@ -270,6 +270,8 @@ motor_target = direction × joint_target ÷ gear_ratio
 | `tune_motor.sh` | 一键式单电机参数测试：清理残留进程 → （可选）写寄存器 → 启动 md_node → 注册/使能/设模式 → 发送目标指令（**发布进程带 `timeout` 硬性兜底**，避免测试实际运行时间超出预期）→ 若指定安全范围则**实时监控**位置，越界立即刹停并调用 `pkill` 强制清理发布进程 → 读取最终状态 → 关闭 md_node。参数为电机原始（未经 `direction`/`gear_ratio` 转换的）坐标系。 |
 | `tune_joint.sh` | `tune_motor.sh` 的封装，使用「关节语言」（URDF 正方向的弧度值），自动从 `motor_config.yaml` 读取 `direction`/`gear_ratio` 做换算后再调用 `tune_motor.sh`，避免手动心算符号出错。 |
 | `set_hardware_limits.py` | 将 `motor_config.yaml` 中各关节的 `JOINT_LIMITS`（关节侧真实限位）换算为电机侧坐标，写入 MD 控制器固件层 `positionLimitMin/Max` 寄存器，作为独立于 ROS 软件层的最后一道安全防线。默认收紧 5% 余量。写入下限/上限若落在非负/非正区间会被强制推离 0（**已知固件行为**：`positionLimitMin` 写成 `0.0` 或极小正值会被固件当作"禁用限位"的特殊值静默重置为默认无限大，必须写成负数才能真正生效）。写入后自动 `save` 并读回验证，验证失败会明确报警而非假设成功。默认 dry-run，需加 `--apply` 才真正写入。 |
+| `gravity_model.py` | 离线重力模型：读 URDF 质量/质心/关节轴，按关节名输入角度，输出关节侧静态保持力矩（N·m）及按 `motor_config.yaml` 虚功换算的执行器侧力矩。无 ROS/CAN 依赖，不下发任何指令。 |
+| `gravity_replay.py` | 用已完成片段的 `/md/joint_states` 回放重力模型，输出逐帧模型力矩、实测力矩、残差和静止保持窗口汇总（CSV + 元数据）。调试流程见[手册 · 重力补偿评估](https://peiyuwang1018.github.io/kitchen_arm_ws/guides/gravity-compensation_CN/)。 |
 
 ### 4.6 启动脚本
 
