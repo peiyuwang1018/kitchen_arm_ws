@@ -120,7 +120,7 @@ html:has(.board-page) { overflow-y:scroll; scrollbar-gutter:stable; }
 .ref-card-head { display:flex; align-items:center; flex-wrap:wrap; gap:12px; min-height:32px; }
 .ref-logo { display:block; width:auto; height:32px; max-width:90px; object-fit:contain; object-position:left center; }
 .ref-abbr { font:600 18px/1.2 var(--mono); color:#354557; }
-.ref-card h3 { margin:12px 0 2px; font-size:19px; }
+.ref-card h3 { margin:12px 0 2px; font-size:17px; }
 .ref-card small { color:var(--muted); font-size:13px; }
 .prose .ref-card p { font-size:14px; margin:9px 0 12px; }
 .ref-links { display:flex; flex-wrap:wrap; gap:5px 14px; font-size:13px; margin-top:auto; }
@@ -138,7 +138,7 @@ html:has(.board-page) { overflow-y:scroll; scrollbar-gutter:stable; }
 .partner-semester { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:clamp(10px,2vw,28px); }
 .partner-mark img { display:block; width:clamp(66px,7vw,90px); height:auto; }
 .contributors { margin-top:34px; }
-.contributors h2 { font-size:clamp(23px,2.2vw,31px); margin:0 0 13px; letter-spacing:-.035em; scroll-margin-top:64px; }
+.contributors h2 { margin:0 0 13px; scroll-margin-top:64px; }
 .people-roles,.semester-teams { margin:0; }
 .people-roles { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:18px; padding:15px 0; border-top:2px solid #546576; }
 .contributors dt { color:var(--muted); font-size:13px; }

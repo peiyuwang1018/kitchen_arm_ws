@@ -2,7 +2,7 @@
 layout: handbook
 lang: zh-CN
 translation_key: mab-control-modes
-title: MAB MD20 电机控制模式
+title: 执行器控制模式
 summary: 五轴 Remibot 使用位置 PID。本文列出 MD20 的控制模式、J4 指令换算和重力前馈的调试方法。
 section: Learning
 nav_order: 15
