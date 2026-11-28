@@ -1,0 +1,62 @@
+---
+layout: handbook
+lang: zh-CN
+translation_key: hardware-resources
+title: 硬件与文档索引
+summary: 从某个关节出发，找到执行器参数、驱动器手册及实验室实际使用的 ROS 接口。
+section: Robot reference
+nav_order: 5
+permalink: /guides/hardware-resources_CN/
+---
+
+## 每个关节用了哪款电机？
+
+下表按五轴课设报告的表 7 整理执行器选型，CAN 地址来自表 14 和[五轴基线映射文件](https://github.com/peiyuwang1018/kitchen_arm_ws/blob/a11ee42e2f510c31d7e328ab0f4e94f5cbead5a5/scripts/motor_config.yaml)。对照改装后的实物时，请逐轴核对外壳标签、同步带走向和保存的标定值。
+
+| 五轴关节 | MAB 执行器与产品资料 | CAN ID | 内置减速比 | 额定 / 峰值输出力矩 |
+| --- | --- | --- | --- | --- |
+| J1 底座偏航 | [MA-p-45-36](https://www.mabrobotics.pl/product-page/ma-p-45-36) | 11 | 36:1 | 8 / 24 N·m |
+| J2 肩部俯仰 | [MA-p-45-36](https://www.mabrobotics.pl/product-page/ma-p-45-36) | 12 | 36:1 | 8 / 24 N·m |
+| J3 肘部俯仰 | [MA-p-45-36](https://www.mabrobotics.pl/product-page/ma-p-45-36) | 13 | 36:1 | 8 / 24 N·m |
+| J4 腕部俯仰 | [MA-p-45-10](https://www.mabrobotics.pl/product-page/ma-p-45-10) | 14 | 10:1 | 2.5 / 6.3 N·m |
+| J5 腕部滚转 | [MA-p-40-10](https://www.mabrobotics.pl/product-page/ma-p-40-10) | 15 | 10:1 | 1.3 / 4.1 N·m |
+
+表内力矩是厂商给出的执行器输出端指标。ROS 映射器接收的角度已经是执行器输出角，因此 `motor_config.yaml` 的 `gear_ratio` 表示**外部传动比**。例如五轴基线中 J4 的外部传动比为 1.5，方向为 −1。产品页还提供厂商的 3D 模型入口。
+
+## 驱动器、CAN 总线和 ROS
+
+五轴实机使用 **MD20** 驱动器。MAB 文档的网址保留了历史名称 `MD80`，查本机板卡应进入 MD20 章节。
+
+| 要查什么 | 资料入口 |
+| --- | --- |
+| MD20 接口、引脚和板卡规格 | [MD20 硬件手册](https://mabrobotics.github.io/MD80-x-CANdle-Documentation/MD/MD20.html) |
+| 位置 PID、速度和阻抗模式 | [MAB 运动控制模式](https://mabrobotics.github.io/MD80-x-CANdle-Documentation/MD/motion.html) |
+| 编码器标定和已保存的参数 | [配置与标定](https://mabrobotics.github.io/MD80-x-CANdle-Documentation/MD/config_calibration.html) |
+| 上位机如何接入 CAN-FD 总线 | [CANdle 适配器与 HAT](https://mabrobotics.github.io/MD80-x-CANdle-Documentation/CANdle/intro.html) |
+| 厂商的诊断和配置工具 | [CANdleTool](https://mabrobotics.github.io/MD80-x-CANdle-Documentation/CANdle-SDK/CANdleTool.html) |
+| ROS 消息、服务和主机依赖 | [candle_ros2 源码与版本说明](https://github.com/mabrobotics/candle_ros2) · [MD 节点文档](https://mabrobotics.github.io/MD80-x-CANdle-Documentation/CANdle_ROS2/md-node/overview.html) |
+
+做实验时一并记录实验室电脑上的 ROS 驱动版本和板卡固件版本。厂商接口会随版本变化，五轴课设实际接入的话题可对照[控制架构](../control-architecture_CN/)。
+
+## 规划、仿真和感知
+
+| 资料 | 适用场景 |
+| --- | --- |
+| [ROS 2 Humble](https://docs.ros.org/en/humble/) · [MoveIt 2 Humble](https://moveit.picknik.ai/humble/index.html) · [pick_ik](https://github.com/PickNikRobotics/pick_ik) | 查实验室软件环境、规划场景、轨迹动作接口和逆运动学求解器。 |
+| [Robotics Toolbox for MATLAB](https://petercorke.com/toolboxes/robotics-toolbox/) | 复查报告 §4.1.2 的工作空间和逆动力学计算。 |
+| [RealSense D435i 文档](https://github.com/realsenseai/librealsense/blob/master/doc/d435i.md) | 查感知章节 §6.1 使用的 RGB-D 相机。电子系统章节 §5.1 也使用了 D435 系列名称。 |
+| [FlexiTac 项目和硬件教程](https://flexitac.github.io/) | 新夹爪的备选触觉方案；五轴课设演示使用的是厨房工具。 |
+
+## 怎样回查原报告？
+
+以下采用报告**印刷页码**。PDF 阅读器把封面计为第 1 页，因此阅读器页码比印刷页码大 1。
+
+| 内容 | 报告位置 |
+| --- | --- |
+| 电机选型、各轴型号、同步带传动 | 第 12–16 页，表 7、图 6–8 |
+| 机械臂电子系统、CANdle 和上位机 | 第 32–33 页，图 30–31 |
+| 控制分层、轨迹调度和电机映射 | 第 37–41 页，表 14 |
+| 实机调试、J4 执行器换件 | 第 49–54 页，§7.1 |
+| 原始参考文献与控制代码仓库 | 第 66–67 页、附录 A.4 第 95 页 |
+
+[第一学期图文报告](../semester-one_CN/)

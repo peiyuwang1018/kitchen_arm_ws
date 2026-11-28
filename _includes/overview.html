@@ -1,25 +1,36 @@
+{% assign quick = guides | where: 'translation_key', 'quick-start' | first %}
+{% assign resources = guides | where: 'translation_key', 'hardware-resources' | first %}
+{% assign archive = guides | where: 'translation_key', 'semester-one' | first %}
 <div class="hero">
   <div class="hero-copy">
-    <h1>Remibot<br><em>Lab Handbook</em></h1>
-    <p>Operate the five-axis arm, trace its control signals and run repeatable experiments on the lab bench.</p>
-    <a class="hero-cta" href="{{ '/guides/quick-start/' | relative_url }}">Open quick start <span aria-hidden="true">→</span></a>
+    <h1>Remibot<span>{{ ui.handbook }}</span></h1>
+    <p>{{ ui.lead }}</p>
+    <div class="actions"><a class="button primary" href="{{ quick.url | relative_url }}">{{ ui.quick }} →</a><a class="button" href="{{ resources.url | relative_url }}">{{ ui.resources }}</a></div>
   </div>
   <figure class="assembly">
-    <img src="{{ '/assets/five-axis-arm.png' | relative_url }}" width="800" height="700" alt="Five-axis Remibot CAD assembly, with a raised shoulder and extended wrist">
-    <figcaption><span class="rule"></span>Five-axis assembly · CAD model</figcaption>
+    <img src="{{ '/assets/five-axis-arm.png' | relative_url }}" width="800" height="700" alt="{{ ui.cadAlt }}">
+    <figcaption>{{ ui.cad }} <span aria-hidden="true">/</span> CAD</figcaption>
   </figure>
 </div>
+<div class="institutions">
+  <a href="https://www.kit.edu/english/"><img class="kit" src="{{ '/assets/kit.png' | relative_url }}" alt="Karlsruhe Institute of Technology (KIT)"></a>
+  <a href="https://www.imi.kit.edu/english/"><img class="imi" src="{{ '/assets/imi.png' | relative_url }}" alt="Institute for Information Management in Engineering (IMI)"></a>
+  <a href="https://www.imi.kit.edu/english/4418.php"><img class="mairo" src="{{ '/assets/mairo.png' | relative_url }}" alt="Machine Intelligence and Robotics Lab (MaiRo)"></a>
+</div>
 <dl class="specs">
-  <div><dt>Platform</dt><dd>5-DoF serial arm</dd></div>
-  <div><dt>Lab PC</dt><dd>Ubuntu 22.04</dd></div>
-  <div><dt>Control stack</dt><dd>ROS 2 Humble</dd></div>
+  <div><dt>{{ ui.platform }}</dt><dd>{{ ui.axes }}</dd></div>
+  <div><dt>{{ ui.host }}</dt><dd>Ubuntu 22.04</dd></div>
+  <div><dt>{{ ui.stack }}</dt><dd>ROS 2 Humble</dd></div>
 </dl>
+<section class="project-feature">
+  <div><h2>{{ ui.origins }}</h2><p>{{ ui.archiveText }}</p></div>
+  <a href="{{ archive.url | relative_url }}">{{ ui.archive }} →</a>
+</section>
 <section class="directory">
-  <h2>Field guides</h2>
+  <h2>{{ ui.directory }}</h2>
   <div class="guide-grid">
   {% for item in guides %}
-    <a class="guide" id="{{ item.legacy }}" href="{{ item.url | relative_url }}"><span><strong>{{ item.title }}</strong><small>{{ item.summary }}</small></span><span aria-hidden="true">↗</span></a>
+    <a class="guide"{% if item.legacy %} id="{{ item.legacy }}"{% endif %} href="{{ item.url | relative_url }}"><span><strong>{{ item.title }}</strong><small>{{ item.summary }}</small></span><span aria-hidden="true">→</span></a>
   {% endfor %}
   </div>
 </section>
-<div class="overview-foot">The six-axis wrist is the next mechanical revision. Gripper selection and tactile sensing are under evaluation. <a href="{{ '/guides/experiment-roadmap/' | relative_url }}">View roadmap →</a></div>

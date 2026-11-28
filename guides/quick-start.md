@@ -1,5 +1,7 @@
 ---
 layout: handbook
+lang: en
+translation_key: quick-start
 title: Quick start
 section: Start here
 nav_order: 1

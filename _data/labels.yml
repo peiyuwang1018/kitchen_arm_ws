@@ -1,0 +1,60 @@
+en:
+  lang: en
+  site: Remibot Lab Handbook
+  home: Overview
+  handbook: Lab handbook
+  skip: Skip to content
+  contents: Contents
+  search: Search handbook
+  chapters: Handbook chapters
+  language: Language
+  edit: Edit this page
+  next: Next
+  sections:
+    Start here: Start here
+    Robot reference: Robot reference
+    Experiments: Experiments
+    Project: Project
+  lead: A hands-on guide to our five-axis research arm. Set up the ROS workspace, follow a joint command and measure how the physical arm responds.
+  quick: Quick start
+  resources: Hardware resources
+  cad: Five-axis assembly
+  cadAlt: CAD assembly of the five-axis Remibot arm with its wrist extended
+  platform: Platform
+  axes: 5-DoF serial arm
+  host: Lab computer
+  stack: Control stack
+  directory: Explore the handbook
+  origins: First-semester project
+  archive: Read the illustrated report
+  archiveText: How a five-axis arm folded into a cooktop, and what the team demonstrated on the bench.
+zh-CN:
+  lang: zh-CN
+  site: Remibot 实验手册
+  home: 总览
+  handbook: 实验手册
+  skip: 跳至正文
+  contents: 目录
+  search: 搜索手册
+  chapters: 手册章节
+  language: 页面语言
+  edit: 编辑本页
+  next: 下一章
+  sections:
+    Start here: 从这里开始
+    Robot reference: 机器人参考
+    Experiments: 实验
+    Project: 课程项目
+  lead: 从配置 ROS 工作空间开始，跟随一条关节指令穿过控制栈，再用实测数据检查五轴机械臂的响应。
+  quick: 快速开始
+  resources: 硬件资料
+  cad: 五轴机械臂总成
+  cadAlt: 五轴 Remibot 机械臂的 CAD 总成，腕部向前伸展
+  platform: 硬件平台
+  axes: 五自由度串联臂
+  host: 实验室上位机
+  stack: 控制软件
+  directory: 手册目录
+  origins: 第一学期课程项目
+  archive: 阅读图文报告
+  archiveText: 这台机械臂如何折入灶台，又在实机上完成了哪些动作？

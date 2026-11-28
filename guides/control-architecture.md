@@ -1,5 +1,7 @@
 ---
 layout: handbook
+lang: en
+translation_key: control-architecture
 title: Control architecture
 section: Robot reference
 nav_order: 4

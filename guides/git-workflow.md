@@ -1,5 +1,7 @@
 ---
 layout: handbook
+lang: en
+translation_key: git-workflow
 title: Git workflow
 section: Start here
 nav_order: 2
@@ -78,10 +80,12 @@ git fetch origin
 git worktree add ../remibot-handbook gh-pages
 cd ../remibot-handbook
 # Example: edit the Git workflow chapter.
-git diff -- guides/git-workflow.md
-git add guides/git-workflow.md
+git diff -- guides/git-workflow.md guides/git-workflow_CN.md
+git add guides/git-workflow.md guides/git-workflow_CN.md
 git commit -m "Update the lab handbook"
 git push origin gh-pages
 ```
+
+Edit matching English and Chinese Markdown files together, for example `guides/git-workflow.md` and `guides/git-workflow_CN.md`. The pair shares a `translation_key`.
 
 [View repository Actions](https://github.com/peiyuwang1018/kitchen_arm_ws/actions).

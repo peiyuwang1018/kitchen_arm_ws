@@ -1,0 +1,62 @@
+---
+layout: handbook
+lang: en
+translation_key: hardware-resources
+title: Hardware and documentation
+summary: Identify a joint actuator, find its controller manual and trace it to the ROS interface used on the bench.
+section: Robot reference
+nav_order: 5
+permalink: /guides/hardware-resources/
+---
+
+## Which actuator is on which joint?
+
+The course report’s Table 7 is the design assignment for the five-axis arm. Table 14 and the [baseline mapping file](https://github.com/peiyuwang1018/kitchen_arm_ws/blob/a11ee42e2f510c31d7e328ab0f4e94f5cbead5a5/scripts/motor_config.yaml) give the corresponding CAN addresses. Before reusing the table on a rebuilt arm, match the housing label, belt routing and saved calibration to that joint.
+
+| Five-axis joint | MAB actuator and data sheet | CAN ID | Internal reducer | Rated / peak output torque |
+| --- | --- | --- | --- | --- |
+| J1 base yaw | [MA-p-45-36](https://www.mabrobotics.pl/product-page/ma-p-45-36) | 11 | 36:1 | 8 / 24 N·m |
+| J2 shoulder pitch | [MA-p-45-36](https://www.mabrobotics.pl/product-page/ma-p-45-36) | 12 | 36:1 | 8 / 24 N·m |
+| J3 elbow pitch | [MA-p-45-36](https://www.mabrobotics.pl/product-page/ma-p-45-36) | 13 | 36:1 | 8 / 24 N·m |
+| J4 wrist pitch | [MA-p-45-10](https://www.mabrobotics.pl/product-page/ma-p-45-10) | 14 | 10:1 | 2.5 / 6.3 N·m |
+| J5 wrist roll | [MA-p-40-10](https://www.mabrobotics.pl/product-page/ma-p-40-10) | 15 | 10:1 | 1.3 / 4.1 N·m |
+
+The torque values are the manufacturer's actuator-output ratings. The ROS mapper already receives actuator-output angles, so its `gear_ratio` describes the **external transmission**. In the course configuration, J4 has ratio 1.5 and direction −1. Each product page also links the manufacturer's 3D model.
+
+## Controller, bus and software
+
+The five-axis bench uses **MD20** controllers. The MAB documentation address contains the historical string `MD80`. Use the MD20 chapter for the controller fitted to this arm.
+
+| What are you looking for? | Where to go |
+| --- | --- |
+| MD20 connectors, pinout and board specifications | [MD20 hardware manual](https://mabrobotics.github.io/MD80-x-CANdle-Documentation/MD/MD20.html) |
+| Position PID, velocity and impedance modes | [MAB motion modes](https://mabrobotics.github.io/MD80-x-CANdle-Documentation/MD/motion.html) |
+| Encoder calibration and stored parameters | [Configuration and calibration](https://mabrobotics.github.io/MD80-x-CANdle-Documentation/MD/config_calibration.html) |
+| How the host reaches the CAN-FD bus | [CANdle adapter and HAT](https://mabrobotics.github.io/MD80-x-CANdle-Documentation/CANdle/intro.html) |
+| Vendor diagnostics and configuration utilities | [CANdleTool](https://mabrobotics.github.io/MD80-x-CANdle-Documentation/CANdle-SDK/CANdleTool.html) |
+| ROS interfaces and host dependencies | [candle_ros2 source and version guidance](https://github.com/mabrobotics/candle_ros2) · [MD node reference](https://mabrobotics.github.io/MD80-x-CANdle-Documentation/CANdle_ROS2/md-node/overview.html) |
+
+Record the driver revision from the lab PC alongside the firmware version. Upstream interfaces can change. Consult the [Remibot control architecture](../control-architecture/) for the topics used by the course checkout.
+
+## Planning, simulation and perception
+
+| Resource | What it explains |
+| --- | --- |
+| [ROS 2 Humble](https://docs.ros.org/en/humble/) · [MoveIt 2 Humble](https://moveit.picknik.ai/humble/index.html) · [pick_ik](https://github.com/PickNikRobotics/pick_ik) | The lab PC environment, planning scene, trajectory action and inverse kinematics solver. |
+| [Robotics Toolbox for MATLAB](https://petercorke.com/toolboxes/robotics-toolbox/) | The workspace and inverse-dynamics studies in report §4.1.2. |
+| [RealSense D435i reference](https://github.com/realsenseai/librealsense/blob/master/doc/d435i.md) | The RGB-D camera named in the perception chapter (§6.1). The electronics chapter (§5.1) also uses the D435 family name. |
+| [FlexiTac project and hardware guides](https://flexitac.github.io/) | A candidate tactile sensor for the future gripper. The five-axis course demonstration used a kitchen tool. |
+
+## Where to look in the report
+
+Page numbers below are the numbers printed on the pages. The PDF viewer counts the cover as page 1.
+
+| Topic | Printed pages |
+| --- | --- |
+| Motor selection, final joint assignment and belt drive | pp. 12–16, Table 7 and Figs. 6–8 |
+| Arm electronics, CANdle and host computer | pp. 32–33, Figs. 30–31 |
+| Control layers, trajectory scheduling and motor mapping | pp. 37–41, Table 14 |
+| Bench commissioning and J4 actuator replacement | pp. 49–54, §7.1 |
+| Original bibliography and control repository | pp. 66–67 and Appendix A.4, p. 95 |
+
+[First-semester illustrated report](../semester-one/)

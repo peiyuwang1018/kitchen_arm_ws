@@ -1,6 +1,11 @@
 const sidebar = document.querySelector(".side");
 const menu = sidebar.querySelector(".menu");
-const chapterLinks = Array.from(sidebar.querySelectorAll("[data-legacy]"));
+const chapterLinks = Array.from(sidebar.querySelectorAll("[data-chapter]"));
+
+const chinese = document.documentElement.lang === "zh-CN";
+const labels = chinese
+  ? { fallback: "按章节名称搜索", empty: "没有匹配的章节", copy: "复制", block: "复制代码块", copied: "已复制", select: "请选择文字复制" }
+  : { fallback: "Find a chapter by title", empty: "No matching guides", copy: "Copy", block: "Copy code block", copied: "Copied", select: "Select text to copy" };
 
 function followOldLink() {
   if (document.body.dataset.home !== "true") return;
@@ -39,7 +44,8 @@ function showMatches() {
     const score = entry => words.filter(word => entry.title.toLowerCase().includes(word)).length;
     return score(b) - score(a);
   });
-  count.textContent = matches.length ? matches.length + (matches.length === 1 ? " guide" : " guides") : "No matching guides";
+  if (chinese) count.textContent = matches.length ? `找到 ${matches.length} 篇` : labels.empty;
+  else count.textContent = matches.length ? matches.length + (matches.length === 1 ? " guide" : " guides") : labels.empty;
   for (const entry of matches) {
     const item = document.createElement("li");
     const link = document.createElement("a");
@@ -54,8 +60,8 @@ fetch(document.body.dataset.index)
     if (!response.ok) throw Error("Search index unavailable");
     return response.json();
   })
-  .then(index => { entries = index; showMatches(); })
-  .catch(() => { query.placeholder = "Find a chapter by title"; });
+  .then(index => { entries = index.filter(entry => entry.lang === document.documentElement.lang); showMatches(); })
+  .catch(() => { query.placeholder = labels.fallback; });
 query.addEventListener("input", showMatches);
 document.addEventListener("keydown", event => {
   if (event.key === "Escape" && sidebar.contains(document.activeElement)) {
@@ -77,15 +83,15 @@ if (navigator.clipboard) {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "copy";
-    button.textContent = "Copy";
-    button.setAttribute("aria-label", "Copy code block");
+    button.textContent = labels.copy;
+    button.setAttribute("aria-label", labels.block);
     button.setAttribute("aria-live", "polite");
     button.addEventListener("click", async () => {
       try {
         await navigator.clipboard.writeText(code.textContent);
-        button.textContent = "Copied";
-      } catch { button.textContent = "Select text to copy"; }
-      setTimeout(() => { button.textContent = "Copy"; }, 1800);
+        button.textContent = labels.copied;
+      } catch { button.textContent = labels.select; }
+      setTimeout(() => { button.textContent = labels.copy; }, 1800);
     });
     block.prepend(button);
   }

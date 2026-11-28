@@ -1,36 +1,41 @@
 <!doctype html>
-<html lang="en">
+{% assign ui = site.data.labels[page.lang] %}
+{% assign editions = site.pages | where: 'layout', 'handbook' %}
+{% assign localized = editions | where: 'lang', page.lang %}
+{% assign home = localized | where: 'home', true | first %}
+{% assign guides = localized | where_exp: 'p', 'p.nav_order != nil' | sort: 'nav_order' %}
+{% assign translations = editions | where: 'translation_key', page.translation_key | sort: 'lang' %}
+<html lang="{{ page.lang }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#153d35">
-  <meta name="description" content="{{ page.summary | default: 'Operating and developing the Remibot research arm.' | escape }}">
-  <title>{% unless page.home %}{{ page.title | escape }} · {% endunless %}{{ site.title }}</title>
+  <meta name="theme-color" content="#ffffff">
+  <meta name="description" content="{{ page.summary | default: ui.lead | escape }}">
+  <title>{% unless page.home %}{{ page.title | escape }} · {% endunless %}{{ ui.site }}</title>
+  {% for alt in translations %}<link rel="alternate" hreflang="{{ alt.lang }}" href="{{ alt.url | absolute_url }}">{% endfor %}
   <link rel="stylesheet" href="{{ '/assets/handbook.css' | relative_url }}">
   <script src="{{ '/assets/handbook.js' | relative_url }}" defer></script>
 </head>
 <body data-home="{{ page.home | default: false }}" data-index="{{ '/search.json' | relative_url }}">
-{% assign guides = site.pages | where: 'layout', 'handbook' | where_exp: 'p', 'p.nav_order != nil' | sort: 'nav_order' %}
-<a class="skip" href="#main">Skip to content</a>
+<a class="skip" href="#main">{{ ui.skip }}</a>
 <div class="shell">
-  <aside class="side" aria-label="Handbook sidebar">
+  <aside class="side" aria-label="{{ ui.chapters }}">
     <div class="side-top">
-      <a class="brand" href="{{ '/' | relative_url }}"><span class="mark" aria-hidden="true"><i></i><b></b></span><span>Remibot<small>Lab handbook</small></span></a>
-      <button class="menu" type="button" aria-controls="side-body" aria-expanded="false" hidden>Contents</button>
+      <a class="brand" href="{{ home.url | relative_url }}"><span class="mark" aria-hidden="true"><i></i><b></b></span><span>Remibot<small>{{ ui.handbook }}</small></span></a>
+      <button class="menu" type="button" aria-controls="side-body" aria-expanded="false" hidden>{{ ui.contents }}</button>
     </div>
     <div id="side-body">
       <div class="search" hidden>
-        <label for="query">Search handbook</label>
-        <div class="search-field"><span class="lens" aria-hidden="true"></span><input id="query" type="search" placeholder="Search handbook" autocomplete="off"><kbd>/</kbd></div>
+        <label for="query">{{ ui.search }}</label>
+        <div class="search-field"><span class="lens" aria-hidden="true"></span><input id="query" type="search" placeholder="{{ ui.search }}" autocomplete="off"><kbd>/</kbd></div>
         <div class="results" hidden><span class="count" role="status"></span><ul></ul></div>
       </div>
-      <nav aria-label="Handbook chapters">
-        <a class="nav-item overview-link" href="{{ '/' | relative_url }}"{% if page.home %} aria-current="page"{% endif %}>Overview</a>
-        {% assign groups = 'Start here|Robot reference|Experiments' | split: '|' %}
-        {% for group in groups %}
-        <div class="nav-group"><div class="group-label">{{ group }}</div>
-          {% for item in guides %}{% if item.section == group %}
-          <a class="nav-item" data-legacy="{{ item.legacy }}" href="{{ item.url | relative_url }}"{% if item.url == page.url %} aria-current="page"{% endif %}>{{ item.title | escape }}</a>
+      <nav aria-label="{{ ui.chapters }}">
+        <a class="nav-item" href="{{ home.url | relative_url }}"{% if page.home %} aria-current="page"{% endif %}>{{ ui.home }}</a>
+        {% for group in ui.sections %}
+        <div class="nav-group"><div class="group-label">{{ group[1] }}</div>
+          {% for item in guides %}{% if item.section == group[0] %}
+          <a class="nav-item" data-chapter{% if item.legacy %} data-legacy="{{ item.legacy }}"{% endif %} href="{{ item.url | relative_url }}"{% if item.url == page.url %} aria-current="page"{% endif %}>{{ item.title | escape }}</a>
           {% endif %}{% endfor %}
         </div>
         {% endfor %}
@@ -38,7 +43,10 @@
     </div>
   </aside>
   <div class="reading">
-    <header class="top"><div><a href="{{ '/' | relative_url }}">Handbook</a><span aria-hidden="true">/</span>{{ page.section | default: 'Overview' }}</div><a class="repository" href="{{ site.repo_url }}">GitHub <span aria-hidden="true">↗</span></a></header>
+    <header class="top">
+      <div class="crumb"><a href="{{ home.url | relative_url }}">{{ ui.handbook }}</a><span aria-hidden="true">/</span>{{ ui.sections[page.section] | default: ui.home }}</div>
+      <div class="tools"><nav class="languages" aria-label="{{ ui.language }}">{% for alt in translations %}<a lang="{{ alt.lang }}" hreflang="{{ alt.lang }}" href="{{ alt.url | relative_url }}"{% if alt.lang == page.lang %} aria-current="page"{% endif %}>{% if alt.lang == 'en' %}EN{% else %}中文{% endif %}</a>{% endfor %}</nav><a class="repository" href="{{ site.repo_url }}">GitHub ↗</a></div>
+    </header>
     <main id="main" tabindex="-1">
     {% if page.home %}
       {% include overview.html %}
@@ -47,9 +55,9 @@
         <header class="article-intro"><h1>{{ page.title | escape }}</h1><p>{{ page.summary | escape }}</p></header>
         <div class="prose">{{ content }}</div>
       </article>
-      <div class="article-foot"><a href="{{ site.repo_url }}/edit/gh-pages/{{ page.path }}">Edit this page <span aria-hidden="true">↗</span></a>
+      <div class="article-foot"><a href="{{ site.repo_url }}/edit/gh-pages/{{ page.path }}">{{ ui.edit }} ↗</a>
       {% assign next_order = page.nav_order | plus: 1 %}
-      {% for item in guides %}{% if item.nav_order == next_order %}<a href="{{ item.url | relative_url }}">Next · {{ item.title }} →</a>{% endif %}{% endfor %}</div>
+      {% for item in guides %}{% if item.nav_order == next_order %}<a href="{{ item.url | relative_url }}">{{ ui.next }} · {{ item.title }} →</a>{% endif %}{% endfor %}</div>
     {% endif %}
     </main>
   </div>
