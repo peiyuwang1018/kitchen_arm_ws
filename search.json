@@ -1,0 +1,6 @@
+---
+layout: null
+permalink: /search.json
+---
+{% assign entries = site.pages | where: 'layout', 'handbook' | where_exp: 'p', 'p.nav_order != nil' | sort: 'nav_order' %}
+[{% for p in entries %}{"title":{{ p.title | jsonify }},"url":{{ p.url | relative_url | jsonify }},"text":{{ p.content | markdownify | strip_html | normalize_whitespace | jsonify }}}{% unless forloop.last %},{% endunless %}{% endfor %}]

@@ -3,34 +3,56 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#113d3c">
-  <title>{{ page.title | escape }}</title>
-  <style>
-    :root { color-scheme: light; --ink: #172e32; --muted: #486267; --accent: #12635d; --line: #c8d5d2; }
-    * { box-sizing: border-box; }
-    body { margin: 0; color: var(--ink); background: #f8faf7; font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; line-height: 1.65; }
-    header { background: #113d3c; color: #fff; }
-    header div { max-width: 76rem; margin: auto; display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .85rem 2rem; }
-    header a { color: inherit; } header strong { letter-spacing: .035em; }
-    main { max-width: 60rem; padding: 2rem 3rem 5rem; margin: auto; }
-    h1, h2 { line-height: 1.18; text-wrap: balance; }
-    h1 { font-family: "Iowan Old Style", Georgia, serif; font-size: clamp(2.7rem, 6vw, 4.7rem); font-weight: 500; margin: 1.5rem 0 1rem; }
-    h1 + p { font-size: 1.15rem; color: var(--muted); max-width: 48rem; }
-    h2 { font-size: clamp(1.55rem, 3vw, 2.1rem); border-top: 1px solid var(--line); padding-top: 1.4rem; margin-top: 2.6rem; }
-    a { color: var(--accent); text-underline-offset: .16em; overflow-wrap: anywhere; }
-    a:focus-visible { outline: 3px solid #cc762e; outline-offset: .2rem; }
-    table { border-collapse: collapse; width: 100%; margin: 1rem 0; background: #fff; }
-    th, td { text-align: left; vertical-align: top; padding: .7rem .85rem; border-bottom: 1px solid var(--line); }
-    th { background: #e3eee8; } td:first-child { width: 25%; }
-    code { font-family: "SFMono-Regular", Consolas, monospace; background: #e8eeea; border-radius: 3px; font-size: .89em; padding: .08em .22em; overflow-wrap: anywhere; }
-    pre { padding: 1rem 1.2rem; color: #f5faf7; background: #183536; border-radius: .38rem; overflow-x: auto; line-height: 1.5; tab-size: 4; }
-    pre code { background: transparent; padding: 0; overflow-wrap: normal; }
-    @media (max-width: 40rem) { main { padding: 1rem 1rem 3rem; } header div { padding: .75rem 1rem; } th, td { padding: .48rem; } }
-    @media print { header { display: none; } main { max-width: none; padding: 0; } pre { color: #111; background: #eef2ee; white-space: pre-wrap; } h2 { break-after: avoid; } tr { break-inside: avoid; } }
-  </style>
+  <meta name="theme-color" content="#153d35">
+  <meta name="description" content="{{ page.summary | default: 'Operating and developing the Remibot research arm.' | escape }}">
+  <title>{% unless page.home %}{{ page.title | escape }} · {% endunless %}{{ site.title }}</title>
+  <link rel="stylesheet" href="{{ '/assets/handbook.css' | relative_url }}">
+  <script src="{{ '/assets/handbook.js' | relative_url }}" defer></script>
 </head>
-<body>
-  <header><div><strong>Remibot</strong><a href="https://github.com/peiyuwang1018/kitchen_arm_ws">Control repository</a></div></header>
-  <main>{{ content }}</main>
+<body data-home="{{ page.home | default: false }}" data-index="{{ '/search.json' | relative_url }}">
+{% assign guides = site.pages | where: 'layout', 'handbook' | where_exp: 'p', 'p.nav_order != nil' | sort: 'nav_order' %}
+<a class="skip" href="#main">Skip to content</a>
+<div class="shell">
+  <aside class="side" aria-label="Handbook sidebar">
+    <div class="side-top">
+      <a class="brand" href="{{ '/' | relative_url }}"><span class="mark" aria-hidden="true"><i></i><b></b></span><span>Remibot<small>Lab handbook</small></span></a>
+      <button class="menu" type="button" aria-controls="side-body" aria-expanded="false" hidden>Contents</button>
+    </div>
+    <div id="side-body">
+      <div class="search" hidden>
+        <label for="query">Search handbook</label>
+        <div class="search-field"><span class="lens" aria-hidden="true"></span><input id="query" type="search" placeholder="Search handbook" autocomplete="off"><kbd>/</kbd></div>
+        <div class="results" hidden><span class="count" role="status"></span><ul></ul></div>
+      </div>
+      <nav aria-label="Handbook chapters">
+        <a class="nav-item overview-link" href="{{ '/' | relative_url }}"{% if page.home %} aria-current="page"{% endif %}>Overview</a>
+        {% assign groups = 'Start here|Robot reference|Experiments' | split: '|' %}
+        {% for group in groups %}
+        <div class="nav-group"><div class="group-label">{{ group }}</div>
+          {% for item in guides %}{% if item.section == group %}
+          <a class="nav-item" data-legacy="{{ item.legacy }}" href="{{ item.url | relative_url }}"{% if item.url == page.url %} aria-current="page"{% endif %}>{{ item.title | escape }}</a>
+          {% endif %}{% endfor %}
+        </div>
+        {% endfor %}
+      </nav>
+    </div>
+  </aside>
+  <div class="reading">
+    <header class="top"><div><a href="{{ '/' | relative_url }}">Handbook</a><span aria-hidden="true">/</span>{{ page.section | default: 'Overview' }}</div><a class="repository" href="{{ site.repo_url }}">GitHub <span aria-hidden="true">↗</span></a></header>
+    <main id="main" tabindex="-1">
+    {% if page.home %}
+      {% include overview.html %}
+    {% else %}
+      <article>
+        <header class="article-intro"><h1>{{ page.title | escape }}</h1><p>{{ page.summary | escape }}</p></header>
+        <div class="prose">{{ content }}</div>
+      </article>
+      <div class="article-foot"><a href="{{ site.repo_url }}/edit/gh-pages/{{ page.path }}">Edit this page <span aria-hidden="true">↗</span></a>
+      {% assign next_order = page.nav_order | plus: 1 %}
+      {% for item in guides %}{% if item.nav_order == next_order %}<a href="{{ item.url | relative_url }}">Next · {{ item.title }} →</a>{% endif %}{% endfor %}</div>
+    {% endif %}
+    </main>
+  </div>
+</div>
 </body>
 </html>

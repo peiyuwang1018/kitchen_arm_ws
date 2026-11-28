@@ -1,0 +1,25 @@
+<div class="hero">
+  <div class="hero-copy">
+    <h1>Remibot<br><em>Lab Handbook</em></h1>
+    <p>Operate the five-axis arm, trace its control signals and run repeatable experiments on the lab bench.</p>
+    <a class="hero-cta" href="{{ '/guides/quick-start/' | relative_url }}">Open quick start <span aria-hidden="true">→</span></a>
+  </div>
+  <figure class="assembly">
+    <img src="{{ '/assets/five-axis-arm.png' | relative_url }}" width="800" height="700" alt="Five-axis Remibot CAD assembly, with a raised shoulder and extended wrist">
+    <figcaption><span class="rule"></span>Five-axis assembly · CAD model</figcaption>
+  </figure>
+</div>
+<dl class="specs">
+  <div><dt>Platform</dt><dd>5-DoF serial arm</dd></div>
+  <div><dt>Lab PC</dt><dd>Ubuntu 22.04</dd></div>
+  <div><dt>Control stack</dt><dd>ROS 2 Humble</dd></div>
+</dl>
+<section class="directory">
+  <h2>Field guides</h2>
+  <div class="guide-grid">
+  {% for item in guides %}
+    <a class="guide" id="{{ item.legacy }}" href="{{ item.url | relative_url }}"><span><strong>{{ item.title }}</strong><small>{{ item.summary }}</small></span><span aria-hidden="true">↗</span></a>
+  {% endfor %}
+  </div>
+</section>
+<div class="overview-foot">The six-axis wrist is the next mechanical revision. Gripper selection and tactile sensing are under evaluation. <a href="{{ '/guides/experiment-roadmap/' | relative_url }}">View roadmap →</a></div>
