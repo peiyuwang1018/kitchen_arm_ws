@@ -1,7 +1,7 @@
 import json
 import unittest
 
-from PySide6.QtCore import QCoreApplication
+from PySide6.QtWidgets import QApplication
 
 from kitchen_qt.backend.ros2_state_driver import (
     Ros2StateDriver,
@@ -43,7 +43,8 @@ class TransitionRequestTrackerTest(unittest.TestCase):
 class Ros2StateDriverTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        cls.app = QCoreApplication.instance() or QCoreApplication([])
+        # A full QApplication keeps later widget tests in the same process valid.
+        cls.app = QApplication.instance() or QApplication([])
 
     def setUp(self) -> None:
         self.now = 100.0

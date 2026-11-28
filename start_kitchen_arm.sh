@@ -7,8 +7,6 @@ MOTOR_WS="${HOME}/motor_test_ws"
 PYTHON="/usr/bin/python3"
 PROFILE="${1:-hardware}"
 DRY_RUN="${REMIBOT_TMUX_DRY_RUN:-false}"
-ALLOW_UNCALIBRATED="${REMIBOT_ALLOW_UNCALIBRATED:-false}"
-LIFT_SERIAL_PORT="${REMIBOT_LIFT_SERIAL_PORT:-/dev/ttyACM0}"
 
 PROFILE_OUTPUT="$(
     PYTHONPATH="${WS}/src/remibot_bringup" "${PYTHON}" - "${PROFILE}" <<'PY'
@@ -102,11 +100,6 @@ elif enabled start_motor_init; then
         "${MOTOR_PREFIX} && echo '启动 motor init...' && ${PYTHON} ${WS}/scripts/motor_init.py"
 fi
 
-if enabled start_lift_driver; then
-    add_pane "Lift driver" \
-        "${KITCHEN_PREFIX} && sleep 1 && echo '启动 lift_driver (${LIFT_SERIAL_PORT})...' && ros2 run remibot_console lift_driver --ros-args -p serial_port:=${LIFT_SERIAL_PORT}"
-fi
-
 if enabled start_arm_feedback_bridge; then
     add_pane "Arm feedback bridge" \
         "${MOTOR_PREFIX} && sleep 8 && echo '启动真实反馈桥...' && ${PYTHON} ${WS}/scripts/arm_feedback_bridge.py"
@@ -140,7 +133,7 @@ fi
 
 if enabled start_state_manager; then
     add_pane "System state manager" \
-        "${KITCHEN_PREFIX} && sleep 15 && echo '启动 system_state_manager...' && ros2 run remibot_console system_state_manager --ros-args -p poses_file:=${WS}/src/remibot_bringup/config/poses.yaml -p allow_uncalibrated:=${ALLOW_UNCALIBRATED}"
+        "${KITCHEN_PREFIX} && sleep 15 && echo '启动 system_state_manager...' && ros2 run remibot_console system_state_manager --ros-args -p poses_file:=${WS}/src/remibot_bringup/config/poses.yaml"
 fi
 
 if enabled start_kitchen_scene; then

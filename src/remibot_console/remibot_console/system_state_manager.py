@@ -1,4 +1,13 @@
-"""Authoritative demo state machine and ROS 2 hardware orchestration node."""
+"""Authoritative demo state machine and ROS 2 hardware orchestration node.
+
+The five-axis baseline has no lift column.  Layer 2 is therefore:
+
+    BOOT -> WAITING_MANUAL_INIT -> CALIBRATING -> STOWED <-> READY
+
+STOWED means the arm is at the URDF home pose with Layer 3 disabled.  READY
+enables the Layer 3 demo states.  Leaving READY routes through
+MOVING_TO_HOME so the arm is back at home before Layer 3 is disabled.
+"""
 
 from __future__ import annotations
 
@@ -22,29 +31,20 @@ from rclpy.action import ActionClient
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 from sensor_msgs.msg import JointState, Joy
-from std_msgs.msg import Bool, Int32, String
-from std_srvs.srv import Trigger
+from std_msgs.msg import Bool, String
 
 
-LAYER2_STABLE_STATES = {"WAITING_MANUAL_INIT", "LIFT_UNKNOWN", "STOWED", "READY"}
-LAYER2_TRANSITIONAL_STATES = {
-    "CALIBRATING",
-    "CHECK_LIFT_STATE",
-    "HOMING_LIFT",
-    "MOVING_TO_SAFE_LIFTING",
-    "LIFTING_UP",
-    "LIFTING_DOWN",
-    "MOVING_TO_HOME",
-}
+LAYER2_STABLE_STATES = {"WAITING_MANUAL_INIT", "STOWED", "READY"}
+LAYER2_TRANSITIONAL_STATES = {"CALIBRATING", "MOVING_TO_HOME"}
 LAYER3_STABLE_STATES = {"IDLE", "PREP_POSE", "OVER_POT"}
-MODE_TOGGLE_LAYER2_STATES = {"STOWED", "LIFT_UNKNOWN", "READY"}
+MODE_TOGGLE_LAYER2_STATES = {"STOWED", "READY"}
 MODE_TOGGLE_READY_LAYER3_STATES = {
     "IDLE",
     "PREP_POSE",
     "OVER_POT",
     "HOLDING_TOOL",
 }
-LIFT_POSITION_MAX = 77000
+REQUIRED_POSE_KEYS = ("home", "prep", "over_pot")
 UNSUPPORTED_DEMO_STATES = {
     "HOLDING_TOOL",
     "APPROACHING_TOOL_1",
@@ -53,15 +53,6 @@ UNSUPPORTED_DEMO_STATES = {
     "DOCKING",
     "UNDOCKING",
 }
-
-
-def lift_state_is_trusted_bottom(lift_state: Optional[Mapping[str, Any]]) -> bool:
-    """Require both homing trust and physical bottom-limit confirmation."""
-    return bool(
-        lift_state
-        and lift_state.get("homed", False)
-        and lift_state.get("limit_triggered", False)
-    )
 
 
 @dataclass(frozen=True)
@@ -83,10 +74,6 @@ class TransitionResult:
 class PoseConfiguration:
     poses: Mapping[str, tuple[float, ...]]
     descriptions: Mapping[str, str]
-    safe_lifting_calibrated: bool
-    lift_up_position: int
-    lift_down_position: int
-    lift_timeout_sec: float
 
 
 class PoseConfigurationError(ValueError):
@@ -104,12 +91,8 @@ def _joint_vector(value: Any, key: str) -> tuple[float, ...]:
     return joints
 
 
-def load_pose_configuration(
-    path: str | Path,
-    *,
-    allow_uncalibrated: bool = False,
-) -> PoseConfiguration:
-    """Load and validate poses.yaml, including the safe-lifting safety latch."""
+def load_pose_configuration(path: str | Path) -> PoseConfiguration:
+    """Load and validate the named arm poses in poses.yaml."""
 
     pose_path = Path(path).expanduser()
     if not pose_path.is_file():
@@ -122,14 +105,12 @@ def load_pose_configuration(
         raise PoseConfigurationError("pose configuration root must be a mapping")
 
     pose_nodes = document.get("poses")
-    lift_node = document.get("lift")
-    if not isinstance(pose_nodes, dict) or not isinstance(lift_node, dict):
-        raise PoseConfigurationError("pose configuration requires poses and lift mappings")
+    if not isinstance(pose_nodes, dict):
+        raise PoseConfigurationError("pose configuration requires a poses mapping")
 
-    required_pose_keys = ("home", "safe_lifting", "prep", "over_pot")
     poses: dict[str, tuple[float, ...]] = {}
     descriptions: dict[str, str] = {}
-    for key in required_pose_keys:
+    for key in REQUIRED_POSE_KEYS:
         node = pose_nodes.get(key)
         if not isinstance(node, dict):
             raise PoseConfigurationError(f"poses.{key} must be a mapping")
@@ -138,73 +119,18 @@ def load_pose_configuration(
         if not isinstance(description, str) or not description.strip():
             raise PoseConfigurationError(f"poses.{key}.description must be a non-empty string")
         descriptions[key] = description.strip()
-
-    safe_node = pose_nodes["safe_lifting"]
-    calibrated = safe_node.get("calibrated")
-    if not isinstance(calibrated, bool):
-        raise PoseConfigurationError("poses.safe_lifting.calibrated must be true or false")
-    if not calibrated and not allow_uncalibrated:
-        raise PoseConfigurationError(
-            "safe_lifting is not calibrated; measure the dedicated lift stow pose, "
-            "set calibrated: true, or explicitly set allow_uncalibrated:=true for dry-run testing"
-        )
-
-    up_position = lift_node.get("up_position")
-    down_position = lift_node.get("down_position")
-    timeout_sec = lift_node.get("timeout_sec")
-    if (
-        isinstance(up_position, bool)
-        or not isinstance(up_position, int)
-        or not 0 <= up_position <= LIFT_POSITION_MAX
-    ):
-        raise PoseConfigurationError(
-            f"lift.up_position must be an integer in [0, {LIFT_POSITION_MAX}]"
-        )
-    if (
-        isinstance(down_position, bool)
-        or not isinstance(down_position, int)
-        or not 0 <= down_position <= LIFT_POSITION_MAX
-    ):
-        raise PoseConfigurationError(
-            f"lift.down_position must be an integer in [0, {LIFT_POSITION_MAX}]"
-        )
-    if up_position <= down_position:
-        raise PoseConfigurationError("lift.up_position must be greater than down_position")
-    if (
-        isinstance(timeout_sec, bool)
-        or not isinstance(timeout_sec, (int, float))
-        or not math.isfinite(float(timeout_sec))
-        or float(timeout_sec) <= 0.0
-    ):
-        raise PoseConfigurationError("lift.timeout_sec must be a positive finite number")
-
-    # These are intentionally independent keys.  In particular, prep is the
-    # legacy safe_height pose and must never silently substitute safe_lifting.
-    return PoseConfiguration(
-        poses=poses,
-        descriptions=descriptions,
-        safe_lifting_calibrated=calibrated,
-        lift_up_position=up_position,
-        lift_down_position=down_position,
-        lift_timeout_sec=float(timeout_sec),
-    )
+    return PoseConfiguration(poses=poses, descriptions=descriptions)
 
 
 class DemoStateMachine:
-    """Pure, table-driven Layer 2/Layer 3 state machine for Iteration 3b."""
+    """Pure, table-driven Layer 2/Layer 3 state machine."""
 
     # The table defines which user requests are legal. Completion callbacks
     # below advance transitional states only after the hardware reports done.
     LAYER2_REQUEST_TABLE: Mapping[tuple[str, str], str] = {
         ("WAITING_MANUAL_INIT", "CALIBRATING"): "CALIBRATE",
-        ("LIFT_UNKNOWN", "STOWED"): "DECLARE_DOWN",
-        ("LIFT_UNKNOWN", "READY"): "DECLARE_UP",
-        ("LIFT_UNKNOWN", "MOVING_TO_SAFE_LIFTING"): "HOMING",
-        ("LIFT_UNKNOWN", "HOMING_LIFT"): "HOMING",
-        ("STOWED", "READY"): "RAISE",
-        ("STOWED", "MOVING_TO_SAFE_LIFTING"): "RAISE",
+        ("STOWED", "READY"): "ENTER_WORKING",
         ("READY", "STOWED"): "STOW",
-        ("READY", "MOVING_TO_SAFE_LIFTING"): "STOW",
     }
     LAYER3_REQUEST_TABLE: Mapping[tuple[str, str], tuple[str, str]] = {
         ("IDLE", "PREP_POSE"): ("MOVE_POSE", "prep"),
@@ -213,33 +139,20 @@ class DemoStateMachine:
         ("OVER_POT", "PREP_POSE"): ("MOVE_POSE", "prep"),
         ("OVER_POT", "IDLE"): ("MOVE_POSE", "home"),
     }
-    SAFE_LIFT_SUCCESSORS: Mapping[str, tuple[str, str]] = {
-        "HOMING": ("HOMING_LIFT", "LIFT_HOME"),
-        "RAISE": ("LIFTING_UP", "LIFT_GOTO_UP"),
-        "STOW": ("LIFTING_DOWN", "LIFT_GOTO_DOWN"),
-    }
-    HOME_SUCCESSORS: Mapping[str, str] = {
-        "TO_STOWED": "STOWED",
-        "TO_READY": "READY",
-    }
 
-    def __init__(self, *, safe_lifting_available: bool) -> None:
+    def __init__(self) -> None:
         self.layer2_state = "BOOT"
         self.layer3_state: Optional[str] = None
         self.current_tool = 0
         self.mode = "AUTO"
         self.next_action = ""
         self.estop_reason = ""
-        self._safe_lifting_available = bool(safe_lifting_available)
         self._motors_ready_once = False
         self._pending_layer3_source: Optional[str] = None
         self._pending_layer3_target: Optional[str] = None
         self._stir_stop_requested = False
         self._stir_direction = "CW"
         self._stow_after_stir = False
-        self._declare_up_pending = False
-        self._declare_up_arm_home = False
-        self._declare_up_confirmed = False
 
     def snapshot(self) -> dict[str, Any]:
         return {
@@ -299,15 +212,10 @@ class DemoStateMachine:
         if self.layer2_state == "EMERGENCY_STOP":
             return self._reject("reset ESTOP before requesting another transition")
 
-        if (
-            self.layer2_state == "READY"
-            and target in {"STOWED", "MOVING_TO_SAFE_LIFTING"}
-        ):
+        if self.layer2_state == "READY" and target == "STOWED":
             if self._pending_layer3_target is not None:
                 return self._reject("finish the active Layer 3 pose motion before stowing")
             if self.layer3_state == "STIRRING":
-                if not self._safe_lifting_available:
-                    return self._reject("safe_lifting is not calibrated; stow is blocked")
                 self._stir_stop_requested = True
                 self._stow_after_stir = True
                 return self._accept(
@@ -366,32 +274,21 @@ class DemoStateMachine:
         )
 
     def _start_layer2_action(self, action: str) -> TransitionResult:
-        if action in {"HOMING", "RAISE", "STOW", "DECLARE_UP"} and not self._safe_lifting_available:
-            return self._reject("safe_lifting is not calibrated; READY-related motion is blocked")
         if action == "CALIBRATE":
             self._set_layer2("CALIBRATING")
             return self._accept("calibration started", Effect("START_CALIBRATION"))
-        if action == "DECLARE_DOWN":
+        if action == "ENTER_WORKING":
+            # STOWED is only entered with the arm at home (manual init at the
+            # URDF zero pose, or a completed MOVING_TO_HOME), so no motion.
             self.next_action = ""
-            self._set_layer2("STOWED")
-            return self._accept("operator declared lift DOWN")
-        if action == "DECLARE_UP":
-            self.next_action = "TO_READY"
+            self._set_layer2("READY")
+            return self._accept("arm is at home; entering READY")
+        if action == "STOW":
+            self.next_action = "TO_STOWED"
             self._set_layer2("MOVING_TO_HOME")
-            self._declare_up_pending = True
-            self._declare_up_arm_home = False
-            self._declare_up_confirmed = False
             return self._accept(
-                "operator declared lift UP; trusting lift and moving arm home",
-                Effect("LIFT_TRUST_UP"),
+                "stowing: moving arm home",
                 Effect("MOVE_JOINT_POSE", {"pose": "home"}),
-            )
-        if action in self.SAFE_LIFT_SUCCESSORS:
-            self.next_action = action
-            self._set_layer2("MOVING_TO_SAFE_LIFTING")
-            return self._accept(
-                f"moving to dedicated safe_lifting pose for {action}",
-                Effect("MOVE_JOINT_POSE", {"pose": "safe_lifting"}),
             )
         return self._reject(f"unimplemented Layer 2 action: {action}")
 
@@ -400,15 +297,9 @@ class DemoStateMachine:
             return self._reject("calibration completion ignored outside CALIBRATING")
         if not success:
             return self.request_estop("encoder calibration failed")
-        self._set_layer2("CHECK_LIFT_STATE")
-        return self._accept("encoders zeroed; checking lift state", Effect("CHECK_LIFT_STATE"))
-
-    def on_lift_state_checked(self, at_bottom: bool) -> TransitionResult:
-        if self.layer2_state != "CHECK_LIFT_STATE":
-            return self._reject("lift check ignored outside CHECK_LIFT_STATE")
         self.next_action = ""
-        self._set_layer2("STOWED" if at_bottom else "LIFT_UNKNOWN")
-        return self._accept("lift bottom confirmed" if at_bottom else "lift position is unknown")
+        self._set_layer2("STOWED")
+        return self._accept("encoders zeroed at home; entered STOWED")
 
     def on_arm_motion_complete(self, success: bool) -> TransitionResult:
         if self._pending_layer3_target is not None:
@@ -421,76 +312,14 @@ class DemoStateMachine:
             self.layer3_state = target
             return self._accept(f"arrived at {target}")
 
-        if self.layer2_state == "MOVING_TO_SAFE_LIFTING":
-            action = self.next_action
-            if not success:
-                return self.request_estop(f"MoveIt failed while routing safe_lifting -> {action}")
-            successor = self.SAFE_LIFT_SUCCESSORS.get(action)
-            if successor is None:
-                return self.request_estop(f"invalid safe-lifting next_action: {action!r}")
-            state, effect_name = successor
-            self._set_layer2(state)
-            return self._accept(
-                f"safe_lifting reached; continuing {action}",
-                Effect(effect_name),
-            )
-
         if self.layer2_state == "MOVING_TO_HOME":
-            action = self.next_action
             if not success:
-                return self.request_estop(f"MoveIt failed while routing home -> {action}")
-            if self._declare_up_pending:
-                self._declare_up_arm_home = True
-                if not self._declare_up_confirmed:
-                    return self._accept("arm home reached; waiting for EVENT trusted_up")
-            return self._complete_home_route(action)
+                return self.request_estop("MoveIt failed while moving home to stow")
+            self.next_action = ""
+            self._set_layer2("STOWED")
+            return self._accept("home reached; entered STOWED")
 
         return self._reject("arm completion ignored because no arm transition is active")
-
-    def on_lift_event(self, name: str, value: Optional[int] = None) -> TransitionResult:
-        name = str(name).strip().lower()
-        if name == "timeout":
-            return self.request_estop("lift motion timeout")
-        if name == "stopped":
-            if self.layer2_state in {"HOMING_LIFT", "LIFTING_UP", "LIFTING_DOWN"}:
-                return self.request_estop("lift stopped before completing the requested motion")
-            return self._reject("lift stopped while no lift transition was active")
-
-        if name == "trusted_up" and self._declare_up_pending:
-            self._declare_up_confirmed = True
-            if self._declare_up_arm_home:
-                return self._complete_home_route("TO_READY")
-            return self._accept("lift UP trust confirmed; waiting for arm home")
-
-        if self.layer2_state == "HOMING_LIFT" and name in {"homed", "limit_hit"}:
-            return self._start_moving_home("TO_STOWED", "lift homing complete")
-        if self.layer2_state == "LIFTING_UP" and name == "reached":
-            return self._start_moving_home("TO_READY", f"lift reached {value}")
-        if self.layer2_state == "LIFTING_DOWN" and name in {"reached", "homed", "limit_hit"}:
-            return self._start_moving_home("TO_STOWED", f"lift reached bottom ({value})")
-        return self._reject(f"lift event {name!r} does not advance {self.layer2_state}")
-
-    def _start_moving_home(self, next_action: str, reason: str) -> TransitionResult:
-        self._declare_up_pending = False
-        self._declare_up_arm_home = False
-        self._declare_up_confirmed = False
-        self.next_action = next_action
-        self._set_layer2("MOVING_TO_HOME")
-        return self._accept(
-            f"{reason}; moving arm home ({next_action})",
-            Effect("MOVE_JOINT_POSE", {"pose": "home"}),
-        )
-
-    def _complete_home_route(self, action: str) -> TransitionResult:
-        state = self.HOME_SUCCESSORS.get(action)
-        if state is None:
-            return self.request_estop(f"invalid home next_action: {action!r}")
-        self._declare_up_pending = False
-        self._declare_up_arm_home = False
-        self._declare_up_confirmed = False
-        self.next_action = ""
-        self._set_layer2(state)
-        return self._accept(f"home reached; entered {state}")
 
     def on_stir_rotation_complete(self, success: bool) -> TransitionResult:
         if self.layer2_state != "READY" or self.layer3_state != "STIRRING":
@@ -540,9 +369,6 @@ class DemoStateMachine:
         self.estop_reason = str(reason).strip() or "unspecified ESTOP request"
         self.next_action = ""
         self.current_tool = 0
-        self._declare_up_pending = False
-        self._declare_up_arm_home = False
-        self._declare_up_confirmed = False
         self._stow_after_stir = False
         self._set_layer2("EMERGENCY_STOP")
         return self._accept(
@@ -556,9 +382,6 @@ class DemoStateMachine:
         self.estop_reason = ""
         self.next_action = ""
         self.mode = "AUTO"
-        self._declare_up_pending = False
-        self._declare_up_arm_home = False
-        self._declare_up_confirmed = False
         self._stow_after_stir = False
         self._set_layer2("BOOT")
         return self._accept("ESTOP reset; returning to BOOT", Effect("RECHECK_MOTORS"))
@@ -832,7 +655,6 @@ class SystemStateManager(Node):
     def __init__(self) -> None:
         super().__init__("system_state_manager")
         self.declare_parameter("poses_file", "")
-        self.declare_parameter("allow_uncalibrated", False)
         self.declare_parameter("joystick_timeout_sec", 3.0)
         self.declare_parameter("dependency_timeout_sec", 30.0)
         self.declare_parameter("calibration_settle_sec", 0.25)
@@ -851,16 +673,8 @@ class SystemStateManager(Node):
                 raise PoseConfigurationError(
                     "poses_file is empty and remibot_bringup cannot be resolved"
                 ) from exc
-        allow_uncalibrated = bool(self.get_parameter("allow_uncalibrated").value)
-        self.pose_config = load_pose_configuration(
-            poses_file,
-            allow_uncalibrated=allow_uncalibrated,
-        )
-        self.machine = DemoStateMachine(
-            safe_lifting_available=(
-                self.pose_config.safe_lifting_calibrated or allow_uncalibrated
-            )
-        )
+        self.pose_config = load_pose_configuration(poses_file)
+        self.machine = DemoStateMachine()
         self._dependency_timeout_sec = float(
             self.get_parameter("dependency_timeout_sec").value
         )
@@ -877,7 +691,6 @@ class SystemStateManager(Node):
         self._joint_state_received_at: Optional[float] = None
         self._joint_state_sequence = 0
         self._over_pot_arrival_joint_sequence = -1
-        self._lift_state: Optional[dict[str, Any]] = None
         self._motors_ready = False
         self._pending_effects: list[_PendingEffect] = []
         self._active_move_goal = None
@@ -920,7 +733,6 @@ class SystemStateManager(Node):
         self.transition_result_pub = self.create_publisher(
             String, "/remibot/transition_result", 10
         )
-        self.lift_goto_pub = self.create_publisher(Int32, "/lift/goto_cmd", 10)
 
         self.joint_state_sub = self.create_subscription(
             JointState, "/joint_states", self._on_joint_state, 10
@@ -929,12 +741,6 @@ class SystemStateManager(Node):
             Bool, "/arm/motors_ready", self._on_motors_ready, transient_qos
         )
         self.joy_sub = self.create_subscription(Joy, "/joy", self._on_joy, 10)
-        self.lift_state_sub = self.create_subscription(
-            String, "/lift/state", self._on_lift_state, 10
-        )
-        self.lift_event_sub = self.create_subscription(
-            String, "/lift/events", self._on_lift_event, 10
-        )
 
         self.move_client = ActionClient(self, MoveGroup, "/move_action")
         self.trajectory_client = ActionClient(
@@ -946,9 +752,6 @@ class SystemStateManager(Node):
             GetCartesianPath, "/compute_cartesian_path"
         )
         self.ik_client = self.create_client(GetPositionIK, "/compute_ik")
-        self.lift_home_client = self.create_client(Trigger, "/lift/home")
-        self.lift_stop_client = self.create_client(Trigger, "/lift/stop")
-        self.lift_trust_up_client = self.create_client(Trigger, "/lift/trust_up")
 
         self.heartbeat_timer = self.create_timer(0.1, self._check_joy_heartbeat)
         self.effect_retry_timer = self.create_timer(0.25, self._retry_pending_effects)
@@ -1093,50 +896,6 @@ class SystemStateManager(Node):
                 internal=True,
             )
 
-    def _on_lift_state(self, message: String) -> None:
-        try:
-            decoded = json.loads(message.data)
-            if not isinstance(decoded, dict):
-                raise ValueError("state is not an object")
-            required = {"homed", "position", "limit_triggered", "moving", "target"}
-            missing = sorted(required - decoded.keys())
-            if missing:
-                raise ValueError(f"missing fields: {', '.join(missing)}")
-            for key in ("homed", "limit_triggered", "moving"):
-                if not isinstance(decoded[key], bool):
-                    raise ValueError(f"{key} must be boolean")
-            for key in ("position", "target"):
-                if isinstance(decoded[key], bool) or not isinstance(decoded[key], int):
-                    raise ValueError(f"{key} must be an integer")
-            self._lift_state = {
-                "homed": decoded["homed"],
-                "position": decoded["position"],
-                "limit_triggered": decoded["limit_triggered"],
-                "moving": decoded["moving"],
-                "target": decoded["target"],
-            }
-        except (json.JSONDecodeError, TypeError, ValueError) as exc:
-            self.get_logger().warning(f"Ignoring malformed /lift/state: {exc}")
-
-    def _on_lift_event(self, message: String) -> None:
-        fields = message.data.strip().split()
-        if fields and fields[0].upper() == "EVENT":
-            fields = fields[1:]
-        if not fields:
-            self.get_logger().warning("Ignoring empty /lift/events message")
-            return
-        value: Optional[int] = None
-        if len(fields) > 1:
-            try:
-                value = int(fields[1])
-            except ValueError:
-                self.get_logger().warning(f"Ignoring malformed lift event: {message.data!r}")
-                return
-        self._apply_result(
-            self.machine.on_lift_event(fields[0], value),
-            internal=True,
-        )
-
     def _execute_effect(self, effect: Effect) -> bool:
         if effect.name == "START_CALIBRATION":
             if self._calibration_timer is not None:
@@ -1146,32 +905,9 @@ class SystemStateManager(Node):
                 self._finish_calibration_once,
             )
             return True
-        if effect.name == "CHECK_LIFT_STATE":
-            if self._lift_state is None:
-                return False
-            at_bottom = lift_state_is_trusted_bottom(self._lift_state)
-            self._apply_result(self.machine.on_lift_state_checked(at_bottom), internal=True)
-            return True
         if effect.name == "MOVE_JOINT_POSE":
             pose_key = str(effect.data["pose"])
             return self._send_joint_pose_goal(pose_key)
-        if effect.name == "LIFT_HOME":
-            return self._call_lift_trigger(self.lift_home_client, "HOME")
-        if effect.name == "LIFT_TRUST_UP":
-            return self._call_lift_trigger(self.lift_trust_up_client, "TRUST_UP")
-        if effect.name in {"LIFT_GOTO_UP", "LIFT_GOTO_DOWN"}:
-            if self._lift_state is None or not bool(self._lift_state.get("homed", False)):
-                return False
-            target = (
-                self.pose_config.lift_up_position
-                if effect.name == "LIFT_GOTO_UP"
-                else self.pose_config.lift_down_position
-            )
-            message = Int32()
-            message.data = target
-            self.lift_goto_pub.publish(message)
-            self.get_logger().info(f"Published lift target {target} to /lift/goto_cmd")
-            return True
         if effect.name == "START_STIR_ROTATION":
             return self._start_stir_rotation(str(effect.data.get("direction", "CW")))
         if effect.name == "STOP_ALL":
@@ -1187,10 +923,6 @@ class SystemStateManager(Node):
             self._request_active_move_cancel("ESTOP")
             # A stirring FollowJointTrajectory rotation is intentionally not
             # cancelled mid-circle; ESTOP prevents the next rotation instead.
-            if self.lift_stop_client.service_is_ready():
-                self.lift_stop_client.call_async(Trigger.Request())
-            else:
-                self.get_logger().error("/lift/stop unavailable while entering ESTOP")
             return True
         if effect.name == "RECHECK_MOTORS":
             if self._motors_ready:
@@ -1242,29 +974,6 @@ class SystemStateManager(Node):
         # CALIBRATING records the operator acknowledgement of that completed work.
         self._apply_result(
             self.machine.on_calibration_complete(self._motors_ready),
-            internal=True,
-        )
-
-    def _call_lift_trigger(self, client, label: str) -> bool:
-        if not client.service_is_ready():
-            return False
-        future = client.call_async(Trigger.Request())
-        future.add_done_callback(
-            lambda done, purpose=label: self._on_lift_trigger_done(done, purpose)
-        )
-        return True
-
-    def _on_lift_trigger_done(self, future, purpose: str) -> None:
-        try:
-            response = future.result()
-            if response.success:
-                self.get_logger().info(f"Lift {purpose} accepted: {response.message}")
-                return
-            reason = response.message or "driver rejected request"
-        except Exception as exc:
-            reason = str(exc)
-        self._apply_result(
-            self.machine.request_estop(f"lift {purpose} failed: {reason}"),
             internal=True,
         )
 
@@ -1800,8 +1509,6 @@ class SystemStateManager(Node):
         if rclpy.ok():
             if self._active_move_goal is not None:
                 self._active_move_goal.cancel_goal_async()
-            if self.lift_stop_client.service_is_ready():
-                self.lift_stop_client.call_async(Trigger.Request())
         return super().destroy_node()
 
 

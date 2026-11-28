@@ -8,7 +8,6 @@ from typing import Any
 
 PROFILE_HARDWARE = "hardware"
 PROFILE_SIM = "sim"
-PROFILE_LIFT_ONLY = "lift-only"
 PROFILE_ARM_INSPECT = "arm-inspect"
 PROFILE_UI_DEV = "ui-dev"
 PROFILE_HARDWARE_LEGACY = "hardware-legacy"
@@ -26,7 +25,6 @@ PROFILE_FLAG_KEYS = (
     "start_kitchen_scene",
     "start_recorder",
     "start_gui",
-    "start_lift_driver",
     "start_state_manager",
     "gui_backend",
     "controller_type",
@@ -46,7 +44,6 @@ HARDWARE = {
     "start_kitchen_scene": True,
     "start_recorder": True,
     "start_gui": True,
-    "start_lift_driver": True,
     "start_state_manager": True,
     "gui_backend": "ros2_state",
     "controller_type": "candle",
@@ -64,28 +61,9 @@ SIM = {
     "start_kitchen_scene": True,
     "start_recorder": True,
     "start_gui": True,
-    "start_lift_driver": False,
     "start_state_manager": False,
     "gui_backend": "ros2",
     "controller_type": "fake_hardware",
-}
-
-LIFT_ONLY = {
-    "start_moveit": False,
-    "start_candle": False,
-    "start_motor_init": False,
-    "start_mapper": False,
-    "start_trajectory_bridge": False,
-    "start_arm_feedback_bridge": False,
-    "start_joy_node": True,
-    "start_joy_arm_control": False,
-    "start_kitchen_scene": False,
-    "start_recorder": True,
-    "start_gui": True,
-    "start_lift_driver": False,
-    "start_state_manager": False,
-    "gui_backend": "ros2",
-    "controller_type": "none",
 }
 
 ARM_INSPECT = {
@@ -100,7 +78,6 @@ ARM_INSPECT = {
     "start_kitchen_scene": False,
     "start_recorder": False,
     "start_gui": True,
-    "start_lift_driver": False,
     "start_state_manager": False,
     "gui_backend": "ros2",
     "controller_type": "none",
@@ -118,7 +95,6 @@ UI_DEV = {
     "start_kitchen_scene": False,
     "start_recorder": False,
     "start_gui": True,
-    "start_lift_driver": False,
     "start_state_manager": False,
     "gui_backend": "mock",
     "controller_type": "none",
@@ -136,7 +112,6 @@ HARDWARE_LEGACY = {
     "start_kitchen_scene": True,
     "start_recorder": False,
     "start_gui": False,
-    "start_lift_driver": False,
     "start_state_manager": False,
     "gui_backend": "none",
     "controller_type": "candle",
@@ -154,7 +129,6 @@ PREVIEW = {
     "start_kitchen_scene": True,
     "start_recorder": True,
     "start_gui": True,
-    "start_lift_driver": False,
     "start_state_manager": False,
     "gui_backend": "ros2",
     "controller_type": "mujoco",
@@ -163,7 +137,6 @@ PREVIEW = {
 PROFILES = {
     PROFILE_HARDWARE: HARDWARE,
     PROFILE_SIM: SIM,
-    PROFILE_LIFT_ONLY: LIFT_ONLY,
     PROFILE_ARM_INSPECT: ARM_INSPECT,
     PROFILE_UI_DEV: UI_DEV,
     PROFILE_HARDWARE_LEGACY: HARDWARE_LEGACY,

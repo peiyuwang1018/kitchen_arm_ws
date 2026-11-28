@@ -57,7 +57,7 @@ class TrajectoryLimitToleranceTest(unittest.TestCase):
         self.assertFalse(self.within_limit("joint3", -0.1))
         self.assertFalse(self.within_limit("joint3", 2.282))
 
-    def test_safe_lifting_joint3_target_is_valid(self):
+    def test_mid_range_joint3_target_is_valid(self):
         self.assertTrue(self.within_limit("joint3", 0.785))
 
 

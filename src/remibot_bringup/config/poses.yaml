@@ -3,20 +3,10 @@ poses:
     joints: [0.0, 0.0, 0.0, 0.0, 0.0]
     description: "Manual init pose - all joints zeroed. Verified by physical alignment."
 
-  safe_lifting:
-    joints: [0.000, 0.244, 0.785, 1.047, 0.000]
-    description: "Safe pose during lift column movement. Candidate value verified in MoveIt RViz simulation (reachable, no self-collision, no collision with modeled kitchen_scene obstacles). NOT YET verified on physical hardware with lift column integrated — physical verification required before setting calibrated: true."
-    calibrated: false
-
   prep:
     joints: [0.0, 0.471, 0.436, 0.035, 6.283]
-    description: "Prep pose - ready for work. Matches legacy SAFE_JOINTS / safe_height from joy_arm_control.py; not the safe_lifting pose."
+    description: "Prep pose - ready for work. Matches legacy SAFE_JOINTS / safe_height from joy_arm_control.py."
 
   over_pot:
     joints: [1.867, 1.553, 1.431, -1.414, 0.0]
     description: "Over pot pose - matches legacy POT_JOINTS (107 deg, 89 deg, 82 deg, -81 deg, 0 deg)."
-
-lift:
-  up_position: 76500
-  down_position: 0
-  timeout_sec: 120.0

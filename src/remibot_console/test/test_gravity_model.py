@@ -28,7 +28,7 @@ LIMITS = {
 }
 NAMED_POSES = {
     "home": [0.0, 0.0, 0.0, 0.0, 0.0],
-    "safe_lifting": [0.0, 0.244, 0.785, 1.047, 0.0],
+    "aug_reference": [0.0, 0.244, 0.785, 1.047, 0.0],
     "prep": [0.0, 0.471, 0.436, 0.035, 6.283],
     "over_pot": [1.867, 1.553, 1.431, -1.414, 0.0],
 }
@@ -202,8 +202,8 @@ class ReplayBuilderTest(unittest.TestCase):
         self.names = [f"Joint {self.transmissions[j]['id']}" for j in FIVE_AXIS]
 
     def frames(self):
-        # 3 s of a static hold at safe_lifting, actuator side, 100 Hz.
-        q = dict(zip(FIVE_AXIS, NAMED_POSES["safe_lifting"]))
+        # 3 s of a static hold at the August reference pose, actuator side, 100 Hz.
+        q = dict(zip(FIVE_AXIS, NAMED_POSES["aug_reference"]))
         tau = self.model.holding_torque(q)
         act_pos, act_tau = [], []
         for j in FIVE_AXIS:

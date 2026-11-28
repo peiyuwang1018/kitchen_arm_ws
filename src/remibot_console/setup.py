@@ -29,7 +29,6 @@ setup(
             "data_recorder = remibot_console.data_recorder:main",
             "visualization_renderer = remibot_console.visualization_renderer:main",
             "rviz_capture_renderer = remibot_console.rviz_capture_renderer:main",
-            "lift_driver = remibot_console.lift_driver:main",
             "system_state_manager = remibot_console.system_state_manager:main",
         ],
     },

@@ -17,7 +17,6 @@ from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.logging import get_logger
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
-from launch_ros.parameter_descriptions import ParameterValue
 
 from remibot_bringup.profile import PROFILE_NAMES, get_profile
 
@@ -39,7 +38,6 @@ LEGACY_OVERRIDES = {
     "start_joy_arm_control": "start_joy_control",
     "start_kitchen_scene": "start_scene",
 }
-LIFT_DRIVER_DELAY_SEC = 1.0
 MOTOR_INIT_DELAY_SEC = 2.0
 KITCHEN_SCENE_DELAY_SEC = 8.0
 ARM_FEEDBACK_BRIDGE_DELAY_SEC = 8.0
@@ -156,7 +154,6 @@ def _system_actions(context, *_args, **_kwargs):
             "start_kitchen_scene",
             "start_recorder",
             "start_gui",
-            "start_lift_driver",
             "start_state_manager",
         )
     }
@@ -203,7 +200,7 @@ def _system_actions(context, *_args, **_kwargs):
 
     if profile_name == "hardware":
         logger.info(
-            "Hardware startup schedule: t+0 MoveIt/CANdle; t+1 lift_driver; "
+            "Hardware startup schedule: t+0 MoveIt/CANdle; "
             "t+1.5 visualization_renderer; t+2 motor_init/recorder; "
             "t+8 scene/arm_feedback_bridge; t+9 joy; "
             "t+10 trajectory_bridge; t+12 mapper; "
@@ -221,26 +218,6 @@ def _system_actions(context, *_args, **_kwargs):
                     f"{motor_prefix} && ros2 run candle_ros2 candle_container",
                 ],
                 output="screen",
-            )
-        )
-    if flags["start_lift_driver"]:
-        actions.append(
-            TimerAction(
-                period=LIFT_DRIVER_DELAY_SEC,
-                actions=[
-                    Node(
-                        package="remibot_console",
-                        executable="lift_driver",
-                        parameters=[
-                            {
-                                "serial_port": LaunchConfiguration(
-                                    "lift_serial_port"
-                                )
-                            }
-                        ],
-                        output="screen",
-                    )
-                ],
             )
         )
     if flags["start_motor_init"]:
@@ -388,10 +365,6 @@ def _system_actions(context, *_args, **_kwargs):
                         parameters=[
                             {
                                 "poses_file": str(poses_file),
-                                "allow_uncalibrated": ParameterValue(
-                                    LaunchConfiguration("allow_uncalibrated"),
-                                    value_type=bool,
-                                ),
                             }
                         ],
                         output="screen",
@@ -444,8 +417,6 @@ def generate_launch_description():
             "motor_ws", default_value=str(Path("~/motor_test_ws").expanduser())
         ),
         DeclareLaunchArgument("python_executable", default_value="/usr/bin/python3"),
-        DeclareLaunchArgument("lift_serial_port", default_value="/dev/ttyACM0"),
-        DeclareLaunchArgument("allow_uncalibrated", default_value="false"),
     ]
     arguments.extend(
         _profile_flag_argument(name)
@@ -461,7 +432,6 @@ def generate_launch_description():
             "start_kitchen_scene",
             "start_recorder",
             "start_gui",
-            "start_lift_driver",
             "start_state_manager",
         )
     )
