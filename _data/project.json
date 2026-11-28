@@ -103,8 +103,8 @@
       "lane": 1,
       "phase": 0,
       "title": [
-        "Select and design the gripper",
-        "夹爪选型与设计"
+        "Design the servo gripper",
+        "舵机夹爪设计"
       ],
       "owners": [
         "P"
@@ -114,8 +114,8 @@
       "branch": null,
       "status": "planned",
       "detail": [
-        "Check flange, payload, travel and cable routing. Model selection is open.",
-        "核对法兰、负载、行程与线束空间。具体型号待定。"
+        "Size a positional servo and crank–slider for two parallel fingers. Check flange, travel and cable routing, then measure gap against pulse width on the Uno bench.",
+        "为双指平行夹爪选择位置舵机，设计摇臂曲柄滑块。核对法兰、行程和走线，在 Uno 台架测量脉宽与指距。"
       ]
     },
     {

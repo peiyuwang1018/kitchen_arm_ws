@@ -5,6 +5,7 @@ sections:
   Experiments: "🧪"
   Project: "📚"
 pages:
+  gripper-servo: "🛠️"
   mab-control-modes: "🎛️"
   quick-start: "🚀"
   git-workflow: "🌿"

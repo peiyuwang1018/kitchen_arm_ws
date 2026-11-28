@@ -38,6 +38,27 @@ The five-axis bench uses **MD20** controllers. For the position PID baseline, im
 
 Record the driver revision from the lab PC alongside the firmware version. Upstream interfaces can change. Consult the [Remibot control architecture](../control-architecture/) for the topics used by the course checkout.
 
+## USB peripherals on the six-axis bench
+{: #usb-peripherals}
+
+The gripper and camera each have a USB connection to the Ubuntu 22.04 PC. The planned gripper serial bridge and the RealSense driver run on that host. CANdle serves the arm joints over a separate connection.
+
+| Peripheral | PC interface | Bench check |
+| --- | --- | --- |
+| Uno-compatible board → PWM position servo | USB serial, owned by the proposed gripper ROS 2 node | Query `STATUS` in Serial Monitor, then jog the horn and check finger travel. [Servo wiring and test sketch](../gripper-servo/) |
+| Intel RealSense D435i | One USB 3 data cable directly to the PC, with `realsense2_camera` | Check colour and depth frames separately. Enable gyro and accelerometer when collecting inertial data. [D435i reference](https://github.com/realsenseai/librealsense/blob/master/doc/d435i.md) · [Official ROS wrapper](https://github.com/realsenseai/realsense-ros) |
+
+With Humble-compatible librealsense utilities and the ROS wrapper installed, connect the camera. Check its negotiated USB speed with `lsusb -t`. USB 3 commonly appears as `5000M`; if it shows `480M`, check the cable and port. Verify device discovery and start the camera driver:
+
+```bash
+lsusb -t
+rs-enumerate-devices
+source /opt/ros/humble/setup.bash
+ros2 launch realsense2_camera rs_launch.py enable_gyro:=true enable_accel:=true
+```
+
+In a second terminal with Humble sourced, run `ros2 topic list -t`. Open `ros2 run rqt_image_view rqt_image_view` and select the actual colour and depth topics in turn. Move an object and check that both views update. Copy a gyro or accelerometer topic name from the list and run `ros2 topic hz <topic-name>` to check continuous delivery. Record the camera serial number, topic names and observed rates.
+
 ## Planning, simulation and perception
 
 | Resource | What it explains |

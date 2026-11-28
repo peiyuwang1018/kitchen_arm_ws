@@ -38,6 +38,27 @@ permalink: /guides/hardware-resources_CN/
 
 做实验时一并记录实验室电脑上的 ROS 驱动版本和板卡固件版本。厂商接口会随版本变化，五轴课设实际接入的话题可对照[控制架构](../control-architecture_CN/)。
 
+## 六轴台架的 USB 外设
+{: #usb-peripherals}
+
+夹爪和相机各占用上位机的一条 USB 连接。夹爪串口桥与 RealSense 驱动都运行在 Ubuntu 22.04 PC 上，CANdle 另接机械臂关节总线。
+
+| 外设 | PC 端接口 | 台架检查 |
+| --- | --- | --- |
+| Arduino Uno 兼容板 → PWM 位置舵机 | USB 串口，规划由夹爪 ROS 2 节点独占 | 用串口监视器查询 `STATUS`，核对 Uno 回执后再测试摇臂和两指。[舵机接线与测试程序](../gripper-servo_CN/) |
+| Intel RealSense D435i | 单条 USB 3 数据线直连上位机，使用 `realsense2_camera` | 分别检查彩色图、深度图；需要惯性数据时启用陀螺仪和加速度计。[D435i 资料](https://github.com/realsenseai/librealsense/blob/master/doc/d435i.md) · [官方 ROS 驱动](https://github.com/realsenseai/realsense-ros) |
+
+安装与 Humble 匹配的 librealsense 工具和 ROS 驱动后，连接相机。用 `lsusb -t` 检查 USB 协商速率，USB 3 常见显示为 `5000M`；若为 `480M`，检查线缆及端口。用以下命令分别验证设备发现和数据发布。
+
+```bash
+lsusb -t
+rs-enumerate-devices
+source /opt/ros/humble/setup.bash
+ros2 launch realsense2_camera rs_launch.py enable_gyro:=true enable_accel:=true
+```
+
+在第二个已加载 Humble 环境的终端执行 `ros2 topic list -t`。用 `ros2 run rqt_image_view rqt_image_view` 分别选择实际的彩色、深度话题，移动一个物体并确认两路画面都更新。从列表复制陀螺仪或加速度计的话题名，用 `ros2 topic hz <话题名>` 检查连续到帧。验收时记录相机序列号、实际话题名和观测频率。
+
 ## 规划、仿真和感知
 
 | 资料 | 适用场景 |

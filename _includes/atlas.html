@@ -9,9 +9,11 @@
 </div>
 <h2 id="sources">{% if cn %}图纸依据{% else %}Drawing sources{% endif %}</h2>
 {% if cn %}
-<p>五轴版据第一学期报告第 4、5 章及仓库的关节映射重绘。六轴版据本学期结构草图绘制，点选部件可追踪相邻连接。机械图中的大框表示关节总成，小框表示其中的执行器、输出轴与走线部件。电气图中的虚线表示规划连接。J6 的型号与地址、平行夹爪选型、触觉传感器以及实体急停的现状均待现场确认。电气视图用于追踪子系统关系；接插件引脚见相应硬件手册。</p>
-<p><a href="../semester-one_CN/?page=33#report-reader">报告图 30 · 五轴电气原图</a> · <a href="../hardware-resources_CN/">电机、MD20 与 CANdle 资料</a></p>
+<p>五轴图据课程报告第 4、5 章与仓库的关节映射整理。六轴图采用当前改造方案，点击部件可查看相邻连接。机械图的大框是总成，小框是内部零件。夹爪总成将舵机转角转换为两指的直线开合。</p>
+<p>六轴方案有三条独立的上位机连接：CANdle 通往关节总线，Uno 的 USB 串口通往夹爪，D435i 的 USB 3 数据线直连 PC。串口桥是计划运行在 PC 上的软件节点。舵机另接稳压电源，与 Uno 共地。电气图的虚线标出仍未定型的 J6 接口。舵机型号与行程、触觉选件和实体急停仍需台架确认。</p>
+<p><a href="../gripper-servo_CN/">Uno 夹爪接线与点动测试</a> · <a href="../hardware-resources_CN/#usb-peripherals">D435i 接入与检查</a> · <a href="../semester-one_CN/?page=33#report-reader">报告图 30 · 五轴电气原图</a> · <a href="../hardware-resources_CN/">MD20 与 CANdle 资料</a></p>
 {% else %}
-<p>The five-axis view follows chapters 4–5 of the course report and the repository joint mapping. The six-axis view follows the team's new mechanical sketch. Select a component to trace its immediate connections. In the mechanical view, each outer frame is a joint assembly and its inner boxes are the components. Dashed lines in the electrical view mark proposed connections. The J6 model and bus address, parallel gripper, tactile sensor and present physical stop still require bench confirmation. For connector pinouts, use the corresponding hardware manual.</p>
-<p><a href="../semester-one/?page=33#report-reader">Report Fig. 30 · original electrical drawing</a> · <a href="../hardware-resources/">Actuators, MD20 and CANdle manuals</a></p>
+<p>The five-axis diagrams follow chapters 4–5 of the course report and the repository joint map. The six-axis diagrams show the current rebuild design. Select a part to trace its immediate connections. In the mechanical view, the outer frames are assemblies. Inside the gripper, a servo drives a crank–slider to open and close both fingers.</p>
+<p>The six-axis PC has three separate connections: CANdle to the joint bus, USB serial to the gripper Uno, and USB 3 directly to the D435i. The serial bridge is a planned node on the PC. A separate regulated supply powers the servo and shares ground with the Uno. The dashed electrical connection marks the proposed J6 interface. The servo model and travel, optional touch sensing and physical emergency stop still need bench confirmation.</p>
+<p><a href="../gripper-servo/">Uno gripper wiring and jog test</a> · <a href="../hardware-resources/#usb-peripherals">D435i host checks</a> · <a href="../semester-one/?page=33#report-reader">Report Fig. 30 · original electrical drawing</a> · <a href="../hardware-resources/">MD20 and CANdle manuals</a></p>
 {% endif %}
