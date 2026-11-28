@@ -6,6 +6,7 @@ from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime
 from threading import RLock
+import time
 from typing import Any
 
 from .config import HISTORY_LEN, JOINTS
@@ -63,11 +64,14 @@ class RobotState:
         self.homing_active = False
         self.homing_steps = {
             "J1 photogate": "pending",
-            "Lift axis": "pending",
             "J2-J4 gravity settle": "pending",
             "J5 vision alignment": "pending",
         }
         self.teaching_active = False
+        # Measured-feedback bookkeeping (monotonic seconds).
+        self.last_joint_state_at: float | None = None
+        self.feedback_health: dict[str, Any] | None = None
+        self.feedback_health_at: float | None = None
         self.recording = False
         self.recorded_points: list[dict[str, Any]] = []
         self.waypoints: dict[str, dict[str, Any]] = {}
@@ -128,4 +132,11 @@ class RobotState:
                 "step_running": self.step_running,
                 "step_results": dict(self.step_results),
                 "logs": list(self.logs),
+                "joint_state_age": self._age(self.last_joint_state_at),
+                "feedback_health": dict(self.feedback_health) if self.feedback_health else None,
+                "feedback_health_age": self._age(self.feedback_health_at),
             }
+
+    @staticmethod
+    def _age(stamp: float | None) -> float | None:
+        return None if stamp is None else max(0.0, time.monotonic() - stamp)

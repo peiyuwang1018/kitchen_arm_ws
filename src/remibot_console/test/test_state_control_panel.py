@@ -97,6 +97,15 @@ class StateControlPanelTest(unittest.TestCase):
         finally:
             header.close()
 
+    def test_panel_has_no_lift_controls(self) -> None:
+        self.assertFalse(hasattr(self.panel, "lift_dialog"))
+        header = SystemStateHeader(self.backend)
+        try:
+            self.assertFalse(any("LIFT" in state for state in header.layer2_strip.pills))
+            self.assertIn("MOVING_TO_HOME", header.layer2_strip.pills)
+        finally:
+            header.close()
+
     def test_initialize_and_enter_working_guards(self) -> None:
         self.backend.set_state("WAITING_MANUAL_INIT")
         self.assertTrue(self.panel.initialize_button.isEnabled())
@@ -170,7 +179,6 @@ class StateControlPanelTest(unittest.TestCase):
     def test_mode_toggle_stable_state_matrix(self) -> None:
         for layer2, layer3 in (
             ("STOWED", None),
-            ("LIFT_UNKNOWN", None),
             ("READY", "IDLE"),
             ("READY", "PREP_POSE"),
             ("READY", "OVER_POT"),
@@ -184,6 +192,8 @@ class StateControlPanelTest(unittest.TestCase):
 
         for layer2, layer3 in (
             ("CALIBRATING", None),
+            ("MOVING_TO_HOME", None),
+            ("WAITING_MANUAL_INIT", None),
             ("READY", "STIRRING"),
             ("READY", "DOCKING"),
         ):

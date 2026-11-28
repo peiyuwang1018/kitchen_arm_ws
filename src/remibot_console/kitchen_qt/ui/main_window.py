@@ -38,7 +38,7 @@ from ..config import CONTROL_MODES, JOINT_LIMITS_RAD, JOINTS, SPEED_LEVELS, TOOL
 from ..models import RobotState
 from ..storage import JsonStore
 from .history_panel import HistoryPanel
-from .diagnostics_panel import DiagnosticsPanel
+from .feedback_panel import FeedbackTorquePanel, verdict_style
 from .state_graph_panel import StateGraphPanel
 from .system_state_panels import (
     EmergencyStopPanel,
@@ -139,7 +139,7 @@ class MainWindow(QMainWindow):
             self.system_state_page = self._system_state_tab()
             self.tabs.addTab(self.system_state_page, "System State")
         self.tabs.addTab(self._tuning_tab(), "Motors and Tuning")
-        self.history_panel = HistoryPanel()
+        self.history_panel = HistoryPanel(backend=self.backend)
         self.tabs.addTab(self.history_panel, "History")
         self.tabs.addTab(self._logs_tab(), "Logs")
         if self.state_backend is not None and self.backend.name == "mock":
@@ -159,10 +159,18 @@ class MainWindow(QMainWindow):
         left.setMinimumWidth(520)
         left_layout = QVBoxLayout(left)
         self.state_control_panel = StateControlPanel(self.state_backend, left)
-        self.diagnostics_panel = DiagnosticsPanel(live_ros=self.backend.name == "ros2")
-        left_layout.addWidget(self.state_control_panel, 3)
-        left_layout.addWidget(self.diagnostics_panel, 2)
-        splitter.addWidget(left)
+        self.feedback_panel = FeedbackTorquePanel(live_ros=self.backend.name == "ros2")
+        left_layout.addWidget(self.state_control_panel, 0)
+        left_layout.addWidget(self.feedback_panel, 0)
+        left_layout.addStretch(1)
+        # Scroll instead of overlapping when the window is shorter than the panels.
+        left_scroll = QScrollArea()
+        left_scroll.setWidget(left)
+        left_scroll.setWidgetResizable(True)
+        left_scroll.setFrameShape(QFrame.NoFrame)
+        left_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        left_scroll.setMinimumWidth(540)
+        splitter.addWidget(left_scroll)
 
         self.state_graph_panel = StateGraphPanel(self.state_backend)
         splitter.addWidget(self.state_graph_panel)
@@ -214,8 +222,8 @@ class MainWindow(QMainWindow):
         self.hardware_label = self._pill("HW Off")
         self.homing_state_label = self._pill("Home --")
         self.motors_ready_label = self._pill("Motors Not Ready")
-        self.joy_link_label = self._pill("Joy link --")
-        self.joy_input_label = self._pill("Joy input --")
+        self.feedback_label = self._pill("Feedback --")
+        self.joy_label = self._pill("Joy --")
         self.authority_label = self._pill("Authority GUI")
         self.backend_label = self._pill("mock off")
         self.contact_label = self._pill("No Contact")
@@ -233,9 +241,9 @@ class MainWindow(QMainWindow):
             self.hardware_label,
             self.homing_state_label,
             self.motors_ready_label,
+            self.feedback_label,
             self.backend_label,
-            self.joy_link_label,
-            self.joy_input_label,
+            self.joy_label,
             self.mode_combo,
             self.authority_label,
             self.contact_label,
@@ -764,15 +772,19 @@ class MainWindow(QMainWindow):
 
     def refresh(self) -> None:
         snap = self.state.snapshot()
-        if hasattr(self, "diagnostics_panel"):
-            self.diagnostics_panel.update_robot_state(snap)
+        if hasattr(self, "feedback_panel"):
+            self.feedback_panel.update_robot_state(snap)
+            verdict = self.feedback_panel.verdict
+            self.feedback_label.setText(verdict.text)
+            self.feedback_label.setToolTip(verdict.detail or verdict.text)
+            self.feedback_label.setStyleSheet(verdict_style(verdict))
         self.status_label.setText(snap["status"])
         self.status_label.setStyleSheet(f"color: {self._state_color(STATUS_COLORS, LIGHT_STATUS_COLORS, snap['status'])};")
         self.world_label.setText(f"World {self._short_world(snap['world'])}")
         self.world_label.setStyleSheet(f"color: {self._state_color(WORLD_COLORS, LIGHT_WORLD_COLORS, snap['world'])};")
         is_mock = snap["backend"] == "mock"
         hardware_text = (
-            "Mock (no hardware)"
+            "Mock"
             if is_mock
             else self._short_hardware(snap["hardware"])
         )
@@ -797,24 +809,19 @@ class MainWindow(QMainWindow):
         self.contact_label.setText(contact_text)
         self.contact_label.setStyleSheet(f"color: {self._state_color(CONTACT_COLORS, LIGHT_CONTACT_COLORS, snap['contact'])};")
         if is_mock:
-            joy_link_text = "Joy link N/A (mock)"
-            joy_input_text = "Joy input N/A (mock)"
+            joy_text, joy_live = "Joy N/A", False
+        elif not snap["joystick_connected"]:
+            joy_text, joy_live = "Joy disconnected", False
         else:
-            joy_link_text = (
-                "Joy link Connected"
-                if snap["joystick_connected"]
-                else "Joy link Disconnected"
-            )
-            joy_input_text = (
-                "Joy input Active" if snap["joystick_active"] else "Joy input Idle"
-            )
-        self.joy_link_label.setText(joy_link_text)
-        self.joy_link_label.setStyleSheet(
-            f"color: {('#66c9a4' if self.dark_theme else '#047857') if snap['joystick_connected'] and not is_mock else ('#8c99ad' if self.dark_theme else '#667085')};"
+            joy_text = "Joy active" if snap["joystick_active"] else "Joy idle"
+            joy_live = True
+        self.joy_label.setText(joy_text)
+        self.joy_label.setToolTip(
+            "Joystick link (/joy heartbeat) and input activity"
+            + (" — not available with the mock backend" if is_mock else "")
         )
-        self.joy_input_label.setText(joy_input_text)
-        self.joy_input_label.setStyleSheet(
-            f"color: {('#66c9a4' if self.dark_theme else '#047857') if snap['joystick_active'] and not is_mock else ('#8c99ad' if self.dark_theme else '#667085')};"
+        self.joy_label.setStyleSheet(
+            f"color: {('#66c9a4' if self.dark_theme else '#047857') if joy_live else ('#8c99ad' if self.dark_theme else '#667085')};"
         )
         self.data_source_label.setText(f"Data: {snap['data_source']}")
         self.data_source_label.setStyleSheet(f"color: {('#66c9a4' if self.dark_theme else '#047857') if snap['data_source'] == 'real_teaching' else ('#7ab2f0' if self.dark_theme else '#155eef')};")

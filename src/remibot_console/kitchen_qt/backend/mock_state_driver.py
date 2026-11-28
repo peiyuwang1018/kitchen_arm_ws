@@ -13,13 +13,12 @@ class MockStateDriver(StateBackend):
     """Implement the design graph without ROS2 or robot hardware."""
 
     MOVING_DELAY_MS = 2000
-    LIFT_DELAY_MS = 3000
     CALIBRATION_DELAY_MS = 500
     TOOL_APPROACH_DELAY_MS = 1500
     TOOL_ACTION_DELAY_MS = 1500
     STIR_ROTATION_DELAY_MS = 2000
 
-    LAYER2_STABLE_STATES = {"STOWED", "LIFT_UNKNOWN", "READY"}
+    LAYER2_STABLE_STATES = {"STOWED", "READY"}
     LAYER3_STABLE_STATES = {"IDLE", "PREP_POSE", "OVER_POT", "HOLDING_TOOL"}
     TOOL_NAMES = {0: "NONE", 1: "SPOON", 2: "GRIPPER", 3: "SPATULA"}
 
@@ -27,31 +26,10 @@ class MockStateDriver(StateBackend):
     LAYER2_TRANSITIONS = {
         ("BOOT", "WAITING_MANUAL_INIT"): ("motors_ready", None),
         ("WAITING_MANUAL_INIT", "CALIBRATING"): ("user_confirm_init", None),
-        ("CALIBRATING", "CHECK_LIFT_STATE"): ("encoders_zeroed", None),
-        ("CHECK_LIFT_STATE", "STOWED"): ("lift_switch_triggered", None),
-        ("CHECK_LIFT_STATE", "LIFT_UNKNOWN"): ("lift_switch_not_triggered", None),
-        ("LIFT_UNKNOWN", "STOWED"): ("user_declare_down", None),
-        ("LIFT_UNKNOWN", "READY"): ("user_declare_up_confirmed", None),
-        ("LIFT_UNKNOWN", "MOVING_TO_SAFE_LIFTING"): ("user_run_homing", None),
-        ("MOVING_TO_SAFE_LIFTING", "HOMING_LIFT"): (
-            "arrived",
-            "next_action == HOMING",
-        ),
-        ("MOVING_TO_SAFE_LIFTING", "LIFTING_UP"): (
-            "arrived",
-            "next_action == RAISE",
-        ),
-        ("MOVING_TO_SAFE_LIFTING", "LIFTING_DOWN"): (
-            "arrived",
-            "next_action == STOW",
-        ),
-        ("HOMING_LIFT", "MOVING_TO_HOME"): ("bottom_switch_triggered", None),
-        ("LIFTING_UP", "MOVING_TO_HOME"): ("top_reached", None),
-        ("LIFTING_DOWN", "MOVING_TO_HOME"): ("bottom_switch_triggered", None),
-        ("MOVING_TO_HOME", "STOWED"): ("arrived", "next_action == TO_STOWED"),
-        ("MOVING_TO_HOME", "READY"): ("arrived", "next_action == TO_READY"),
-        ("STOWED", "MOVING_TO_SAFE_LIFTING"): ("user_enter_working", None),
-        ("READY", "MOVING_TO_SAFE_LIFTING"): ("user_stow", None),
+        ("CALIBRATING", "STOWED"): ("encoders_zeroed", None),
+        ("STOWED", "READY"): ("user_enter_working", None),
+        ("READY", "MOVING_TO_HOME"): ("user_stow", None),
+        ("MOVING_TO_HOME", "STOWED"): ("arrived", None),
         ("*", "EMERGENCY_STOP"): ("estop_request", None),
         ("EMERGENCY_STOP", "BOOT"): ("user_reset", None),
     }
@@ -184,26 +162,14 @@ class MockStateDriver(StateBackend):
             self._set_layer2("CALIBRATING")
             self._schedule(self.CALIBRATION_DELAY_MS, self._finish_calibration)
             return True, "Calibration started"
-        if current == "LIFT_UNKNOWN" and target == "STOWED":
-            self._set_layer2("STOWED")
-            return True, "Lift declared DOWN"
-        if current == "LIFT_UNKNOWN" and target == "READY":
-            self.next_action = "TO_READY"
+        if current == "STOWED" and target == "READY":
+            self._set_layer2("READY")
+            return True, "Arm is at home; entered READY"
+        if current == "READY" and target == "STOWED":
+            self.next_action = "TO_STOWED"
             self._set_layer2("MOVING_TO_HOME")
             self._schedule(self.MOVING_DELAY_MS, self._finish_moving_home)
-            return True, "Lift declared UP; moving arm to home"
-        if current == "LIFT_UNKNOWN" and target in {
-            "HOMING_LIFT",
-            "MOVING_TO_SAFE_LIFTING",
-        }:
-            self._start_safe_lifting("HOMING")
-            return True, "Lift homing flow started"
-        if current == "STOWED" and target in {"READY", "MOVING_TO_SAFE_LIFTING"}:
-            self._start_safe_lifting("RAISE")
-            return True, "Enter-working flow started"
-        if current == "READY" and target in {"STOWED", "MOVING_TO_SAFE_LIFTING"}:
-            self._start_safe_lifting("STOW")
-            return True, "Stow flow started"
+            return True, "Stow started; moving arm home"
         return None
 
     def _layer3_request(self, target: str) -> tuple[bool, str] | None:
@@ -248,35 +214,11 @@ class MockStateDriver(StateBackend):
         return None
 
     def _finish_calibration(self) -> None:
-        self._set_layer2("CHECK_LIFT_STATE")
-        # UI-dev has no lift sensor, so the mock intentionally exercises the
-        # user-decision dialog instead of guessing UP or DOWN.
-        self._set_layer2("LIFT_UNKNOWN")
-
-    def _start_safe_lifting(self, action: str) -> None:
-        self.next_action = action
-        self._set_layer2("MOVING_TO_SAFE_LIFTING")
-        self._schedule(self.MOVING_DELAY_MS, self._finish_safe_lifting)
-
-    def _finish_safe_lifting(self) -> None:
-        successors = {
-            "HOMING": "HOMING_LIFT",
-            "RAISE": "LIFTING_UP",
-            "STOW": "LIFTING_DOWN",
-        }
-        successor = successors[self.next_action]
-        self._set_layer2(successor)
-        self._schedule(self.LIFT_DELAY_MS, self._finish_lift_motion)
-
-    def _finish_lift_motion(self) -> None:
-        self.next_action = "TO_READY" if self.system_state == "LIFTING_UP" else "TO_STOWED"
-        self._set_layer2("MOVING_TO_HOME")
-        self._schedule(self.MOVING_DELAY_MS, self._finish_moving_home)
+        self._set_layer2("STOWED")
 
     def _finish_moving_home(self) -> None:
-        target = "READY" if self.next_action == "TO_READY" else "STOWED"
         self.next_action = None
-        self._set_layer2(target)
+        self._set_layer2("STOWED")
 
     def _arrive_at_tool(self) -> None:
         action_states = {"DOCK": "DOCKING", "UNDOCK": "UNDOCKING"}

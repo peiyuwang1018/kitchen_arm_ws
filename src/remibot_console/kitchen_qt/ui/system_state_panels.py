@@ -11,7 +11,6 @@ from PySide6.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
     QLabel,
-    QMessageBox,
     QPushButton,
     QScrollArea,
     QVBoxLayout,
@@ -25,13 +24,7 @@ LAYER2_STATES = (
     "BOOT",
     "WAITING_MANUAL_INIT",
     "CALIBRATING",
-    "CHECK_LIFT_STATE",
-    "LIFT_UNKNOWN",
-    "HOMING_LIFT",
     "STOWED",
-    "MOVING_TO_SAFE_LIFTING",
-    "LIFTING_UP",
-    "LIFTING_DOWN",
     "MOVING_TO_HOME",
     "READY",
     "EMERGENCY_STOP",
@@ -40,28 +33,16 @@ LAYER2_TOOLTIPS = {
     "BOOT": "ROS2 nodes are starting.",
     "WAITING_MANUAL_INIT": "Waiting for manual alignment to mechanical zero markers.",
     "CALIBRATING": "Zeroing motor encoders.",
-    "CHECK_LIFT_STATE": "Reading the lift position signal.",
-    "LIFT_UNKNOWN": "Lift position needs a user declaration or homing.",
-    "HOMING_LIFT": "Descending the lift until the bottom switch triggers.",
-    "STOWED": "Lift is down and the arm is at home.",
-    "MOVING_TO_SAFE_LIFTING": "Moving the arm to its safe lifting pose.",
-    "LIFTING_UP": "Lift column is ascending.",
-    "LIFTING_DOWN": "Lift column is descending.",
-    "MOVING_TO_HOME": "Moving the arm to its home pose.",
-    "READY": "System is raised; the READY substate machine is active.",
+    "STOWED": "Arm is at home; READY substates are disabled.",
+    "MOVING_TO_HOME": "Moving the arm home before stowing.",
+    "READY": "Working state; the READY substate machine is active.",
     "EMERGENCY_STOP": "Emergency stop is latched; reset requires recalibration.",
 }
 LAYER2_LABELS = {
     "BOOT": "BOOT",
     "WAITING_MANUAL_INIT": "MANUAL INIT",
     "CALIBRATING": "CALIB",
-    "CHECK_LIFT_STATE": "CHECK LIFT",
-    "LIFT_UNKNOWN": "LIFT ?",
-    "HOMING_LIFT": "HOME LIFT",
     "STOWED": "STOWED",
-    "MOVING_TO_SAFE_LIFTING": "MOV→SAFE",
-    "LIFTING_UP": "LIFT ↑",
-    "LIFTING_DOWN": "LIFT ↓",
     "MOVING_TO_HOME": "MOV→HOME",
     "READY": "READY",
     "EMERGENCY_STOP": "ESTOP",
@@ -79,7 +60,7 @@ LAYER3_STATES = (
     "HOLDING_TOOL",
 )
 LAYER3_TOOLTIPS = {
-    "IDLE": "Arm is at its post-raise home pose.",
+    "IDLE": "Arm is at home inside READY.",
     "PREP_POSE": "Ready-to-work hub pose.",
     "OVER_POT": "Arm is at the pre-coded pose above the pot.",
     "STIRRING": "One atomic stirring rotation is in progress.",
@@ -220,23 +201,6 @@ class InitCalibrationDialog(QDialog):
         layout.addLayout(buttons)
 
 
-class LiftUnknownDialog(QDialog):
-    def __init__(self, parent: QWidget | None = None) -> None:
-        super().__init__(parent)
-        self.setWindowTitle("Lift Position Unknown")
-        self.setModal(True)
-        layout = QVBoxLayout(self)
-        layout.addWidget(QLabel("Lift position is unknown. Please choose:"))
-        buttons = QHBoxLayout()
-        self.declare_down_button = QPushButton("Declare DOWN")
-        self.declare_up_button = QPushButton("Declare UP (I confirm)")
-        self.run_homing_button = QPushButton("Run Homing")
-        buttons.addWidget(self.declare_down_button)
-        buttons.addWidget(self.declare_up_button)
-        buttons.addWidget(self.run_homing_button)
-        layout.addLayout(buttons)
-
-
 class StateControlPanel(QFrame):
     def __init__(self, state_backend: StateBackend, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -260,24 +224,16 @@ class StateControlPanel(QFrame):
             tool: self._button(f"Dock {TOOL_NAMES[tool]}", grid, 3, tool - 1)
             for tool in (1, 2, 3)
         }
-        self.undock_button = self._button("Undock", grid, 4, 0, 1, 3)
-        layout.addLayout(grid)
+        self.undock_button = self._button("Undock", grid, 4, 0)
+        self.undock_button.setToolTip("Tool docking is not available in the limited hardware demo.")
         self.result_label = QLabel("Ready for state requests")
         self.result_label.setWordWrap(True)
         self.result_label.setObjectName("Muted")
-        layout.addWidget(self.result_label)
-        layout.addStretch(1)
+        grid.addWidget(self.result_label, 4, 1, 1, 2)
+        layout.addLayout(grid)
 
         self.init_dialog = InitCalibrationDialog(self)
         self.init_dialog.zero_button.clicked.connect(self._confirm_init)
-        self.lift_dialog = LiftUnknownDialog(self)
-        self.lift_dialog.declare_down_button.clicked.connect(
-            lambda: self._lift_choice("STOWED")
-        )
-        self.lift_dialog.declare_up_button.clicked.connect(self._confirm_lift_up)
-        self.lift_dialog.run_homing_button.clicked.connect(
-            lambda: self._lift_choice("MOVING_TO_SAFE_LIFTING")
-        )
 
         self.initialize_button.clicked.connect(self.init_dialog.open)
         self.enter_working_button.clicked.connect(lambda: self._request("READY"))
@@ -306,7 +262,6 @@ class StateControlPanel(QFrame):
         return button
 
     def update_state(self, snapshot: SystemStateSnapshot) -> None:
-        previous = self.snapshot
         self.snapshot = snapshot
         layer2 = snapshot.layer2_state
         layer3 = snapshot.layer3_state
@@ -323,7 +278,7 @@ class StateControlPanel(QFrame):
         self.stir_button.setText("Stop Stirring" if stop_stir else "Start Stirring")
         self.stir_button.setEnabled(can_stir or stop_stir)
         self.stow_button.setEnabled(ready and auto)
-        stable_layer2 = layer2 in {"STOWED", "LIFT_UNKNOWN"}
+        stable_layer2 = layer2 == "STOWED"
         stable_ready = ready and layer3 in {
             "IDLE",
             "PREP_POSE",
@@ -337,34 +292,10 @@ class StateControlPanel(QFrame):
         self.undock_button.setEnabled(
             ready and layer3 == "PREP_POSE" and snapshot.current_tool != 0 and auto
         )
-        if layer2 == "LIFT_UNKNOWN" and previous.layer2_state != "LIFT_UNKNOWN":
-            self.lift_dialog.open()
-        if layer2 != "LIFT_UNKNOWN" and self.lift_dialog.isVisible():
-            self.lift_dialog.accept()
 
     def _confirm_init(self) -> None:
         self.init_dialog.accept()
         self._request("CALIBRATING")
-
-    def _lift_choice(self, target: str) -> None:
-        self.lift_dialog.accept()
-        self._request(target)
-
-    def _confirm_lift_up(self) -> None:
-        confirmation = QMessageBox(self)
-        self.lift_up_confirmation = confirmation
-        confirmation.setWindowTitle("Confirm Lift UP")
-        confirmation.setText(
-            "Are you sure the lift is at the UP position? "
-            "This is not verifiable by sensor."
-        )
-        confirmation.setStandardButtons(QMessageBox.Yes | QMessageBox.No)
-        confirmation.buttonClicked.connect(
-            lambda button: self._lift_choice("READY")
-            if confirmation.standardButton(button) == QMessageBox.Yes
-            else None
-        )
-        confirmation.open()
 
     def _stir_or_stop(self) -> None:
         self._request("OVER_POT" if self.snapshot.layer3_state == "STIRRING" else "STIRRING")

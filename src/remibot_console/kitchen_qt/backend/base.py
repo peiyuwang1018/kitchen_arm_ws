@@ -12,8 +12,20 @@ from PySide6.QtCore import QObject, Signal
 class ArmBackend(QObject):
     state_changed = Signal()
     visualization_frame = Signal(object)
+    # (action, accepted, message) for /remibot/recording/{start,end}_segment.
+    segment_service_result = Signal(str, bool, str)
 
     name = "base"
+
+    def request_segment(self, action: str) -> None:
+        """Ask the data recorder to start or end a segment.
+
+        Results arrive on ``segment_service_result``. Backends without a
+        recorder report that the service is unavailable.
+        """
+        self.segment_service_result.emit(
+            action, False, f"recording service unavailable in {self.name} backend"
+        )
 
     @abstractmethod
     def start(self) -> None:

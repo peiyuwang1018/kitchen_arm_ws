@@ -1,4 +1,4 @@
-"""Recording history browser with offline analysis and ROS2 replay controls."""
+"""Recording controls, segment history, offline analysis and ROS2 replay."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from pathlib import Path
 from threading import Thread
 
 import yaml
-from PySide6.QtCore import Qt, QUrl, Signal
+from PySide6.QtCore import Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QHeaderView,
     QLabel,
+    QLineEdit,
     QMessageBox,
     QPushButton,
     QSplitter,
@@ -29,11 +30,16 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ..feedback import write_segment_notes
+
+# The recorder writes metadata.yaml when a segment closes; refresh after this.
+SEGMENT_REFRESH_DELAY_MS = 1500
+
 
 class HistoryPanel(QWidget):
     """Browse completed recording segments without watching the filesystem."""
 
-    analysis_finished = Signal(int, str, str)
+    analysis_finished = Signal(int, str, str, str)
     replay_output = Signal(str)
     replay_finished = Signal(int)
 
@@ -42,8 +48,11 @@ class HistoryPanel(QWidget):
         recordings_dir: Path | None = None,
         analyzer_script: Path | None = None,
         parent: QWidget | None = None,
+        backend=None,
+        gravity_script: Path | None = None,
     ) -> None:
         super().__init__(parent)
+        self.backend = backend
         workspace = Path("~/kitchen_arm_ws").expanduser()
         self.recordings_dir = (
             recordings_dir.expanduser()
@@ -55,6 +64,11 @@ class HistoryPanel(QWidget):
             if analyzer_script is not None
             else workspace / "scripts" / "analyze_run.py"
         )
+        self.gravity_script = (
+            gravity_script.expanduser()
+            if gravity_script is not None
+            else self.analyzer_script.with_name("gravity_replay.py")
+        )
         self.selected_segment: Path | None = None
         self.replay_process: subprocess.Popen[str] | None = None
 
@@ -62,10 +76,37 @@ class HistoryPanel(QWidget):
         self.replay_output.connect(self._append_replay_output)
         self.replay_finished.connect(self._replay_finished)
         self._build()
+        if backend is not None:
+            backend.segment_service_result.connect(self._segment_service_result)
         self.refresh_segments()
 
     def _build(self) -> None:
         layout = QVBoxLayout(self)
+        recording_row = QHBoxLayout()
+        recording_title = QLabel("Recording")
+        recording_title.setObjectName("SectionTitle")
+        recording_row.addWidget(recording_title)
+        self.start_segment_button = QPushButton("Start segment")
+        self.start_segment_button.setToolTip(
+            "Calls /remibot/recording/start_segment. Start before the first command; "
+            "end after the final hold has settled."
+        )
+        self.start_segment_button.clicked.connect(lambda: self.request_segment("start"))
+        self.end_segment_button = QPushButton("End segment")
+        self.end_segment_button.setToolTip("Calls /remibot/recording/end_segment.")
+        self.end_segment_button.clicked.connect(lambda: self.request_segment("end"))
+        self.recording_status = QLabel("Recorder: idle (manual segment not requested)")
+        self.recording_status.setObjectName("Muted")
+        self.recording_status.setWordWrap(True)
+        recording_row.addWidget(self.start_segment_button)
+        recording_row.addWidget(self.end_segment_button)
+        recording_row.addWidget(self.recording_status, 1)
+        layout.addLayout(recording_row)
+        if self.backend is None:
+            self.start_segment_button.setEnabled(False)
+            self.end_segment_button.setEnabled(False)
+            self.recording_status.setText("Recorder controls need a backend")
+
         header = QHBoxLayout()
         header.addWidget(QLabel(f"Recordings: {self.recordings_dir}"))
         header.addStretch(1)
@@ -99,10 +140,29 @@ class HistoryPanel(QWidget):
         self.metadata_text.setReadOnly(True)
         details_layout.addWidget(self.metadata_text, 1)
 
+        notes_row = QHBoxLayout()
+        notes_row.addWidget(QLabel("Notes"))
+        self.notes_edit = QLineEdit()
+        self.notes_edit.setPlaceholderText("pose name, payload, approach direction, operator ...")
+        self.notes_edit.setEnabled(False)
+        notes_row.addWidget(self.notes_edit, 1)
+        self.save_notes_button = QPushButton("Save notes")
+        self.save_notes_button.setEnabled(False)
+        self.save_notes_button.clicked.connect(self.save_notes)
+        notes_row.addWidget(self.save_notes_button)
+        details_layout.addLayout(notes_row)
+
         button_row = QHBoxLayout()
         self.analyze_button = QPushButton("Analyze")
         self.analyze_button.setEnabled(False)
         self.analyze_button.clicked.connect(self.analyze_selected)
+        self.gravity_button = QPushButton("Gravity replay")
+        self.gravity_button.setToolTip(
+            "Runs scripts/gravity_replay.py on the segment (offline; no CAN, no commands) "
+            "and writes <segment>/gravity/."
+        )
+        self.gravity_button.setEnabled(False)
+        self.gravity_button.clicked.connect(self.gravity_replay_selected)
         self.replay_button = QPushButton("Replay to ROS")
         self.replay_button.setEnabled(False)
         self.replay_button.clicked.connect(self.replay_selected)
@@ -110,6 +170,7 @@ class HistoryPanel(QWidget):
         self.stop_replay_button.setEnabled(False)
         self.stop_replay_button.clicked.connect(self.stop_replay)
         button_row.addWidget(self.analyze_button)
+        button_row.addWidget(self.gravity_button)
         button_row.addWidget(self.replay_button)
         button_row.addWidget(self.stop_replay_button)
         button_row.addStretch(1)
@@ -131,8 +192,7 @@ class HistoryPanel(QWidget):
         self.segment_table.setCurrentCell(-1, -1)
         self.selected_segment = None
         self.metadata_text.clear()
-        self.analyze_button.setEnabled(False)
-        self.replay_button.setEnabled(False)
+        self._set_selection_controls(False)
         segments = self._load_segments()
         restored_row: int | None = None
         self.segment_table.setRowCount(len(segments))
@@ -195,8 +255,7 @@ class HistoryPanel(QWidget):
         if item is None:
             self.selected_segment = None
             self.metadata_text.clear()
-            self.analyze_button.setEnabled(False)
-            self.replay_button.setEnabled(False)
+            self._set_selection_controls(False)
             return
         self.selected_segment = Path(str(item.data(Qt.UserRole)))
         try:
@@ -206,34 +265,84 @@ class HistoryPanel(QWidget):
         except OSError as exc:
             metadata = f"Unable to read metadata.yaml: {exc}"
         self.metadata_text.setPlainText(metadata)
-        self.analyze_button.setEnabled(True)
-        self.replay_button.setEnabled(self.replay_process is None)
+        self._set_selection_controls(True)
+        try:
+            notes = (yaml.safe_load(metadata) or {}).get("notes", "")
+        except (yaml.YAMLError, AttributeError):
+            notes = ""
+        self.notes_edit.setText(str(notes or ""))
+
+    def _set_selection_controls(self, selected: bool) -> None:
+        self.analyze_button.setEnabled(selected)
+        self.gravity_button.setEnabled(selected)
+        self.replay_button.setEnabled(selected and self.replay_process is None)
+        self.notes_edit.setEnabled(selected)
+        self.save_notes_button.setEnabled(selected)
+        if not selected:
+            self.notes_edit.clear()
+
+    # --- recording controls -------------------------------------------------
+
+    def request_segment(self, action: str) -> None:
+        if self.backend is None:
+            return
+        self.recording_status.setText(f"Recorder: requesting {action} ...")
+        self.backend.request_segment(action)
+
+    def _segment_service_result(self, action: str, accepted: bool, message: str) -> None:
+        prefix = "Recorder" if accepted else "Recorder rejected"
+        self.recording_status.setText(f"{prefix} ({action}): {message}")
+        if accepted and action == "end":
+            QTimer.singleShot(SEGMENT_REFRESH_DELAY_MS, self.refresh_segments)
+
+    def save_notes(self) -> None:
+        if self.selected_segment is None:
+            return
+        segment_dir = self.selected_segment
+        try:
+            write_segment_notes(segment_dir, self.notes_edit.text().strip())
+        except (OSError, ValueError, yaml.YAMLError) as exc:
+            QMessageBox.warning(self, "Save notes", f"Could not update metadata.yaml: {exc}")
+            return
+        self.metadata_text.setPlainText(
+            (segment_dir / "metadata.yaml").read_text(encoding="utf-8")
+        )
 
     def analysis_command(self, segment_dir: Path) -> list[str]:
         return [sys.executable, str(self.analyzer_script), str(segment_dir)]
 
+    def gravity_command(self, segment_dir: Path) -> list[str]:
+        return [sys.executable, str(self.gravity_script), str(segment_dir)]
+
     def analyze_selected(self) -> None:
+        self._start_offline_job("analyze", self.analyzer_script, self.analyze_button)
+
+    def gravity_replay_selected(self) -> None:
+        self._start_offline_job("gravity", self.gravity_script, self.gravity_button)
+
+    def _start_offline_job(self, kind: str, script: Path, button: QPushButton) -> None:
         if self.selected_segment is None:
             return
-        if not self.analyzer_script.is_file():
-            QMessageBox.warning(
-                self,
-                "Analyze",
-                f"Analysis script not found: {self.analyzer_script}",
-            )
+        if not script.is_file():
+            QMessageBox.warning(self, kind.title(), f"Script not found: {script}")
             return
         segment_dir = self.selected_segment
-        self.analyze_button.setEnabled(False)
+        button.setEnabled(False)
         Thread(
             target=self._run_analysis,
-            args=(segment_dir,),
+            args=(segment_dir, kind),
             daemon=True,
         ).start()
 
-    def _run_analysis(self, segment_dir: Path) -> None:
+    def _run_analysis(self, segment_dir: Path, kind: str = "analyze") -> None:
+        command = (
+            self.gravity_command(segment_dir)
+            if kind == "gravity"
+            else self.analysis_command(segment_dir)
+        )
         try:
             completed = subprocess.run(
-                self.analysis_command(segment_dir),
+                command,
                 capture_output=True,
                 text=True,
                 check=False,
@@ -245,20 +354,26 @@ class HistoryPanel(QWidget):
                 completed.returncode,
                 output,
                 str(segment_dir),
+                kind,
             )
         except OSError as exc:
-            self.analysis_finished.emit(-1, str(exc), str(segment_dir))
+            self.analysis_finished.emit(-1, str(exc), str(segment_dir), kind)
 
     def _analysis_finished(
         self,
         return_code: int,
         output: str,
         segment_dir_text: str,
+        kind: str = "analyze",
     ) -> None:
-        self.analyze_button.setEnabled(self.selected_segment is not None)
-        title = "Analysis complete" if return_code == 0 else "Analysis failed"
+        selected = self.selected_segment is not None
+        self.analyze_button.setEnabled(selected)
+        self.gravity_button.setEnabled(selected)
+        label = "Gravity replay" if kind == "gravity" else "Analysis"
+        # gravity_replay exits 2 when the segment has no valid feedback sample.
+        title = f"{label} complete" if return_code == 0 else f"{label} failed ({return_code})"
         self._show_output_dialog(title, output or "(no output)")
-        if return_code != 0:
+        if return_code != 0 or kind == "gravity":
             return
         segment_dir = Path(segment_dir_text)
         for image_name in ("q_ref_vs_actual.png", "effort.png"):

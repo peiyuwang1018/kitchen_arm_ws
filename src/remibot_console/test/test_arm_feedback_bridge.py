@@ -44,15 +44,44 @@ class FeedbackBridgeTest(unittest.TestCase):
             [0.5, 0.4, 0.3, 0.2, 0.1],
             [5.0, 4.0, 3.0, 2.0, 1.0],
             received_at=10.0,
+            efforts=[0.05, 1.5, 0.03, 0.02, 0.01],
         )
         state, reason = self.cache.complete_state(10.49)
         self.assertEqual(reason, "")
-        names, positions, velocities = state
+        names, positions, velocities, efforts = state
         self.assertEqual(names, ["joint1", "joint2", "joint3", "joint4", "joint5"])
         for actual, expected in zip(positions, [0.1, 0.2, 0.3, -0.6, 0.5]):
             self.assertAlmostEqual(actual, expected)
         for actual, expected in zip(velocities, [1.0, 2.0, 3.0, -6.0, 5.0]):
             self.assertAlmostEqual(actual, expected)
+        # Virtual work: J4 joint torque is -tau_act / 1.5.
+        for actual, expected in zip(efforts, [0.01, 0.02, 0.03, -1.0, 0.05]):
+            self.assertAlmostEqual(actual, expected)
+
+    def test_effort_mapping_preserves_power(self):
+        self.cache.ingest(["Joint 14"], [0.2], [0.3], received_at=0.0, efforts=[0.9])
+        sample = self.cache.samples["joint4"]
+        motor_power = 0.9 * 0.3
+        self.assertAlmostEqual(sample.effort * sample.velocity, motor_power)
+
+    def test_missing_effort_defaults_to_zero(self):
+        self.cache.ingest(["Joint 11"], [0.1], [0.0], received_at=0.0)
+        self.assertEqual(self.cache.samples["joint1"].effort, 0.0)
+
+    def test_health_reports_missing_stale_all_zero_and_ok(self):
+        names = [f"Joint {motor_id}" for motor_id in range(11, 16)]
+        self.assertEqual(self.cache.health(0.0)["state"], "missing")
+        self.cache.ingest(names[:4], [0.1] * 4, [0.0] * 4, received_at=0.0, efforts=[0.1] * 4)
+        health = self.cache.health(0.1)
+        self.assertEqual(health["state"], "missing")
+        self.assertEqual(health["missing"], ["joint5"])
+        self.cache.ingest(names, [0.1] * 5, [0.0] * 5, received_at=1.0, efforts=[0.1] * 5)
+        self.assertEqual(self.cache.health(1.1)["state"], "ok")
+        self.assertEqual(self.cache.health(1.6)["state"], "stale")
+        self.cache.ingest(names, [0.0] * 5, [0.0] * 5, received_at=2.0, efforts=[0.0] * 5)
+        health = self.cache.health(2.1)
+        self.assertEqual(health["state"], "all_zero")
+        self.assertAlmostEqual(health["max_age_sec"], 0.1)
 
     def test_missing_or_stale_axis_blocks_entire_frame(self):
         self.cache.ingest(

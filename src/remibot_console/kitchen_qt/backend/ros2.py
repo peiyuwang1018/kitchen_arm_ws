@@ -6,6 +6,7 @@ from threading import Thread
 from time import monotonic
 from typing import Any
 from datetime import datetime
+import json
 
 from PySide6.QtCore import QTimer
 from PySide6.QtGui import QImage
@@ -18,6 +19,11 @@ from .base import ArmBackend, StateBackend, StateCallback, SystemStateSnapshot
 
 JOY_DEADZONE = 0.05
 JOY_LINK_TIMEOUT_S = 3.0
+FEEDBACK_STATUS_TOPIC = "/arm/feedback_status"
+SEGMENT_SERVICES = {
+    "start": "/remibot/recording/start_segment",
+    "end": "/remibot/recording/end_segment",
+}
 
 
 class Ros2Backend(ArmBackend, StateBackend):
@@ -32,6 +38,8 @@ class Ros2Backend(ArmBackend, StateBackend):
         self.executor = None
         self.executor_thread: Thread | None = None
         self.trajectory_client = None
+        self.segment_clients: dict[str, Any] = {}
+        self.Trigger = None
         self.image_subs = []
         self.compressed_image_subs = []
         self.preview_positions: list[float] | None = None
@@ -62,7 +70,8 @@ class Ros2Backend(ArmBackend, StateBackend):
             from sensor_msgs.msg import CompressedImage
             from sensor_msgs.msg import Image
             from sensor_msgs.msg import JointState as RosJointState
-            from std_msgs.msg import Bool
+            from std_msgs.msg import Bool, String
+            from std_srvs.srv import Trigger
             from trajectory_msgs.msg import JointTrajectoryPoint
         except ImportError:
             self.available = False
@@ -98,6 +107,14 @@ class Ros2Backend(ArmBackend, StateBackend):
             self._motors_ready_callback,
             ready_qos,
         )
+        self.feedback_status_sub = self.node.create_subscription(
+            String, FEEDBACK_STATUS_TOPIC, self._feedback_status_callback, 10
+        )
+        self.Trigger = Trigger
+        self.segment_clients = {
+            action: self.node.create_client(Trigger, service)
+            for action, service in SEGMENT_SERVICES.items()
+        }
         self.image_subs = [
             self.node.create_subscription(Image, topic, self._image_callback, 2)
             for topic in VISUALIZATION_IMAGE_TOPICS
@@ -313,6 +330,40 @@ class Ros2Backend(ArmBackend, StateBackend):
         if changed:
             self.state_changed.emit()
 
+    def request_segment(self, action: str) -> None:
+        client = self.segment_clients.get(action)
+        if client is None or self.Trigger is None:
+            self.segment_service_result.emit(action, False, "ROS2 backend is not connected")
+            return
+        if not client.service_is_ready():
+            self.segment_service_result.emit(
+                action, False, f"{SEGMENT_SERVICES[action]} is not available (is the recorder running?)"
+            )
+            return
+        future = client.call_async(self.Trigger.Request())
+        future.add_done_callback(lambda done, name=action: self._segment_done(name, done))
+
+    def _segment_done(self, action: str, future) -> None:
+        try:
+            response = future.result()
+            accepted, message = bool(response.success), str(response.message)
+        except Exception as exc:  # pragma: no cover - depends on ROS runtime
+            accepted, message = False, str(exc)
+        # Qt queues cross-thread signal delivery to the GUI thread.
+        self.segment_service_result.emit(action, accepted, message)
+        self.state.log(f"Recording {action}: {message}", "INFO" if accepted else "WARN")
+
+    def _feedback_status_callback(self, msg) -> None:
+        try:
+            decoded = json.loads(msg.data)
+        except (TypeError, ValueError):
+            return
+        if not isinstance(decoded, dict):
+            return
+        with self.state.lock:
+            self.state.feedback_health = decoded
+            self.state.feedback_health_at = monotonic()
+
     def _motors_ready_callback(self, msg) -> None:
         with self.state.lock:
             self.state.motors_ready = bool(msg.data)
@@ -322,6 +373,7 @@ class Ros2Backend(ArmBackend, StateBackend):
     def _joint_state_callback(self, msg) -> None:
         updated = False
         with self.state.lock:
+            self.state.last_joint_state_at = monotonic()
             for ui_joint, ros_joint in ROS_JOINT_NAMES.items():
                 if ros_joint not in msg.name:
                     continue
