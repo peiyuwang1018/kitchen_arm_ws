@@ -4,6 +4,8 @@ A 5-DOF serial robotic arm (Remibot project) built on MAB Robotics MD20 series a
 
 ---
 
+The [Remibot Lab Handbook](https://peiyuwang1018.github.io/kitchen_arm_ws/) covers the Mac-to-PC Git workflow, launch profiles, control graph and experiment roadmap.
+
 ## 1. Hardware
 
 | Component | Description |
@@ -221,6 +223,15 @@ begins. Each completed segment lands under `data/recordings/` with
 `metadata.yaml`. Manual boundaries are available through
 `/remibot/recording/start_segment` and `/remibot/recording/end_segment`
 (`std_srvs/srv/Trigger`).
+
+This development branch also records `/arm/joint_targets` in MCAP. Each
+measured Parquet row includes the latest dispatched joint target received
+during that segment (`joint1_ref`, etc.). Missing references remain NaN.
+Use a manual segment that starts before the goal and ends after settling.
+The default table has five arm axes. For offline six-axis publishers, start
+one standalone recorder with `--ros-args -p arm_dof:=6`. This parameter
+selects recording columns only. The analyzer detects the joint columns in
+both old and new tables.
 
 Analyze one segment offline with the system Python used by ROS2:
 

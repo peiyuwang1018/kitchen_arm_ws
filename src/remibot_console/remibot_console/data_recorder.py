@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import gc
-import math
 import subprocess
 import time
 import uuid
@@ -24,22 +23,15 @@ from sensor_msgs.msg import JointState, Joy
 from std_msgs.msg import Bool
 from std_srvs.srv import Trigger
 
+from remibot_console.recording_table import SegmentJointTable
+
 
 ACTION_STATUS_TOPIC = "/arm_controller/follow_joint_trajectory/_action/status"
 JOINT_STATE_TOPIC = "/joint_states"
+TARGET_TOPIC = "/arm/joint_targets"
 JOY_TOPIC = "/joy"
 MOTORS_READY_TOPIC = "/arm/motors_ready"
 JOY_IDLE_SEC = 2.0
-JOINT_NAMES = [f"joint{index}" for index in range(1, 6)]
-PARQUET_COLUMNS = [
-    "time_sec",
-    *[
-        f"{joint}_{field}"
-        for joint in JOINT_NAMES
-        for field in ("pos", "vel", "eff")
-    ],
-    "motors_ready",
-]
 ACTIVE_GOAL_STATUSES = {
     GoalStatus.STATUS_ACCEPTED,
     GoalStatus.STATUS_EXECUTING,
@@ -77,7 +69,7 @@ class DataRecorder(Node):
         self.segment_motors_ready_at_start = False
         self.motors_ready_transitions: list[dict[str, Any]] = []
         self.topics_seen: set[str] = set()
-        self.parquet_rows: list[dict[str, Any]] = []
+        self.joint_table = SegmentJointTable(self.declare_parameter("arm_dof", 5).value)
         self.registered_bag_topics: set[str] = set()
         self.active_trajectory_goal_id: bytes | None = None
 
@@ -97,6 +89,9 @@ class DataRecorder(Node):
             JOINT_STATE_TOPIC,
             self._joint_state_callback,
             reliable_qos,
+        )
+        self.target_sub = self.create_subscription(
+            JointState, TARGET_TOPIC, self._target_callback, reliable_qos
         )
         self.action_status_sub = self.create_subscription(
             GoalStatusArray,
@@ -257,23 +252,13 @@ class DataRecorder(Node):
             msg,
             now_ns,
         )
-        row: dict[str, Any] = {
-            "time_sec": self._time_offset(now_ns),
-            "motors_ready": self.motors_ready,
-        }
-        indexes = {name: index for index, name in enumerate(msg.name)}
-        for joint in JOINT_NAMES:
-            index = indexes.get(joint)
-            row[f"{joint}_pos"] = self._sample_value(msg.position, index)
-            row[f"{joint}_vel"] = self._sample_value(msg.velocity, index)
-            row[f"{joint}_eff"] = self._sample_value(msg.effort, index)
-        self.parquet_rows.append(row)
+        self.joint_table.observe_state(self._time_offset(now_ns), self.motors_ready, msg)
 
-    @staticmethod
-    def _sample_value(values: Any, index: int | None) -> float:
-        if index is None or index >= len(values):
-            return math.nan
-        return float(values[index])
+    def _target_callback(self, msg: JointState) -> None:
+        if self.writer is None:
+            return
+        self._record_message(TARGET_TOPIC, "sensor_msgs/msg/JointState", msg)
+        self.joint_table.observe_command(msg.name, msg.position)
 
     def _md_callback(self, topic_name: str, type_name: str, msg: Any) -> None:
         self._record_message(topic_name, type_name, msg)
@@ -347,7 +332,7 @@ class DataRecorder(Node):
         self.segment_motors_ready_at_start = self.motors_ready
         self.motors_ready_transitions = []
         self.topics_seen = set()
-        self.parquet_rows = []
+        self.joint_table.clear()
         self.registered_bag_topics = set()
         self.active_trajectory_goal_id = trajectory_goal_id
         self.get_logger().info(
@@ -406,6 +391,7 @@ class DataRecorder(Node):
             "trigger": self.segment_trigger,
             "motors_ready_at_start": self.segment_motors_ready_at_start,
             "motors_ready_transitions": list(self.motors_ready_transitions),
+            "joint_names": list(self.joint_table.joints),
             "topics_recorded": sorted(self.topics_seen),
             "git_sha": self.git_sha,
             "notes": "",
@@ -428,7 +414,7 @@ class DataRecorder(Node):
             rosbag_metadata.unlink()
         temporary_bag_dir.rmdir()
 
-        dataframe = pd.DataFrame(self.parquet_rows, columns=PARQUET_COLUMNS)
+        dataframe = pd.DataFrame(self.joint_table.rows, columns=self.joint_table.columns)
         dataframe.to_parquet(segment_dir / "segment.parquet", index=False)
         (segment_dir / "metadata.yaml").write_text(
             yaml.safe_dump(metadata, sort_keys=False),
@@ -437,7 +423,7 @@ class DataRecorder(Node):
         self.get_logger().info(
             f"Finished segment {self.segment_id}: "
             f"{metadata['duration_sec']:.3f}s, "
-            f"{len(self.parquet_rows)} joint samples"
+            f"{len(self.joint_table.rows)} joint samples"
         )
 
         self.segment_dir = None
@@ -447,7 +433,7 @@ class DataRecorder(Node):
         self.segment_start_iso = None
         self.motors_ready_transitions = []
         self.topics_seen = set()
-        self.parquet_rows = []
+        self.joint_table.clear()
         self.registered_bag_topics = set()
         self.active_trajectory_goal_id = None
 

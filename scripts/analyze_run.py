@@ -21,7 +21,6 @@ import yaml
 from mcap.reader import make_reader
 
 
-JOINT_NAMES = [f"joint{index}" for index in range(1, 6)]
 REFERENCE_TYPES = {
     "trajectory_msgs/msg/JointTrajectory",
     "control_msgs/action/FollowJointTrajectory_FeedbackMessage",
@@ -138,11 +137,12 @@ def add_positions(
     joint_names: list[str],
     positions: Any,
 ) -> None:
-    indexes = {name: index for index, name in enumerate(joint_names)}
-    for joint in JOINT_NAMES:
-        index = indexes.get(joint)
-        if index is not None and index < len(positions):
-            row[f"{joint}_ref"] = float(positions[index])
+    for name, position in zip(joint_names, positions):
+        row[f"{name}_ref"] = float(position)
+
+
+def recorded_joints(data: pd.DataFrame) -> list[str]:
+    return [column[:-4] for column in data.columns if column.endswith("_pos")]
 
 
 def interpolate_reference(
@@ -195,7 +195,7 @@ def print_tracking_stats(
     print("\nPer-joint tracking error")
     end_time = float(data["time_sec"].max())
     steady_mask = data["time_sec"] >= end_time - 0.5
-    for joint in JOINT_NAMES:
+    for joint in recorded_joints(data):
         actual = data[f"{joint}_pos"]
         reference = reference_by_joint.get(joint)
         if reference is None:
@@ -212,13 +212,13 @@ def print_tracking_stats(
         final_error = float(steady_error.mean()) if not steady_error.empty else math.nan
         print(
             f"  {joint}: RMS={rms:.6f} rad, max={maximum:.6f} rad, "
-            f"final_steady_state={final_error:.6f} rad"
+            f"mean_error_last_0.5s={final_error:.6f} rad"
         )
 
 
 def print_motion_stats(data: pd.DataFrame) -> None:
     print("\nPer-joint motion summary (no reference trajectory found)")
-    for joint in JOINT_NAMES:
+    for joint in recorded_joints(data):
         position = data[f"{joint}_pos"].dropna()
         velocity = data[f"{joint}_vel"].dropna()
         effort = data[f"{joint}_eff"].dropna()
@@ -239,8 +239,9 @@ def plot_positions(
     reference_by_joint: dict[str, pd.Series],
     output_path: Path,
 ) -> None:
-    figure, axes = plt.subplots(5, 1, figsize=(11, 13), sharex=True)
-    for axis, joint in zip(axes, JOINT_NAMES):
+    joints = recorded_joints(data)
+    figure, axes = plt.subplots(len(joints), 1, figsize=(11, 2.6 * len(joints)), sharex=True)
+    for axis, joint in zip(axes, joints):
         if data.empty:
             axis.text(0.5, 0.5, "No joint samples", ha="center", va="center")
         else:
@@ -270,8 +271,9 @@ def plot_positions(
 
 
 def plot_effort(data: pd.DataFrame, output_path: Path) -> None:
-    figure, axes = plt.subplots(5, 1, figsize=(11, 13), sharex=True)
-    for axis, joint in zip(axes, JOINT_NAMES):
+    joints = recorded_joints(data)
+    figure, axes = plt.subplots(len(joints), 1, figsize=(11, 2.6 * len(joints)), sharex=True)
+    for axis, joint in zip(axes, joints):
         if data.empty:
             axis.text(0.5, 0.5, "No joint samples", ha="center", va="center")
         else:
@@ -299,23 +301,25 @@ def main() -> int:
     print_metadata(metadata)
     print(f"  joint_state_samples: {len(data)}")
 
-    reference, warning = load_reference_samples(
-        mcap_path,
-        str(metadata.get("start_time_iso", "1970-01-01T00:00:00+00:00")),
-    )
-    if warning:
-        print(f"\nWarning: {warning}")
-
-    reference_by_joint: dict[str, pd.Series] = {}
-    if not data.empty and not reference.empty:
-        for joint in JOINT_NAMES:
-            interpolated = interpolate_reference(
-                reference,
-                joint,
-                data["time_sec"],
-            )
-            if interpolated is not None:
-                reference_by_joint[joint] = interpolated
+    reference_by_joint = {
+        joint: data[f"{joint}_ref"]
+        for joint in recorded_joints(data)
+        if f"{joint}_ref" in data and data[f"{joint}_ref"].notna().any()
+    }
+    if reference_by_joint:
+        print("Reference: last /arm/joint_targets received in this segment")
+    else:
+        reference, warning = load_reference_samples(
+            mcap_path,
+            str(metadata.get("start_time_iso", "1970-01-01T00:00:00+00:00")),
+        )
+        if warning:
+            print(f"\nWarning: {warning}")
+        if not data.empty and not reference.empty:
+            for joint in recorded_joints(data):
+                interpolated = interpolate_reference(reference, joint, data["time_sec"])
+                if interpolated is not None:
+                    reference_by_joint[joint] = interpolated
 
     if reference_by_joint:
         print_tracking_stats(data, reference_by_joint)
