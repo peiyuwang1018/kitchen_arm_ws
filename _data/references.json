@@ -95,7 +95,7 @@
       [
         "ROS artwork",
         "标识来源",
-        "https://github.com/ros2/ros2_documentation/blob/humble/source/Concepts/images/ros2_logo.png"
+        "https://github.com/openrobotics/artwork/blob/master/ros_logo.svg"
       ]
     ]
   },
