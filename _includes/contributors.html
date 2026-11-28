@@ -8,7 +8,13 @@
     <div><dt>{% if cn %}指导教授 · Supervisor{% else %}Supervisor{% endif %}</dt><dd>{{ people.supervisor }}</dd></div>
   </dl>
   <dl class="semester-teams">
-    <div><dt>{% if cn %}2026 夏季学期{% else %}Summer 2026{% endif %}</dt><dd>{{ people.summer_2026 | join: ' · ' }}<small>{% if cn %}课程合作方 E.G.O. 为原型零部件采购提供了资助。{% else %}Course partner E.G.O. funded procurement of prototype components.{% endif %} <a href="{{ archive.url | relative_url }}?page=66#report-reader">{% if cn %}报告致谢{% else %}Acknowledgements{% endif %}</a></small></dd></div>
+    <div>
+      <dt>{% if cn %}2026 夏季学期{% else %}Summer 2026{% endif %}</dt>
+      <dd class="partner-semester">
+        <div>{{ people.summer_2026 | join: ' · ' }}<small>{% if cn %}课程合作方 E.G.O. 为原型零部件采购提供了资助。{% else %}Course partner E.G.O. funded procurement of prototype components.{% endif %} <a href="{{ archive.url | relative_url }}?page=66#report-reader">{% if cn %}报告致谢{% else %}Acknowledgements{% endif %}</a></small></div>
+        <a class="partner-mark" href="https://www.egoproducts.com/en/"><img src="{{ '/assets/ego.svg' | relative_url }}" width="190" height="39" alt="{% if cn %}E.G.O. 集团官网{% else %}E.G.O.-Group website{% endif %}"></a>
+      </dd>
+    </div>
     <div><dt>{% if cn %}2026/27 冬季学期{% else %}Winter 2026/27{% endif %}</dt><dd>{{ people.winter_2026_27 | join: ' · ' }}</dd></div>
   </dl>
 </section>

@@ -114,9 +114,15 @@ html:has(.board-page) { overflow-y:scroll; scrollbar-gutter:stable; }
 @media(max-width:600px) { .stack-spec dd { flex-wrap:wrap; }.stack-spec dd img { max-width:55%; height:17px; } }
 
 .hero-mark { display:inline-block; width:.9em; height:.9em; margin-right:.13em; vertical-align:-.025em; }
-.site-credit { margin-inline-start:auto; display:grid; justify-items:end; gap:2px; font-size:14px; line-height:1.5; color:var(--muted); }
+@media (min-width:561px) {
+  .hero { align-items:start; }
+  .assembly { margin-block-start:clamp(7px,.85vw,12px); }
+}
+.site-credit { margin-inline-start:auto; display:flex; align-items:baseline; flex-wrap:wrap; gap:3px 14px; font-size:14px; line-height:1.5; color:var(--muted); }
 .site-credit strong { font-weight:600; color:var(--ink); }
-.site-credit a { gap:.35em; }
+.site-credit a { gap:.35em; white-space:nowrap; }
+.partner-semester { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:clamp(10px,2vw,28px); }
+.partner-mark img { display:block; width:clamp(66px,7vw,90px); height:auto; }
 .contributors { margin-top:34px; }
 .contributors h2 { font-size:clamp(23px,2.2vw,31px); margin:0 0 13px; letter-spacing:-.035em; scroll-margin-top:64px; }
 .people-roles,.semester-teams { margin:0; }
@@ -125,4 +131,4 @@ html:has(.board-page) { overflow-y:scroll; scrollbar-gutter:stable; }
 .people-roles dd { margin:3px 0 0; color:var(--ink); font-size:16px; font-weight:650; }
 .semester-teams > div { display:grid; grid-template-columns:minmax(125px,.28fr) 1fr; border-top:1px solid var(--line); gap:12px; padding:12px 0; }
 .semester-teams dd { margin:0; font-size:15px; }.semester-teams small { display:block; color:var(--muted); margin-top:4px; }
-@media(max-width:630px) { .people-roles { grid-template-columns:1fr; gap:11px; }.semester-teams > div { grid-template-columns:1fr; gap:3px; }.site-credit { flex-basis:100%; margin:0; justify-items:start; } }
+@media(max-width:630px) { .people-roles { grid-template-columns:1fr; gap:11px; }.semester-teams > div { grid-template-columns:1fr; gap:3px; }.site-credit { flex-basis:100%; margin:0; column-gap:10px; font-size:13px; } }
