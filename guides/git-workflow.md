@@ -14,13 +14,21 @@ summary: Move a change from the Mac to the Ubuntu test bench and record the exac
 
 Start each session with a dated task brief. Include the base branch and commit, code entry points, test commands, expected results and rollback. On the Ubuntu PC, verify the source on GitHub, implement on the task branch, test and commit. Return the commit, segment IDs and outstanding checks. Document reusable diagnostics in a guide and link each dated result from the work log. [Diagnose joint tracking](../tracking-diagnostics/)
 
-## Which branch should I use?
+<span id="which-branch-should-i-use"></span>
 
-| Branch | Role | When to use it |
+## Experiment branches
+{: #branches}
+
+On 2026-11-28 the three lab branches form one commit chain. Use the last code branch in the table for the current console.
+
+| Branch | Reviewed commit | Use |
 | --- | --- | --- |
-| `main` | Integrated robot software. The five-axis course baseline is commit [`a11ee42`](https://github.com/peiyuwang1018/kitchen_arm_ws/commit/a11ee42e2f510c31d7e328ab0f4e94f5cbead5a5). | Start new changes here and return here after a test is merged. |
-| `lab/tracking-recordings` | Tracking recorder under evaluation on Ubuntu. | Pull this branch for the [six-axis recorder test](../six-axis-test/). |
-| `gh-pages` | Source for the published handbook. | Edit a guide or the site design in the handbook worktree. |
+| `main` | `a11ee42` | Five-axis course baseline with the original lift sequence. |
+| `lab/tracking-recordings` | `9231eb9` | Adds dispatched references and five- and six-axis recording analysis. [Recorder test](../six-axis-test/) |
+| `lab/gravity-compensation` | `632f518` | Includes the recorder, offline gravity model and segment replay. [Gravity evaluation](../gravity-compensation/) |
+| `lab/console-no-lift` | `a8c2c03` | Includes both earlier branches, removes the lift and adds feedback health, torque display and recording controls. [Console checks](../launch-profiles/) |
+
+`gh-pages` publishes this handbook independently. After `git fetch origin`, use `git log --oneline origin/main..origin/lab/console-no-lift` to inspect the chain. It contained five commits at review.
 
 A branch name points to a line of work. A commit ID identifies a fixed revision. Save the commit ID with each experiment so the same code can be recovered after its branch is retired.
 
@@ -35,7 +43,7 @@ cd ~/kitchen_arm_ws  # or the actual Mac checkout
 git status -sb
 git fetch origin
 branch=lab/my-change
-git switch -c "$branch" origin/main
+git switch -c "$branch" origin/lab/console-no-lift
 # Edit and review the file.
 git diff
 printf "Edited file path: "
@@ -48,25 +56,34 @@ git rev-parse --short HEAD
 
 ## Test on the Ubuntu PC
 
-The first recording change lives on `lab/tracking-recordings`, commit `9231eb9`. On the **Ubuntu PC**, start from a clean checkout. The first switch automatically tracks the fetched branch. On subsequent visits, the same command selects the existing local branch.
+Use `lab/console-no-lift` for this round. Stop the running console, check for local edits, then use a fresh terminal on the bench PC.
 
 ```bash
 cd ~/kitchen_arm_ws
 git status -sb
 git fetch origin
-git switch lab/tracking-recordings
+git switch lab/console-no-lift
 git pull --ff-only
 git rev-parse --short HEAD
 source /opt/ros/humble/setup.bash
+source ~/motor_test_ws/install/setup.bash
 colcon build --packages-select remibot_console remibot_bringup
 source install/setup.bash
+python3 -m unittest discover -s src/remibot_console/test -p 'test_*.py'
+python3 scripts/gravity_model.py --poses src/remibot_bringup/config/poses.yaml
+ros2 run remibot_console kitchen_arm_gui --backend mock
 ```
 
 Compare the short SHA with the Mac. Record it with the test outcome. If `git status -sb` lists edited calibration or source files, inspect them with `git diff` before switching. Use `git switch main` to return to the course baseline on a clean tree, rebuild and start a new sourced shell before the next test.
 
 ## Finish a code change
 
-Open a pull request from the tested branch into `main`. Include the commit tested on Ubuntu, the test outcome and any hardware conditions. Once the team merges the PR, use **Delete branch** on that PR. On each computer, refresh the remote branch list:
+Continue integration on `lab/console-no-lift`. Its history already contains both earlier lab branches. Two checks matter before merging into `main`.
+
+1. **Missing effort.** At `a8c2c03`, fresh positions on all five axes with an empty raw `effort` array produce an `ok` health status and five reported zeros. Compare names and effort lengths on `/md/joint_states`. After correction, missing measurements should display as `--` and be excluded from torque residuals. A measured zero should still display as zero.
+2. **Bench acceptance.** Record the tested SHA. Verify the mock transitions, the physical return to home before STOWED, and recording and offline gravity replay for one complete segment. In History, **Gravity replay** reads files. **Replay to ROS** republishes recorded topics in the current ROS domain, potentially including motor commands. Use that action only in a domain isolated from the hardware.
+
+Once these checks pass, a single PR from `lab/console-no-lift` into `main` covers the stack. Include the tested SHA and segment IDs. Keep branches still used for baseline comparisons. After the team retires a remote branch, refresh local tracking names.
 
 ```bash
 git fetch --prune origin
