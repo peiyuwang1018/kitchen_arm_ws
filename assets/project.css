@@ -104,7 +104,7 @@ html:has(.board-page) { overflow-y:scroll; scrollbar-gutter:stable; }
 .group-label { display:flex; align-items:center; gap:7px; border-bottom:1px solid #cbd4df; margin:0 6px 5px; padding:0 2px 6px; font-weight:740; color:#36485a; }
 .group-label span { font-size:14px; line-height:1; }
 .nav-group .nav-item { margin-left:6px; }
-.heading-icon,.hero h1 .home-icon { display:inline-block; margin:0 .32em 0 0; font:normal .7em/1 "Apple Color Emoji","Segoe UI Emoji",sans-serif; vertical-align:.05em; letter-spacing:0; }
+.heading-icon { display:inline-block; margin:0 .32em 0 0; font:normal .7em/1 "Apple Color Emoji","Segoe UI Emoji",sans-serif; vertical-align:.05em; letter-spacing:0; }
 .guide { justify-content:initial; align-items:flex-start; gap:10px; }.guide-copy { flex:1; }.guide-icon { font-size:19px; line-height:1.5; }
 .stack-spec { position:relative; }.stack-spec dd { display:flex; align-items:center; justify-content:space-between; gap:8px; }
 .stack-spec dd img { width:auto; max-width:30%; height:22px; object-fit:contain; }
@@ -112,3 +112,15 @@ html:has(.board-page) { overflow-y:scroll; scrollbar-gutter:stable; }
 .ref-card { padding:15px 16px; border:1px solid var(--line); border-radius:7px; background:white; }
 .ref-card h3 { margin:5px 0; font-size:19px; }.ref-card small { color:var(--muted); }.prose .ref-card p { font-size:14px; margin:6px 0 10px; }.ref-links { display:flex; flex-wrap:wrap; gap:5px 14px; font-size:13px; }
 @media(max-width:600px) { .stack-spec dd { flex-wrap:wrap; }.stack-spec dd img { max-width:55%; height:17px; } }
+
+.hero-mark { display:inline-block; width:.9em; height:.9em; margin-right:.13em; vertical-align:-.025em; }
+.institutions .people-jump { margin-left:auto; padding:4px 0; font-size:13px; }
+.contributors { margin-top:34px; }
+.contributors h2 { font-size:clamp(23px,2.2vw,31px); margin:0 0 13px; letter-spacing:-.035em; scroll-margin-top:64px; }
+.people-roles,.semester-teams { margin:0; }
+.people-roles { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:18px; padding:15px 0; border-top:2px solid #546576; }
+.contributors dt { color:var(--muted); font-size:13px; }
+.people-roles dd { margin:3px 0 0; color:var(--ink); font-size:16px; font-weight:650; }
+.semester-teams > div { display:grid; grid-template-columns:minmax(125px,.28fr) 1fr; border-top:1px solid var(--line); gap:12px; padding:12px 0; }
+.semester-teams dd { margin:0; font-size:15px; }.semester-teams small { display:block; color:var(--muted); margin-top:4px; }
+@media(max-width:630px) { .people-roles { grid-template-columns:1fr; gap:11px; }.semester-teams > div { grid-template-columns:1fr; gap:3px; }.institutions .people-jump {margin-left:0;} }

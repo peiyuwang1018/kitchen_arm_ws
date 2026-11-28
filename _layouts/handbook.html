@@ -9,6 +9,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" type="image/svg+xml" href="{{ '/assets/remibot-r.svg' | relative_url }}">
   <meta name="theme-color" content="#ffffff">
   <meta name="description" content="{{ page.summary | default: ui.lead | escape }}">
   <title>{% unless page.home %}{{ page.title | escape }} · {% endunless %}{{ ui.site }}</title>
@@ -24,7 +25,7 @@
 <div class="shell">
   <aside class="side" aria-label="{{ ui.chapters }}">
     <div class="side-top">
-      <a class="brand" href="{{ home.url | relative_url }}"><span class="mark" aria-hidden="true"><i></i><b></b></span><span>Remibot<small>{{ ui.handbook }}</small></span></a>
+      <a class="brand" href="{{ home.url | relative_url }}"><img class="brand-mark" src="{{ '/assets/remibot-r.svg' | relative_url }}" width="38" height="38" alt=""><span>Remibot<small>{{ ui.handbook }}</small></span></a>
       <button class="menu" type="button" aria-controls="side-body" aria-expanded="false" hidden>{{ ui.contents }}</button>
     </div>
     <div id="side-body">

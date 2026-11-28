@@ -4,7 +4,7 @@
 {% assign archive = guides | where: 'translation_key', 'semester-one' | first %}
 <div class="hero">
   <div class="hero-copy">
-    <h1><span class="home-icon" aria-hidden="true">{{ site.data.icons.pages.home }}</span>Remibot<span>{{ ui.handbook }}</span></h1>
+    <h1><img class="hero-mark" src="{{ '/assets/remibot-r.svg' | relative_url }}" width="64" height="64" alt="">Remibot<span>{{ ui.handbook }}</span></h1>
     <p>{{ ui.lead }}</p>
     <div class="actions"><a class="button primary" href="{{ quick.url | relative_url }}">{{ ui.quick }} →</a><a class="button" href="{{ atlas.url | relative_url }}">{{ atlas.title }}</a><a class="button" href="{{ board.url | relative_url }}">{{ board.title }}</a></div>
   </div>
@@ -17,6 +17,7 @@
   <a href="https://www.kit.edu/english/"><img class="kit" src="{{ '/assets/kit.png' | relative_url }}" alt="Karlsruhe Institute of Technology (KIT)"></a>
   <a href="https://www.imi.kit.edu/english/"><img class="imi" src="{{ '/assets/imi.png' | relative_url }}" alt="Institute for Information Management in Engineering (IMI)"></a>
   <a href="https://www.imi.kit.edu/english/4418.php"><img class="mairo" src="{{ '/assets/mairo.png' | relative_url }}" alt="Machine Intelligence and Robotics Lab (MaiRo)"></a>
+  <a class="people-jump" href="#contributors">{% if page.lang == 'en' %}Contributors{% else %}贡献者{% endif %}</a>
 </div>
 <dl class="specs">
   <div><dt>{{ ui.platform }}</dt><dd>{{ ui.axes }}</dd></div>
@@ -35,3 +36,5 @@
   {% endfor %}
   </div>
 </section>
+
+{% include contributors.html %}

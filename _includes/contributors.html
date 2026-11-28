@@ -1,0 +1,14 @@
+{% assign people = site.data.contributors %}
+{% assign cn = false %}{% if page.lang == 'zh-CN' %}{% assign cn = true %}{% endif %}
+<section class="contributors" aria-labelledby="contributors">
+  <h2 id="contributors">{% if cn %}贡献者{% else %}Contributors{% endif %}</h2>
+  <dl class="people-roles">
+    <div><dt>{% if cn %}主要贡献者{% else %}Lead contributor{% endif %}</dt><dd>{{ people.lead }}</dd></div>
+    <div><dt>{% if cn %}项目导师 · Tutor{% else %}Tutor{% endif %}</dt><dd>{{ people.tutor }}</dd></div>
+    <div><dt>{% if cn %}指导教授 · Supervisor{% else %}Supervisor{% endif %}</dt><dd>{{ people.supervisor }}</dd></div>
+  </dl>
+  <dl class="semester-teams">
+    <div><dt>{% if cn %}2026 夏季学期{% else %}Summer 2026{% endif %}</dt><dd>{{ people.summer_2026 | join: ' · ' }}<small>{% if cn %}课程合作方 E.G.O. 为原型零部件采购提供了资助。{% else %}Course partner E.G.O. funded procurement of prototype components.{% endif %} <a href="{{ archive.url | relative_url }}?page=66#report-reader">{% if cn %}报告致谢{% else %}Acknowledgements{% endif %}</a></small></dd></div>
+    <div><dt>{% if cn %}2026/27 冬季学期{% else %}Winter 2026/27{% endif %}</dt><dd>{{ people.winter_2026_27 | join: ' · ' }}</dd></div>
+  </dl>
+</section>

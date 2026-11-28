@@ -4,7 +4,6 @@ sections:
   Experiments: "🧪"
   Project: "📚"
 pages:
-  home: "🤖"
   quick-start: "🚀"
   git-workflow: "🌿"
   launch-profiles: "🎛️"
