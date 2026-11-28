@@ -1,0 +1,36 @@
+{% assign cards = site.data.references | where: 'category', include.category %}
+<div class="ref-grid">
+  {% for card in cards %}
+    <div class="ref-card">
+      <div class="ref-card-head">
+        {% if card.logo %}
+          {% capture artwork_label %}{{ card.title }} · {% if cn %}标志来源{% else %}Artwork source{% endif %}{% endcapture %}
+          <a href="{{ card.artwork_source }}" aria-label="{{ artwork_label | escape }}" title="{{ artwork_label | escape }}">
+            <img class="ref-logo" src="{{ card.logo | relative_url }}" alt="">
+          </a>
+        {% else %}
+          <span class="ref-abbr" aria-hidden="true">{{ card.abbr }}</span>
+        {% endif %}
+        {% if card.category == 'research' %}
+          <span class="ref-status">{% if cn %}待实机验证{% else %}Bench validation pending{% endif %}</span>
+        {% endif %}
+      </div>
+      <h3 id="{{ card.id }}">{{ card.title }}</h3>
+      <small>{{ card.credit }}</small>
+      <p>{% if cn %}{{ card.cn }}{% else %}{{ card.en }}{% endif %}</p>
+      <div class="ref-links">
+        {% for link in card.links %}
+          {% assign dest = link[2] %}{% assign prefix = dest | slice: 0 %}
+          {% if prefix == '@' %}
+            {% assign ref = dest | remove_first: '@' | split: '?' %}
+            {% assign key = ref[0] %}
+            {% assign chapter = site.pages | where: 'lang', page.lang | where: 'translation_key', key | first %}
+            {% assign dest = chapter.url | relative_url %}
+            {% if ref[1] %}{% assign dest = dest | append: '?page=' | append: ref[1] | append: '#report-reader' %}{% endif %}
+          {% endif %}
+          <a href="{{ dest }}">{% if cn %}{{ link[1] }}{% else %}{{ link[0] }}{% endif %}</a>
+        {% endfor %}
+      </div>
+    </div>
+  {% endfor %}
+</div>

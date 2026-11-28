@@ -1,14 +1,16 @@
 {% assign cn = false %}{% if page.lang == 'zh-CN' %}{% assign cn = true %}{% endif %}
-{% assign groups = 'used,explore' | split: ',' %}
-{% for group in groups %}
-<h2 id="{{ group }}">{% if group == 'used' %}{% if cn %}已使用的工具链{% else %}Tools used on Remibot{% endif %}{% else %}{% if cn %}正在探索的工作{% else %}Research we are exploring{% endif %}{% endif %}</h2>
-<div class="ref-grid">
-{% assign cards = site.data.references | where: 'group', group %}
-{% for card in cards %}
-<div class="ref-card"><small>{{ card.credit }}</small><h3 id="{{ card.id }}">{{ card.title }}</h3><p>{% if cn %}{{ card.cn }}{% else %}{{ card.en }}{% endif %}</p>
-<div class="ref-links">{% for link in card.links %}
-{% assign dest = link[2] %}{% assign prefix = dest | slice: 0 %}
-{% if prefix == '@' %}{% assign ref = dest | remove_first: '@' | split: '?' %}{% assign key = ref[0] %}{% assign chapter = site.pages | where: 'lang', page.lang | where: 'translation_key', key | first %}{% assign dest = chapter.url | relative_url %}{% if ref[1] %}{% assign dest = dest | append: '?page=' | append: ref[1] | append: '#report-reader' %}{% endif %}{% endif %}
-<a href="{{ dest }}">{% if cn %}{{ link[1] }}{% else %}{{ link[0] }}{% endif %}</a>{% endfor %}</div></div>
-{% endfor %}
-</div>{% endfor %}
+<nav class="reference-jumps" aria-label="{% if cn %}参考资料分类{% else %}Reference categories{% endif %}">
+  <a href="#used"><span aria-hidden="true">🧰</span> {% if cn %}软件与平台{% else %}Software &amp; platforms{% endif %}</a>
+  <a href="#explore"><span aria-hidden="true">📚</span> {% if cn %}研究工作{% else %}Research works{% endif %}</a>
+</nav>
+<section class="reference-section software" aria-labelledby="used">
+  <h2 id="used">{% if cn %}软件与平台{% else %}Software &amp; platforms{% endif %}</h2>
+  <p class="ref-subgroup">{% if cn %}机械设计与仿真{% else %}Mechanical design &amp; simulation{% endif %}</p>
+  {% include reference-cards.html category='design' %}
+  <p class="ref-subgroup">{% if cn %}运动规划与运行环境{% else %}Motion planning &amp; runtime{% endif %}</p>
+  {% include reference-cards.html category='runtime' %}
+</section>
+<section class="reference-section research" aria-labelledby="explore">
+  <h2 id="explore">{% if cn %}研究工作{% else %}Research works{% endif %}</h2>
+  {% include reference-cards.html category='research' %}
+</section>

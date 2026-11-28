@@ -1,7 +1,6 @@
 [
   {
     "id": "fusion",
-    "group": "used",
     "title": "Autodesk Fusion",
     "credit": "Autodesk",
     "en": "We model mechanical parts and assemblies in Fusion. Start here when changing joint housings, flange geometry or clearances before printing.",
@@ -17,11 +16,13 @@
         "本项目结构图",
         "@system-atlas"
       ]
-    ]
+    ],
+    "category": "design",
+    "logo": "/assets/references/fusion.webp",
+    "artwork_source": "https://www.autodesk.com/products/fusion-360/overview"
   },
   {
     "id": "matlab",
-    "group": "used",
     "title": "MATLAB",
     "credit": "MathWorks",
     "en": "The first-semester team scripted the cooktop geometry, sampled the reachable workspace and estimated joint torques in MATLAB. The report includes the actual scripts.",
@@ -37,11 +38,13 @@
         "原始脚本 · A.1",
         "@semester-one?69"
       ]
-    ]
+    ],
+    "category": "design",
+    "logo": "/assets/references/matlab.png",
+    "artwork_source": "https://github.com/mathworks/MATLAB-extension-for-vscode/blob/main/public/L-Membrane_RGB_128x128.png"
   },
   {
     "id": "rtb",
-    "group": "used",
     "title": "Robotics Toolbox for MATLAB",
     "credit": "Peter Corke",
     "en": "The MATLAB simulation uses Corke's RTB for the five-axis kinematic chain and inverse dynamics. Read the toolbox alongside the modelling assumptions in Appendix A.1.",
@@ -57,11 +60,12 @@
         "工具箱源码",
         "https://github.com/petercorke/robotics-toolbox-matlab"
       ]
-    ]
+    ],
+    "category": "design",
+    "abbr": "RTB"
   },
   {
     "id": "moveit",
-    "group": "used",
     "title": "MoveIt 2",
     "credit": "MoveIt community",
     "en": "MoveIt plans trajectories for the arm. Our trajectory bridge dispatches the planned waypoints before the mapper converts them to motor coordinates.",
@@ -77,11 +81,13 @@
         "本项目控制链",
         "@control-architecture"
       ]
-    ]
+    ],
+    "category": "runtime",
+    "logo": "/assets/references/moveit.png",
+    "artwork_source": "https://github.com/moveit/moveit2/blob/main/moveit_setup_assistant/graphics/moveit_logo.png"
   },
   {
     "id": "ros",
-    "group": "used",
     "title": "ROS 2 Humble",
     "credit": "Open Robotics · ROS community",
     "en": "The lab PC runs the ROS nodes for planning, encoder feedback and recording. Topic, service and action names in the handbook refer to this environment.",
@@ -97,11 +103,13 @@
         "标识来源",
         "https://github.com/openrobotics/artwork/blob/master/ros_logo.svg"
       ]
-    ]
+    ],
+    "category": "runtime",
+    "logo": "/assets/ros-mark.svg",
+    "artwork_source": "https://github.com/openrobotics/artwork/blob/master/ros_logo.svg"
   },
   {
     "id": "ubuntu",
-    "group": "used",
     "title": "Ubuntu 22.04 LTS",
     "credit": "Canonical · Ubuntu community",
     "en": "The lab host runs Jammy. It is the reference environment for the build commands and ROS 2 tests in this handbook.",
@@ -117,20 +125,27 @@
         "标识来源",
         "https://github.com/canonical/ubuntu-desktop-provision/blob/main/apps/ubuntu_bootstrap/assets/welcome/logo-light.svg"
       ]
-    ]
+    ],
+    "category": "runtime",
+    "logo": "/assets/ubuntu-mark.svg",
+    "artwork_source": "https://github.com/canonical/ubuntu-desktop-provision/blob/main/apps/ubuntu_bootstrap/assets/welcome/logo-light.svg"
   },
   {
     "id": "flexitac",
-    "group": "explore",
     "title": "FlexiTac",
     "credit": "Binghao Huang · Yunzhu Li",
-    "en": "An open-source tactile sensing project we are considering for the parallel gripper. We want to check fingertip fit, cable routing and how to timestamp touch alongside joint measurements. Remibot integration has yet to be tested.",
-    "cn": "平行夹爪正在参考的开源触觉传感工作。我们想优先验证指尖安装空间、走线方式，以及触觉与关节数据如何对时；项目尚未完成装机验证。",
+    "en": "This open-source tactile sensor is a candidate for the parallel gripper. We plan to check fingertip fit and cable routing, then align tactile samples with joint measurements.",
+    "cn": "团队正评估这项开源触觉传感方案能否用于平行夹爪。计划先检查指尖的安装空间和走线，再验证触觉采样与关节测量的时间对齐。",
     "links": [
       [
-        "Project & paper",
-        "项目与论文",
+        "Project",
+        "项目主页",
         "https://flexitac.github.io/"
+      ],
+      [
+        "Paper · arXiv",
+        "论文 · arXiv",
+        "https://arxiv.org/abs/2604.28156"
       ],
       [
         "Developer handbook",
@@ -142,6 +157,9 @@
         "硬件与固件",
         "https://github.com/FlexiTac/FlexiTac"
       ]
-    ]
+    ],
+    "category": "research",
+    "logo": "/assets/references/flexitac.svg",
+    "artwork_source": "https://github.com/FlexiTac/FlexiTac.github.io/blob/main/static/images/favicon.svg"
   }
 ]
