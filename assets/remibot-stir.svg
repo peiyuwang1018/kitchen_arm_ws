@@ -1,4 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120" role="img" aria-labelledby="title desc">
+  <view id="hero" viewBox="1 15 115 86"/>
   <title id="title">Remibot</title>
   <desc id="desc">A graphite robot arm holds an orange spoon inside a shallow pan.</desc>
   <!-- The post and reaching link meet at the outside of the pivot bore. -->

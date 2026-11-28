@@ -4,12 +4,15 @@
 {% assign archive = guides | where: 'translation_key', 'semester-one' | first %}
 <div class="hero">
   <div class="hero-copy">
-    <h1><img class="hero-mark" src="{{ '/assets/remibot-stir.svg' | relative_url }}" width="64" height="64" alt="">Remibot<span>{{ ui.handbook }}</span></h1>
+    <h1>
+      <span class="hero-title"><img class="hero-mark" src="{{ '/assets/remibot-stir.svg' | relative_url }}?v={{ site.github.build_revision }}#hero" width="115" height="86" alt="">Remibot</span>
+      <span class="hero-subtitle">{{ ui.handbook }}</span>
+    </h1>
     <p>{{ ui.lead }}</p>
     <div class="actions"><a class="button primary" href="{{ quick.url | relative_url }}">{{ ui.quick }} →</a><a class="button" href="{{ atlas.url | relative_url }}">{{ atlas.title }}</a><a class="button" href="{{ board.url | relative_url }}">{{ board.title }}</a></div>
   </div>
   <figure class="assembly">
-    <img src="{{ '/assets/five-axis-arm.png' | relative_url }}?pose=monochrome" width="850" height="656" alt="{{ ui.cadAlt }}">
+    <img src="{{ '/assets/five-axis-arm.png' | relative_url }}?pose=reclined" width="850" height="655" alt="{{ ui.cadAlt }}">
     <figcaption>{{ ui.cad }} <span aria-hidden="true">/</span> CAD</figcaption>
   </figure>
 </div>

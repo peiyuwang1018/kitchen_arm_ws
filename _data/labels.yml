@@ -22,7 +22,7 @@ en:
   quick: Quick start
   resources: Hardware resources
   cad: Five-axis assembly
-  cadAlt: Five-axis Remibot CAD assembly with a black upper arm and a white forearm
+  cadAlt: Five-axis Remibot CAD assembly with the black upper arm leaning back and the white forearm extending forward
   platform: Platform
   axes: 5-DoF serial arm
   host: Lab computer
@@ -55,7 +55,7 @@ zh-CN:
   quick: 快速开始
   resources: 硬件资料
   cad: 五轴机械臂总成
-  cadAlt: 五轴 Remibot 的 CAD 总成，黑色大臂向上抬起，白色小臂向前伸展
+  cadAlt: 五轴 Remibot 的 CAD 总成，黑色大臂向后倾斜，白色小臂向前伸展
   platform: 硬件平台
   axes: 五自由度串联臂
   host: 实验室上位机

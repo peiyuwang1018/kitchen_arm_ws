@@ -128,10 +128,8 @@ html:has(.board-page) { overflow-y:scroll; scrollbar-gutter:stable; }
 .ref-status { color:#365d4c; font-size:13px; }
 @media(max-width:600px) { .stack-spec dd { flex-wrap:wrap; }.stack-spec dd img { max-width:55%; height:17px; } }
 
-.hero-mark { display:inline-block; width:.9em; height:.9em; margin-right:.13em; vertical-align:-.025em; }
 @media (min-width:561px) {
-  .hero { align-items:start; }
-  .assembly { margin-block-start:clamp(7px,.85vw,12px); }
+  .assembly { margin-block-start: calc(var(--title-size) * .105); }
 }
 .site-credit { margin-inline-start:auto; display:flex; align-items:baseline; flex-wrap:wrap; gap:3px 14px; font-size:14px; line-height:1.5; color:var(--muted); }
 .site-credit strong { font-weight:600; color:var(--ink); }

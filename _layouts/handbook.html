@@ -15,7 +15,7 @@
   <meta name="description" content="{{ page.summary | default: ui.lead | escape }}">
   <title>{% unless page.home %}{{ page.title | escape }} · {% endunless %}{{ ui.site }}</title>
   {% for alt in translations %}<link rel="alternate" hreflang="{{ alt.lang }}" href="{{ alt.url | absolute_url }}">{% endfor %}
-  <link rel="stylesheet" href="{{ '/assets/handbook.css' | relative_url }}">
+  <link rel="stylesheet" href="{{ '/assets/handbook.css' | relative_url }}?v={{ site.github.build_revision }}">
   <link rel="stylesheet" href="{{ '/assets/project.css' | relative_url }}?v={{ site.github.build_revision }}">
   <script src="{{ '/assets/portal.js' | relative_url }}" defer></script>
   {% if page.widget %}<script src="{{ '/assets/' | append: page.widget | append: '.js' | relative_url }}?v={{ site.github.build_revision }}" defer></script>{% endif %}
