@@ -65,14 +65,15 @@ branch=lab/my-change
 git switch -c "$branch" origin/main
 # Edit and review the file.
 git diff
-read -r -p "Edited file path: " changed_file
+printf "Edited file path: "
+IFS= read -r changed_file
 git add -- "$changed_file"
 git commit -m "Describe the change"
 git push -u origin "$branch"
 git rev-parse --short HEAD
 ```
 
-The first recording change lives on `lab/tracking-recordings`. On the **Ubuntu PC**, start from a clean checkout. The first switch automatically tracks the fetched branch. On subsequent visits, the same command selects the existing local branch.
+The first recording change lives on `lab/tracking-recordings`, commit `9231eb9`. On the **Ubuntu PC**, start from a clean checkout. The first switch automatically tracks the fetched branch. On subsequent visits, the same command selects the existing local branch.
 
 ```bash
 cd ~/kitchen_arm_ws
@@ -87,6 +88,21 @@ source install/setup.bash
 ```
 
 Compare the short SHA with the Mac. Record it with the test outcome. If `git status -sb` lists edited calibration or source files, inspect them with `git diff` before switching. Use `git switch main` to return to the course baseline on a clean tree, rebuild and start a new sourced shell before the next test.
+
+**Publish a handbook edit.** The site builds from the `gh-pages` branch. A separate checkout lets you edit the page while keeping the code checkout on its experiment branch. From the code checkout, create the handbook worktree once:
+
+```bash
+git fetch origin
+git worktree add ../remibot-handbook gh-pages
+cd ../remibot-handbook
+# Edit index.md, then review just that file.
+git diff -- index.md
+git add index.md
+git commit -m "Update the lab handbook"
+git push origin gh-pages
+```
+
+[View repository Actions](https://github.com/peiyuwang1018/kitchen_arm_ws/actions).
 
 ## Launch profiles
 
@@ -159,13 +175,36 @@ ros2 bag record -o "tracking_$(date +%Y%m%d_%H%M%S)" /arm/joint_targets /joint_s
 
 The [tracking recording change](https://github.com/peiyuwang1018/kitchen_arm_ws/tree/lab/tracking-recordings) adds the arm's dispatched joint targets to MCAP and writes the latest target observed within the segment to each measured row (`joint1_ref` and so on). A blank reference means the recorder has not seen a target for that joint in this segment. The command topic is upstream of the CAN mapper. Encoder feedback and physical task success still need separate checks.
 
-Use the same start/end services and analysis command above. Open a manual segment before the first goal and leave it open for settling. The analyzer reads five- and six-joint tables, including older five-axis segments. To exercise a **six-axis recording in simulation** on a separate ROS domain, run the recorder once, in a graph with a six-joint test publisher and no other recorder:
+Use the same start/end services and analysis command above. Open a manual segment before the first goal and leave it open for settling. The analyzer reads five- and six-joint tables, including older five-axis segments. To test a six-axis recording on the Ubuntu PC without starting a driver, use two Bash terminals. In **both**, work from the updated branch, source Humble and the built workspace, then set the same unused local ROS domain:
 
 ```bash
-ros2 run remibot_console data_recorder --ros-args -p arm_dof:=6
+cd ~/kitchen_arm_ws
+source /opt/ros/humble/setup.bash
+source install/setup.bash
+export ROS_LOCALHOST_ONLY=1 ROS_DOMAIN_ID=71
 ```
 
-The bench uses the default value of five. The six-axis recorder option changes the data schema only. Hardware commissioning still requires the wrist model and verified drive mapping.
+**Terminal A** runs only the recorder. Remap its inputs to dedicated test topic names.
+
+```bash
+ros2 run remibot_console data_recorder --ros-args -p arm_dof:=6 \
+  -p output_dir:="$PWD/data/recordings" \
+  -r /arm/joint_targets:=/handbook_test/targets \
+  -r /joint_states:=/handbook_test/measured
+```
+
+**Terminal B** sends two labeled synthetic messages on those test topics. Check that the start and end services each return success.
+
+```bash
+ros2 service call /remibot/recording/start_segment std_srvs/srv/Trigger '{}'
+ros2 topic pub --once /handbook_test/targets sensor_msgs/msg/JointState \
+  "{name: ['joint6'], position: [0.20]}"
+ros2 topic pub --once /handbook_test/measured sensor_msgs/msg/JointState \
+  "{name: ['joint6'], position: [0.15]}"
+ros2 service call /remibot/recording/end_segment std_srvs/srv/Trigger '{}'
+```
+
+Analyze the new segment. For this injected sample, joint 6 should have a target of 0.20 rad, a measured value of 0.15 rad and an RMS error of 0.05 rad. The other joint readings are missing. The five-axis bench uses the default `arm_dof:=5`. Hardware commissioning still requires the wrist model and verified drive mapping.
 
 ## Experiment roadmap
 
