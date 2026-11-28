@@ -58,7 +58,7 @@ h1, h2, h3 { color: var(--ink); line-height: 1.18; text-wrap: balance; }
 .hero { --title-size: clamp(50px,5.8vw,86px); display: grid; grid-template-columns: 1.08fr 1fr; gap: clamp(20px,3.1vw,50px); align-items: start; }
 .hero h1 { margin: 0; font-weight: 740; font-size: var(--title-size); letter-spacing: -.075em; line-height: .99; }
 .hero-title { display: flex; align-items: center; gap: .16em; }
-.hero-mark { display: block; width: auto; height: .76em; flex: none; transform: translateY(-.03em); }
+.hero-mark { display: block; width: calc(.76em * 115 / 86); height: .76em; flex: none; }
 .hero-subtitle { display: block; color: var(--body); font-size: clamp(23px,2.5vw,37px); font-weight: 560; letter-spacing: -.04em; margin-top: 11px; }
 .hero-copy p { max-width: 43ch; margin: 17px 0 20px; color: var(--muted); line-height: 1.55; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
