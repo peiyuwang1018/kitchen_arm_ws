@@ -94,14 +94,13 @@ ROS2 launch 使用系统解释器（`/usr/bin/python3`）启动操作台，因�
 
 ### Profiles（启动配置）
 
-profile 用于按当前运行或调试任务选择一整套进程。Iteration 3b-demo 的
-`hardware` profile 会启动 lift driver 与 state manager；其他 profile 继续保持各自的隔离行为。
+profile 用于按当前运行或调试任务选择一整套进程。`hardware` profile 会启动 state manager；
+其他 profile 继续保持各自的隔离行为。五轴基线没有升降柱，任何 profile 都不再启动升降驱动。
 
 | Profile | 适用场景 |
 |---|---|
-| `hardware` | 完整 3b-demo 链路：ROS2 状态 GUI、lift driver、state manager、录制、手柄、MoveIt 与 CANdle 实体机械臂。 |
+| `hardware` | 完整演示链路：ROS2 状态 GUI、state manager、录制、手柄、MoveIt 与 CANdle 实体机械臂。 |
 | `sim` | 不连接 CANdle，使用 MoveIt fake hardware 和 ROS2 GUI 做仿真。 |
-| `lift-only` | 旧版隔离 profile，仅保留 ROS2 GUI、手柄与录制，不启动 3b-demo state manager。 |
 | `arm-inspect` | 启动 CANdle、电机初始化和只读 ROS2 GUI，不启动运动 mapper，用于硬件检查。 |
 | `ui-dev` | 无 ROS graph、无硬件的纯 mock GUI 与状态流程开发模式。 |
 | `hardware-legacy` | 不启动 GUI 和 recorder，保留原有硬件、MoveIt 与手柄链路。 |
@@ -112,7 +111,6 @@ profile 用于按当前运行或调试任务选择一整套进程。Iteration 3b
 ```bash
 ./start_kitchen_arm.sh hardware
 ./start_kitchen_arm.sh sim
-./start_kitchen_arm.sh lift-only
 ./start_kitchen_arm.sh arm-inspect
 ./start_kitchen_arm.sh ui-dev
 ./start_kitchen_arm.sh hardware-legacy
@@ -135,13 +133,16 @@ ros2 launch remibot_bringup kitchen_arm_system.launch.py \
 
 ### Demo Setup（演示配置）
 
-实体演示使用真实状态后端，因此需要 motor workspace、修复完成的机械臂、Arduino
-升降柱控制器和手柄。在执行任何实体运动前，必须在
-`src/remibot_bringup/config/poses.yaml` 中实测 `poses.safe_lifting`，并把
-`calibrated` 改为 `true`。`prep` 是原来的 `safe_height` 工作姿态，不得把它当成新的
-升降专用收纳姿态 `safe_lifting`。校准标志为 false 时，state manager 会按安全原则拒绝启动。
+实体演示使用真实状态后端，因此需要 motor workspace、五轴机械臂和手柄。状态机第二层为
 
-修改校准值后重新编译，确保 install 目录中的配置同步更新：
+`BOOT → WAITING_MANUAL_INIT → CALIBRATING → STOWED ⇄ READY`
+
+手动初始化时机械臂位于 URDF home 姿态并完成编码器归零，因此校准结束即进入 `STOWED`
+（机械臂在 home，READY 子状态禁用）。**Enter Working** 直接进入 `READY`，不产生运动；
+**Stow** 先经 `MOVING_TO_HOME` 回到 home 再进入 `STOWED`。搅拌中请求 Stow 会等当前一圈
+结束再执行。`poses.yaml` 只定义 `home`、`prep` 和 `over_pot`。
+
+修改姿态后重新编译，确保 install 目录中的配置同步更新：
 
 ```bash
 source /opt/ros/${ROS_DISTRO:-humble}/setup.bash
@@ -156,26 +157,27 @@ source install/setup.bash
 ./start_kitchen_arm.sh hardware
 ```
 
-也可以直接启动同一个 ROS2 profile，并按需指定升降柱串口：
+也可以直接启动同一个 ROS2 profile：
 
 ```bash
-ros2 launch remibot_bringup kitchen_arm_system.launch.py \
-  profile:=hardware lift_serial_port:=/dev/ttyACM0
+ros2 launch remibot_bringup kitchen_arm_system.launch.py profile:=hardware
 ```
 
 操作流程应为 **Initialize → Enter Working → Prep → Over Pot → Stir → Stow**。
-state manager 会在电机、升降柱、MoveIt 和手柄依赖之后启动，GUI 使用
-`--backend ros2_state`。现场可用以下话题确认 transient 系统状态与升降柱实时反馈：
+state manager 会在电机、MoveIt 和手柄依赖之后启动，GUI 使用 `--backend ros2_state`。
+现场可用以下话题确认系统状态与实测反馈健康：
 
 ```bash
 ros2 topic echo /remibot/system_state
-ros2 topic echo /lift/state
-ros2 topic echo /lift/events
+ros2 topic echo /arm/feedback_status
 ```
 
-`allow_uncalibrated:=true` 只允许用于软件或 dry-run 验证，绝不能用它放行实体运动。
-完整校准清单、演示走查和 ESTOP 行为见
-[`docs/iteration3b_demo_summary.md`](docs/iteration3b_demo_summary.md)。
+`arm_feedback_bridge.py` 会在 `/joint_states` 中发布关节侧力矩
+（`tau_joint = direction × tau_act / gear_ratio`），并在 `/arm/feedback_status` 发布 JSON
+健康摘要（`ok`、`missing`、`stale`、`all_zero`）。操作台在 **System State → Feedback and
+Torque** 中同时显示二者和离线重力模型的保持力矩；**History** 页可开始/结束录制片段、
+保存片段备注并运行 `gravity_replay.py`。原演示走查与 ESTOP 行为见
+[`docs/iteration3b_demo_summary.md`](docs/iteration3b_demo_summary.md)，其中的升降步骤已不适用。
 
 ### 数据录制
 

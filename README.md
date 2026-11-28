@@ -100,14 +100,14 @@ optional package, the console remains usable with its fallback visualization.
 ### Profiles
 
 The bringup profile selects a complete process set for the current operation
-or debugging task. The Iteration 3b-demo `hardware` profile starts the lift
-driver and state manager; the other profiles retain their isolated behavior.
+or debugging task. The `hardware` profile starts the state manager; the other
+profiles retain their isolated behavior. The five-axis baseline has no lift
+column, so no profile starts a lift driver.
 
 | Profile | Use case |
 |---|---|
-| `hardware` | Full 3b-demo stack: ROS2 state console, lift driver, state manager, recording, joystick, MoveIt, and physical CANdle arm. |
+| `hardware` | Full demo stack: ROS2 state console, state manager, recording, joystick, MoveIt, and physical CANdle arm. |
 | `sim` | MoveIt fake-hardware simulation with the ROS2 GUI and no CANdle. |
-| `lift-only` | Legacy isolated ROS2 GUI, joystick, and recorder profile; it does not start the 3b-demo state manager. |
 | `arm-inspect` | CANdle, motor initialization, and read-only ROS2 GUI for hardware inspection without motion mapping. |
 | `ui-dev` | Pure mock GUI and state workflow development with no ROS graph or hardware. |
 | `hardware-legacy` | Original hardware, MoveIt, and joystick path without the GUI or recorder. |
@@ -118,7 +118,6 @@ Launch a profile in tmux:
 ```bash
 ./start_kitchen_arm.sh hardware
 ./start_kitchen_arm.sh sim
-./start_kitchen_arm.sh lift-only
 ./start_kitchen_arm.sh arm-inspect
 ./start_kitchen_arm.sh ui-dev
 ./start_kitchen_arm.sh hardware-legacy
@@ -145,14 +144,18 @@ apply the same safe rendering environment automatically.
 ### Demo Setup
 
 The hardware demo uses the real state backend and therefore requires the motor
-workspace, repaired arm, Arduino lift controller, and joystick. Before any real
-motion, physically measure `poses.safe_lifting` in
-`src/remibot_bringup/config/poses.yaml` and set its `calibrated` flag to
-`true`. `prep` is the former `safe_height` working pose; it is not a substitute
-for the new lift-only `safe_lifting` stow pose. The state manager fails closed
-while that calibration flag is false.
+workspace, the five-axis arm and the joystick. Layer 2 of the state machine is
 
-Build after changing the calibration so the installed configuration is current:
+`BOOT → WAITING_MANUAL_INIT → CALIBRATING → STOWED ⇄ READY`
+
+Manual initialization zeroes the encoders with the arm at the URDF home pose,
+so calibration ends in `STOWED` (arm at home, READY substates disabled).
+**Enter Working** moves to `READY` without motion; **Stow** routes through
+`MOVING_TO_HOME` before returning to `STOWED`. A stow requested while stirring
+waits for the current rotation to finish. `poses.yaml` defines `home`, `prep`
+and `over_pot`.
+
+Build after changing a pose so the installed configuration is current:
 
 ```bash
 source /opt/ros/${ROS_DISTRO:-humble}/setup.bash
@@ -167,29 +170,30 @@ Launch the complete demo in tmux:
 ./start_kitchen_arm.sh hardware
 ```
 
-Or launch the same profile directly, optionally selecting the lift serial port:
+Or launch the same profile directly:
 
 ```bash
-ros2 launch remibot_bringup kitchen_arm_system.launch.py \
-  profile:=hardware lift_serial_port:=/dev/ttyACM0
+ros2 launch remibot_bringup kitchen_arm_system.launch.py profile:=hardware
 ```
 
 The expected operator flow is **Initialize → Enter Working → Prep → Over Pot →
-Stir → Stow**. The state manager starts after the motor, lift, MoveIt, and
-joystick dependencies and the GUI uses `--backend ros2_state`. During setup,
-these topics are useful for confirming the transient system state and live lift
-feedback:
+Stir → Stow**. The state manager starts after the motor, MoveIt and joystick
+dependencies and the GUI uses `--backend ros2_state`. During setup, these
+topics confirm the system state and measured-feedback health:
 
 ```bash
 ros2 topic echo /remibot/system_state
-ros2 topic echo /lift/state
-ros2 topic echo /lift/events
+ros2 topic echo /arm/feedback_status
 ```
 
-`allow_uncalibrated:=true` exists only for software/dry-run validation. Never
-use it to authorize hardware motion. See
+`arm_feedback_bridge.py` publishes joint-side effort on `/joint_states`
+(`tau_joint = direction × tau_act / gear_ratio`) and a JSON health summary
+(`ok`, `missing`, `stale`, `all_zero`) on `/arm/feedback_status`. The console
+shows both in **System State → Feedback and Torque**, next to the offline
+gravity-model holding torque. The **History** tab starts and ends recorder
+segments, saves segment notes and runs `gravity_replay.py`. See
 [`docs/iteration3b_demo_summary.md`](docs/iteration3b_demo_summary.md) for the
-calibration checklist, full demo walkthrough, and ESTOP behavior.
+original demo walkthrough and ESTOP behavior; its lift steps no longer apply.
 
 ### Data Recording
 
