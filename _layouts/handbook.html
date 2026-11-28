@@ -3,6 +3,7 @@
 {% assign editions = site.pages | where: 'layout', 'handbook' %}
 {% assign localized = editions | where: 'lang', page.lang %}
 {% assign home = localized | where: 'home', true | first %}
+{% capture home_label %}<span aria-hidden="true">🏠</span> {{ ui.home }}{% endcapture %}
 {% assign guides = localized | where_exp: 'p', 'p.nav_order != nil' | sort: 'nav_order' %}
 {% assign translations = editions | where: 'translation_key', page.translation_key | sort: 'lang' %}
 <html lang="{{ page.lang }}">
@@ -35,7 +36,7 @@
         <div class="results" hidden><span class="count" role="status"></span><ul></ul></div>
       </div>
       <nav aria-label="{{ ui.chapters }}">
-        <a class="nav-item" href="{{ home.url | relative_url }}"{% if page.home %} aria-current="page"{% endif %}>{{ ui.home }}</a>
+        <a class="nav-item" href="{{ home.url | relative_url }}"{% if page.home %} aria-current="page"{% endif %}>{{ home_label }}</a>
         {% for group in ui.sections %}
         <div class="nav-group">{% assign section_key = group[0] %}<div class="group-label"><span aria-hidden="true">{{ site.data.icons.sections[section_key] }}</span>{{ group[1] }}</div>
           {% for item in guides %}{% if item.section == group[0] %}
@@ -48,7 +49,7 @@
   </aside>
   <div class="reading">
     <header class="top">
-      <div class="crumb"><a href="{{ home.url | relative_url }}">{{ ui.handbook }}</a><span aria-hidden="true">/</span>{{ ui.sections[page.section] | default: ui.home }}</div>
+      <div class="crumb"><a href="{{ home.url | relative_url }}">{{ ui.handbook }}</a><span aria-hidden="true">/</span><span>{% if page.home %}{{ home_label }}{% else %}{{ ui.sections[page.section] }}{% endif %}</span></div>
       <div class="tools"><nav class="languages" aria-label="{{ ui.language }}">{% for alt in translations %}<a lang="{{ alt.lang }}" hreflang="{{ alt.lang }}" href="{{ alt.url | relative_url }}"{% if alt.lang == page.lang %} aria-current="page"{% endif %}>{% if alt.lang == 'en' %}EN{% else %}中文{% endif %}</a>{% endfor %}</nav><a class="repository" href="{{ site.repo_url }}">GitHub ↗</a></div>
     </header>
     <main id="main" tabindex="-1"{% if page.widget %} class="widget-page {{ page.widget }}-page"{% endif %}>

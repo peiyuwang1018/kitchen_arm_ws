@@ -1,6 +1,6 @@
 ---
 layout: handbook
-title: 总览
+title: 首页
 home: true
 lang: zh-CN
 translation_key: home
