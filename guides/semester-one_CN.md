@@ -5,11 +5,13 @@ translation_key: semester-one
 title: 第一学期项目回顾
 summary: 2026 夏季学期 · CAD Engineering Project for Intelligent Systems。一个收进灶台吸风槽的五轴机械臂，从第一张装配图到空锅搅拌实机演示。
 section: Project
+widget: report
 nav_order: 9
 permalink: /guides/semester-one_CN/
 ---
 
-[机械设计](#mechanics) · [电控与感知](#controls) · [实机结果](#results)
+{% include report-intro.html %}
+
 
 设计的起点是厨房里两个互相牵制的尺寸。做饭时，腕部要够到炉面上的锅；收纳时，整个机构要折回约 80 mm 宽的吸风槽。团队把问题拆成三个子系统：折叠式机械臂、可拆换的厨具，以及把整机升出或降回台面的升降机构。
 
@@ -86,3 +88,5 @@ Ubuntu 22.04 上的控制台或手柄发起任务，MoveIt 2 生成轨迹。轨�
 验收表有 65 项子要求。剔除 4 项附加要求后，61 项中有 **39 项达成、18 项部分达成、4 项未达成**。其中 FR‑7.4 记录了当时未采购实体安全开关；现台架上的实体急停须在新一轮实验前重新确认。下一学期可以从同一条关节轨迹开始，保存目标、实测值、软件版本和装配状态，为六轴改造建立可比较的基线。[实验路线图](../experiment-roadmap_CN/)
 
 **原始报告**　《Remibot: A Compact Kitchen Assistant Robotic Arm Integrated into an Induction Stove》，Group 5。作者为 Yanjun Lai、Rahadyan Muhammad、Katia Schmidlin、Peiyu Wang，指导教师为 Björn-Felix Dettmar。配图均来自该报告；点图可查看大图。
+
+{% include report-reader.html %}

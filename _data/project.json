@@ -1,0 +1,446 @@
+{
+  "phases": [
+    [
+      "Hardware upgrade",
+      "硬件升级"
+    ],
+    [
+      "Build and reproduce",
+      "装配与基线复现"
+    ],
+    [
+      "Application experiment",
+      "应用实验"
+    ]
+  ],
+  "lanes": [
+    [
+      "Reading & discussion",
+      "论文阅读与讨论"
+    ],
+    [
+      "Mechanical design",
+      "机械结构"
+    ],
+    [
+      "Electrical hardware",
+      "电气硬件"
+    ],
+    [
+      "Software & algorithms",
+      "软件与算法"
+    ],
+    [
+      "Integration & testing",
+      "集成与测试"
+    ]
+  ],
+  "tasks": [
+    {
+      "id": "interaction",
+      "lane": 0,
+      "phase": 0,
+      "title": [
+        "Read human–robot interaction papers",
+        "讨论人机交互论文"
+      ],
+      "owners": [
+        "P"
+      ],
+      "depends": [],
+      "dates": null,
+      "branch": null,
+      "status": "planned",
+      "detail": [
+        "Choose a manipulation question and record how a successful trial will be scored.",
+        "选定一个操作问题，写下单次试验如何判定成功。"
+      ]
+    },
+    {
+      "id": "arm-design",
+      "lane": 1,
+      "phase": 0,
+      "title": [
+        "Redesign the six-axis arm",
+        "六轴结构设计"
+      ],
+      "owners": [
+        "P"
+      ],
+      "depends": [],
+      "dates": null,
+      "branch": null,
+      "status": "planned",
+      "detail": [
+        "Capture the joint sequence, interfaces and CAD revision before printing.",
+        "打印前记录关节顺序、机械接口与 CAD 版本。"
+      ]
+    },
+    {
+      "id": "printing",
+      "lane": 1,
+      "phase": 1,
+      "title": [
+        "Print arm components",
+        "打印机械臂零件"
+      ],
+      "owners": [
+        "M"
+      ],
+      "depends": [
+        "arm-design"
+      ],
+      "dates": null,
+      "branch": null,
+      "status": "planned",
+      "detail": [
+        "Use the released arm CAD revision and record the printed set.",
+        "按已确定的 CAD 版本打印，并记录零件批次。"
+      ]
+    },
+    {
+      "id": "gripper",
+      "lane": 1,
+      "phase": 0,
+      "title": [
+        "Select and design the gripper",
+        "夹爪选型与设计"
+      ],
+      "owners": [
+        "P"
+      ],
+      "depends": [],
+      "dates": null,
+      "branch": null,
+      "status": "planned",
+      "detail": [
+        "Check flange, payload, travel and cable routing. Model selection is open.",
+        "核对法兰、负载、行程与线束空间。具体型号待定。"
+      ]
+    },
+    {
+      "id": "print-grip",
+      "lane": 1,
+      "phase": 1,
+      "title": [
+        "Print gripper components",
+        "打印夹爪零件"
+      ],
+      "owners": [
+        "M"
+      ],
+      "depends": [
+        "gripper"
+      ],
+      "dates": null,
+      "branch": null,
+      "status": "planned",
+      "detail": [
+        "Confirm which gripper parts need printing once the design is selected.",
+        "夹爪定型后确认需打印的零件。"
+      ]
+    },
+    {
+      "id": "fixture",
+      "lane": 1,
+      "phase": 0,
+      "title": [
+        "Prepare mounting fixtures",
+        "准备安装与固定件"
+      ],
+      "owners": [
+        "J",
+        "M"
+      ],
+      "depends": [],
+      "dates": null,
+      "branch": null,
+      "status": "planned",
+      "detail": [
+        "List mounting features and fasteners for the rebuild.",
+        "整理改装所需的固定接口与紧固件。"
+      ]
+    },
+    {
+      "id": "purchase",
+      "lane": 1,
+      "phase": 1,
+      "title": [
+        "Source mounting hardware",
+        "采购固定件"
+      ],
+      "owners": [],
+      "depends": [
+        "fixture"
+      ],
+      "dates": null,
+      "branch": null,
+      "status": "planned",
+      "detail": [
+        "Purchase list and quantities depend on the fixture design.",
+        "采购清单和数量取决于固定件方案。"
+      ]
+    },
+    {
+      "id": "tactile",
+      "lane": 2,
+      "phase": 1,
+      "title": [
+        "Evaluate FlexiTac integration",
+        "评估 FlexiTac 触觉集成"
+      ],
+      "owners": [
+        "J"
+      ],
+      "depends": [
+        "gripper"
+      ],
+      "dates": null,
+      "branch": null,
+      "status": "planned",
+      "detail": [
+        "Check fingertip geometry and the observations available to a learning policy.",
+        "检查指尖空间，明确策略可以采集哪些触觉观测。"
+      ]
+    },
+    {
+      "id": "stop",
+      "lane": 2,
+      "phase": 0,
+      "title": [
+        "Locate the physical E-stop",
+        "确认实体急停"
+      ],
+      "owners": [],
+      "depends": [],
+      "dates": [
+        "2026-11-28",
+        "2026-11-29"
+      ],
+      "branch": null,
+      "status": "planned",
+      "detail": [
+        "Record whether a physical stop is installed and what it disconnects. The course report left FR-7.4 open.",
+        "记录现场是否装有实体急停、它能切断哪些回路。报告中的 FR-7.4 当时尚未达成。"
+      ]
+    },
+    {
+      "id": "console",
+      "lane": 3,
+      "phase": 0,
+      "title": [
+        "Test the operator console",
+        "测试上位机控制台"
+      ],
+      "owners": [
+        "P"
+      ],
+      "depends": [],
+      "dates": [
+        "2026-11-28",
+        "2026-11-29"
+      ],
+      "branch": "main",
+      "status": "planned",
+      "detail": [
+        "Record the checkout and the functions exercised on the existing five-axis platform.",
+        "在现有五轴平台上记录测试版本和实际检查的功能。"
+      ]
+    },
+    {
+      "id": "recorder",
+      "lane": 3,
+      "phase": 0,
+      "title": [
+        "Track commanded joint references",
+        "记录下发关节目标"
+      ],
+      "owners": [],
+      "depends": [],
+      "dates": [
+        "2026-11-28",
+        "2026-11-28"
+      ],
+      "branch": "lab/tracking-recordings",
+      "status": "done",
+      "detail": [
+        "Recorder support was committed. The hardware trial is tracked separately.",
+        "记录器改动已提交，实机试验单独跟踪。"
+      ]
+    },
+    {
+      "id": "six-sw",
+      "lane": 3,
+      "phase": 0,
+      "title": [
+        "Adapt control and recording to six axes",
+        "适配六轴控制与录制"
+      ],
+      "owners": [],
+      "depends": [
+        "arm-design",
+        "recorder"
+      ],
+      "dates": null,
+      "branch": "lab/tracking-recordings",
+      "status": "planned",
+      "detail": [
+        "Match joint order, limits and calibration to the chosen hardware, then verify the resulting recordings.",
+        "按最终硬件核对关节顺序、限位和标定，再检查录制结果。"
+      ]
+    },
+    {
+      "id": "bench",
+      "lane": 4,
+      "phase": 0,
+      "title": [
+        "Capture the five-axis baseline",
+        "记录拆机前五轴基线"
+      ],
+      "owners": [],
+      "depends": [
+        "stop",
+        "recorder"
+      ],
+      "dates": [
+        "2026-11-28",
+        "2026-11-29"
+      ],
+      "branch": "lab/tracking-recordings",
+      "status": "planned",
+      "detail": [
+        "Save target and measured joints, timestamps and the tested commit before disassembly.",
+        "拆机前保存目标和实测关节、时间戳与被测提交。"
+      ]
+    },
+    {
+      "id": "rebuild",
+      "lane": 4,
+      "phase": 1,
+      "title": [
+        "Assemble and check six axes",
+        "六轴装配与联调"
+      ],
+      "owners": [],
+      "depends": [
+        "printing",
+        "purchase",
+        "six-sw",
+        "bench"
+      ],
+      "dates": [
+        "2026-11-30",
+        "2026-12-06"
+      ],
+      "branch": null,
+      "status": "planned",
+      "detail": [
+        "Tentative rebuild window; mark complete after physical assembly and joint checks.",
+        "改装时间为暂定窗口，待实物装配及逐轴检查后登记完成。"
+      ]
+    },
+    {
+      "id": "reproduce",
+      "lane": 3,
+      "phase": 1,
+      "title": [
+        "Reproduce a manipulation baseline",
+        "复现操作策略基线"
+      ],
+      "owners": [],
+      "depends": [
+        "rebuild",
+        "print-grip"
+      ],
+      "dates": null,
+      "branch": null,
+      "status": "planned",
+      "detail": [
+        "Record demonstrations for one task and evaluate a baseline policy on held-out trials.",
+        "为一个任务录制示范，并在独立试次上评估基线策略。"
+      ]
+    },
+    {
+      "id": "experiment",
+      "lane": 4,
+      "phase": 2,
+      "title": [
+        "Run a controlled task comparison",
+        "运行任务对照实验"
+      ],
+      "owners": [],
+      "depends": [
+        "interaction",
+        "reproduce"
+      ],
+      "dates": null,
+      "branch": null,
+      "status": "planned",
+      "detail": [
+        "Define the comparison, split and success metric before collecting the evaluation trials.",
+        "采集评测试次前确定对照条件、数据划分与成功指标。"
+      ]
+    },
+    {
+      "id": "analysis",
+      "lane": 0,
+      "phase": 2,
+      "title": [
+        "Review results and paper scope",
+        "复盘结果与论文范围"
+      ],
+      "owners": [],
+      "depends": [
+        "experiment"
+      ],
+      "dates": null,
+      "branch": null,
+      "status": "planned",
+      "detail": [
+        "Use trial outcomes and failure examples to decide which claims the data support.",
+        "结合试验结果和失败样例，确定数据能支持哪些论文结论。"
+      ]
+    }
+  ],
+  "log": [
+    {
+      "date": "2026-11-28",
+      "title": [
+        "Course report archived",
+        "课程报告归档"
+      ],
+      "note": [
+        "Published the original 96-page PDF as a versioned release.",
+        "已通过 GitHub Release 发布 96 页原版 PDF。"
+      ],
+      "branch": "gh-pages",
+      "url": "/releases/tag/course-report-ss2026"
+    },
+    {
+      "date": "2026-11-28",
+      "title": [
+        "Tracking recorder committed",
+        "关节跟踪记录器已提交"
+      ],
+      "note": [
+        "Added logging of dispatched joint references for five- and six-axis analysis. Physical validation remains on the board.",
+        "已加入五轴与六轴的下发目标记录功能，实机验证仍列在任务板中。"
+      ],
+      "branch": "lab/tracking-recordings",
+      "url": "/commit/9231eb9"
+    },
+    {
+      "date": "2026-08-10",
+      "title": [
+        "Course control baseline merged",
+        "课程版控制基线合并"
+      ],
+      "note": [
+        "The five-axis sequence fixes were merged into main.",
+        "五轴搅拌动作序列的修正已合并至 main。"
+      ],
+      "branch": "main",
+      "url": "/commit/a11ee42"
+    }
+  ]
+}

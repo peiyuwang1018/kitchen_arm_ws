@@ -1,14 +1,15 @@
 {% assign quick = guides | where: 'translation_key', 'quick-start' | first %}
-{% assign resources = guides | where: 'translation_key', 'hardware-resources' | first %}
+{% assign atlas = guides | where: 'translation_key', 'system-atlas' | first %}
+{% assign board = guides | where: 'translation_key', 'project-board' | first %}
 {% assign archive = guides | where: 'translation_key', 'semester-one' | first %}
 <div class="hero">
   <div class="hero-copy">
     <h1>Remibot<span>{{ ui.handbook }}</span></h1>
     <p>{{ ui.lead }}</p>
-    <div class="actions"><a class="button primary" href="{{ quick.url | relative_url }}">{{ ui.quick }} →</a><a class="button" href="{{ resources.url | relative_url }}">{{ ui.resources }}</a></div>
+    <div class="actions"><a class="button primary" href="{{ quick.url | relative_url }}">{{ ui.quick }} →</a><a class="button" href="{{ atlas.url | relative_url }}">{{ atlas.title }}</a><a class="button" href="{{ board.url | relative_url }}">{{ board.title }}</a></div>
   </div>
   <figure class="assembly">
-    <img src="{{ '/assets/five-axis-arm.png' | relative_url }}" width="800" height="700" alt="{{ ui.cadAlt }}">
+    <img src="{{ '/assets/five-axis-arm.png' | relative_url }}?pose=work" width="800" height="700" alt="{{ ui.cadAlt }}">
     <figcaption>{{ ui.cad }} <span aria-hidden="true">/</span> CAD</figcaption>
   </figure>
 </div>
@@ -23,11 +24,11 @@
   <div><dt>{{ ui.stack }}</dt><dd>ROS 2 Humble</dd></div>
 </dl>
 <section class="project-feature">
-  <div><h2>{{ ui.origins }}</h2><p>{{ ui.archiveText }}</p></div>
-  <a href="{{ archive.url | relative_url }}">{{ ui.archive }} →</a>
+  <div><h2 id="course-project">{{ ui.origins }}</h2><p>{{ ui.archiveText }}</p></div>
+  <div class="archive-links"><a href="{{ site.report_pdf }}">{% if page.lang == 'en' %}Download report (PDF){% else %}下载原版报告（PDF）{% endif %} ↓</a><a href="{{ archive.url | relative_url }}">{{ ui.archive }} →</a></div>
 </section>
 <section class="directory">
-  <h2>{{ ui.directory }}</h2>
+  <h2 id="handbook-guides">{{ ui.directory }}</h2>
   <div class="guide-grid">
   {% for item in guides %}
     <a class="guide"{% if item.legacy %} id="{{ item.legacy }}"{% endif %} href="{{ item.url | relative_url }}"><span><strong>{{ item.title }}</strong><small>{{ item.summary }}</small></span><span aria-hidden="true">→</span></a>

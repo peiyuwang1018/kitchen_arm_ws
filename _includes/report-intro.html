@@ -1,0 +1,9 @@
+{% if page.lang == 'en' %}
+<div class="report-actions"><a class="button primary" href="{{ site.report_pdf }}">Download original PDF ↓</a><a class="button" href="#report-reader">Read all 96 pages</a><small>English · 94.8 MiB</small></div>
+<h2 id="brief">Project brief and requirements</h2>
+<p>E.G.O. asked Group 5 to integrate a cooking-related manipulation task into an induction stove. The team chose stirring. Reaching different pots, folding into the intake slot and moving between storage and working height turned one use case into three coupled design problems. The requirement tables in §3 and §7.3 connect that brief to the final acceptance tests.</p>
+{% else %}
+<div class="report-actions"><a class="button primary" href="{{ site.report_pdf }}">下载原版 PDF ↓</a><a class="button" href="#report-reader">在线阅读全部 96 页</a><small>英文原件 · 94.8 MiB</small></div>
+<h2 id="brief">课题与验收要求</h2>
+<p>E.G.O. 的课题要求是在电磁灶上完成至少一种烹饪操作。第 5 组选定搅拌后，需要同时解决三个问题：够到不同位置的锅、折叠进入吸风槽、从收纳高度升至工作高度。原报告第 3 章将任务拆成需求，第 7.3 节逐项记录了验收结果。</p>
+{% endif %}

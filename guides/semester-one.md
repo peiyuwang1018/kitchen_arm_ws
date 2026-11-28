@@ -5,11 +5,13 @@ translation_key: semester-one
 title: First-semester project
 summary: Summer 2026 · CAD Engineering Project for Intelligent Systems. From the first packaging study to a five-axis arm stirring an empty pot on a real cooktop.
 section: Project
+widget: report
 nav_order: 9
 permalink: /guides/semester-one/
 ---
 
-[Mechanical design](#mechanics) · [Control and perception](#controls) · [Bench results](#results)
+{% include report-intro.html %}
+
 
 Two dimensions shaped the project. During cooking the wrist had to reach a pot across the cooktop. After use the arm had to fold into a draft-intake slot about 80 mm wide. The team developed a folding arm, an interchangeable utensil interface and a lift that moved the assembly between those positions.
 
@@ -86,3 +88,5 @@ The perception team demonstrated pot detection with a RealSense D435i and YOLO-W
 The original assessment listed 65 sub-requirements. Excluding four additional items left **39 met, 18 partly met and 4 unmet** out of 61. FR‑7.4 records that a physical safety switch had not been procured for the course build. Confirm the present bench's physical stop before commissioning the next revision. Recording a repeatable trajectory with its commanded positions, measurements, software revision and assembly state would give the six-axis rebuild a quantitative baseline. [Experiment roadmap](../experiment-roadmap/)
 
 **Original report**　*Remibot: A Compact Kitchen Assistant Robotic Arm Integrated into an Induction Stove*, Group 5. Authors: Yanjun Lai, Rahadyan Muhammad, Katia Schmidlin and Peiyu Wang. Supervisor: Björn-Felix Dettmar. All figures above are from that report. Select a figure to open the full crop.
+
+{% include report-reader.html %}

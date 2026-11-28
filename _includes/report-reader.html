@@ -1,0 +1,20 @@
+{% assign cn = false %}{% if page.lang == 'zh-CN' %}{% assign cn = true %}{% endif %}
+<h2 id="design-notes">{% if cn %}设计细节与附录索引{% else %}Engineering notes and appendices{% endif %}</h2>
+{% if cn %}
+<p>第 4 章记录了两处带传动的取舍。J1 的偏置驱动给中空走线留出了空间，J4 把电机质量移近肘部。仿真部分给出了同一灶台坐标系中的采样工作空间，以及带示例载荷的逆动力学估算。附录 A.1 收录 MATLAB 脚本，可以回溯建模假设。</p>
+<p>第 5 章区分设计意图与实物。台架测试时，机械臂以 24 V 供电，经 PDS 配电；升降装置使用独立的 12 V 电源、Arduino 和两块 DRV8825。第 6 章分别记录了视觉、ROS 2 指令链和操作面板。第 7、8 章把装配公差、传动张紧、通信异常与实测结果放在一起讨论。</p>
+<p>附录 A.2 至 A.4 分别给出升降固件、视觉程序和控制仓库入口。阅读原始代码时可对照<a href="../control-architecture_CN/">控制架构</a>；查电机型号和厂商文档时可打开<a href="../hardware-resources_CN/">硬件资料索引</a>。</p>
+{% else %}
+<p>Chapter 4 traces two belt-drive decisions. The offset J1 drive left a hollow cable passage. Moving the J4 motor toward the elbow reduced distal mass. The simulation places sampled reach in the cooktop frame and estimates joint torques for an example payload. Appendix A.1 reproduces the MATLAB scripts, including their modelling assumptions.</p>
+<p>Chapter 5 distinguishes the intended electrical design from the assembled system. During testing the arm ran on a 24 V bus through the PDS. The lift used an independent 12 V supply, an Arduino and two DRV8825 drivers. Chapter 6 documents perception, the ROS 2 command path and the console. Chapters 7 and 8 connect alignment, transmission tension and communication faults to the observations on the bench.</p>
+<p>Appendices A.2–A.4 cover lift firmware, perception code and the control repository. Read the <a href="../control-architecture/">control architecture</a> alongside the software appendix. The <a href="../hardware-resources/">hardware index</a> links the actuators and manufacturer documentation.</p>
+{% endif %}
+<h2 id="report-reader">{% if cn %}原报告逐页阅读{% else %}Original report reader{% endif %}</h2>
+<p>{% if cn %}按原版顺序保留全部插图、表格、公式、参考文献与代码附录。页码含封面，PDF 第 2 页对应印刷第 1 页。{% else %}Browse every figure, table, equation, reference and code appendix in its original layout. PDF page 2 corresponds to printed page 1.{% endif %}</p>
+<section id="reader" class="panel reader" data-assets="{{ '/assets/' | relative_url }}">
+<div class="reader-tools" hidden><label>{% if cn %}跳到章节{% else %}Jump to chapter{% endif %}<select id="reader-chapter"></select></label>
+<form id="page-form"><label>{% if cn %}PDF 页码{% else %}PDF page{% endif %}<input type="number" required min="1" max="96" value="1" id="page-number"></label><button>{% if cn %}跳转{% else %}Go{% endif %}</button></form></div>
+<div class="reader-strip" hidden><button type="button" id="prev-page">←</button><span id="page-status" role="status"></span><button type="button" id="next-page">→</button></div>
+<a class="page-image" href="{{ '/assets/report/page-001.jpg' | relative_url }}">{% if cn %}<img loading="lazy" src="{{ '/assets/report/page-001.jpg' | relative_url }}" alt="原报告封面">{% else %}<img loading="lazy" src="{{ '/assets/report/page-001.jpg' | relative_url }}" alt="Original report cover">{% endif %}</a>
+<details id="page-transcript" hidden><summary>{% if cn %}查看或选择本页英文原文{% else %}Read or select the original page text{% endif %}</summary><div lang="en" class="transcript"></div></details>
+</section>

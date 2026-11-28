@@ -1,0 +1,17 @@
+{% assign cn = false %}{% if page.lang == 'zh-CN' %}{% assign cn = true %}{% endif %}
+<h2 id="connections">{% if cn %}系统连接图{% else %}System connections{% endif %}</h2>
+<div class="panel atlas" id="atlas">
+<div class="panel-tools"><div class="segments" aria-label="{% if cn %}图种{% else %}Diagram{% endif %}"><button data-kind="mechanical" aria-pressed="true">{% if cn %}机械结构{% else %}Mechanical{% endif %}</button><button data-kind="electrical" aria-pressed="false">{% if cn %}电气线路{% else %}Electrical{% endif %}</button></div><label>{% if cn %}版本{% else %}Revision{% endif %}<select id="revision"><option value="six">{% if cn %}六轴 · 规划{% else %}Six-axis · proposed{% endif %}</option><option value="five">{% if cn %}五轴 · 课程实物{% else %}Five-axis · course build{% endif %}</option></select></label></div>
+<div class="diagram-head"><strong id="drawing-title"></strong><div class="zoom"><button id="zoom-out" aria-label="{% if cn %}缩小{% else %}Zoom out{% endif %}">−</button><button id="fit">{% if cn %}适应宽度{% else %}Fit{% endif %}</button><button id="zoom-in" aria-label="{% if cn %}放大{% else %}Zoom in{% endif %}">+</button></div></div>
+<div class="diagram-scroll" tabindex="0"><svg id="drawing" xmlns="http://www.w3.org/2000/svg" role="group" aria-labelledby="drawing-title"></svg></div>
+<div id="line-key" class="legend"></div>
+<div class="inspector" aria-live="polite"><strong id="part-title"></strong><p id="part-note"></p><a id="part-source"></a></div>
+</div>
+<h2 id="sources">{% if cn %}图纸依据与待核实接口{% else %}Sources and open interfaces{% endif %}</h2>
+{% if cn %}
+<p>五轴版据第一学期报告第 4、5 章及仓库的关节映射重绘。六轴版据本学期结构草图绘制，点选部件可追踪相邻连接。虚线标出待验证接口。J6 的型号与地址、平行夹爪选型、触觉传感器以及实体急停的现状均待现场确认。电气视图用于追踪子系统关系；接插件引脚见相应硬件手册。</p>
+<p><a href="../semester-one_CN/?page=33#report-reader">报告图 30 · 五轴电气原图</a> · <a href="../hardware-resources_CN/">电机、MD20 与 CANdle 资料</a></p>
+{% else %}
+<p>The five-axis view follows chapters 4–5 of the course report and the repository joint mapping. The six-axis view follows the team's new mechanical sketch. Select a component to trace its immediate connections. Dashed lines mark open interfaces. The J6 model and bus address, parallel gripper, tactile sensor and present physical stop still require bench confirmation. For connector pinouts, use the corresponding hardware manual.</p>
+<p><a href="../semester-one/?page=33#report-reader">Report Fig. 30 · original electrical drawing</a> · <a href="../hardware-resources/">Actuators, MD20 and CANdle manuals</a></p>
+{% endif %}
