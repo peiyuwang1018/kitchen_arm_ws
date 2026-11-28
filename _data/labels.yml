@@ -15,7 +15,7 @@ en:
   sections:
     Start here: Start here
     Robot reference: Robot reference
-    Learning: Learning guides
+    Learning: Tutorials
     Experiments: Experiments
     Project: Project
   lead: A hands-on guide to our five-axis research arm. Set up the ROS workspace, follow a joint command and measure how the physical arm responds.
@@ -48,7 +48,7 @@ zh-CN:
   sections:
     Start here: 从这里开始
     Robot reference: 机器人参考
-    Learning: 学习指南
+    Learning: 教程
     Experiments: 实验
     Project: 课程项目
   lead: 从配置 ROS 工作空间开始，跟随一条关节指令穿过控制栈，再用实测数据检查五轴机械臂的响应。

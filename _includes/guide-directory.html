@@ -1,0 +1,8 @@
+<section class="directory">
+  <h2 id="{{ include.anchor }}">{{ include.heading }}</h2>
+  <div class="guide-grid">
+  {% for item in include.items %}
+    <a class="guide"{% if item.legacy %} id="{{ item.legacy }}"{% endif %} href="{{ item.url | relative_url }}"><span class="guide-icon" aria-hidden="true">{{ site.data.icons.pages[item.translation_key] }}</span><span class="guide-copy"><strong>{{ item.title }}</strong><small>{{ item.summary }}</small></span><span aria-hidden="true">→</span></a>
+  {% endfor %}
+  </div>
+</section>

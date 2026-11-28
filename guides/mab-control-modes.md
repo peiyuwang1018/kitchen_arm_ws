@@ -3,23 +3,16 @@ layout: handbook
 lang: en
 translation_key: mab-control-modes
 title: MAB MD20 motor control modes
-summary: Trace a wrist command through the five-axis arm, choose a drive mode and design a gravity-feedforward experiment.
+summary: The five-axis arm runs in position PID mode. This tutorial covers MD20 drive modes, J4 command mapping and gravity feedforward tests.
 section: Learning
 nav_order: 15
 permalink: /guides/mab-control-modes/
 ---
 
-## Why does the shoulder sag when the arm reaches out?
-{: #gravity}
-
-Picture the forearm and an empty gripper hanging directly below a horizontal shoulder axis. Gravity has very little leverage about that axis. Extend the arm horizontally and the shoulder must supply a continuous torque even while the reference angle and speed stay constant. For a single link, the required balancing torque has magnitude `m g l |sin(q)|`, with angle measured from vertically downward. For the real shoulder, include the masses and centres of mass of all downstream links and the payload. An ideally vertical base-yaw axis J1 has almost no gravity torque, a useful model check.
-
-**The existing position PID can hold a pose.** Its feedback generates torque from tracking error, and integral action can sustain the required output at steady state. A successful hold alone tells us little about the gravity model. If the experiment calls for a model to carry the weight while we independently choose how stiff the joint feels, the MD20 impedance controller gives us an explicit torque input.
-
-## Choose a drive mode
+## 1. MD20 control modes
 {: #modes}
 
-| Mode | What you command and what the drive does | Use and tuning observations |
+| Mode | Input and control law | Use and tuning |
 | --- | --- | --- |
 | `POSITION_PID` | The outer position loop converts angle error into a speed reference. The inner velocity loop produces a torque demand. | Remibot’s five-axis tracking baseline. Validate the inner loop first, then measure position overshoot, settling time and steady error. |
 | `VELOCITY_PID` | The drive follows a speed in rad/s by adjusting torque. | Characterise the speed loop on a constrained single axis. Watch speed error, oscillation and integral saturation. A sustained nonzero reference keeps the shaft moving. |
@@ -30,7 +23,14 @@ Picture the forearm and an empty gripper hanging directly below a horizontal sho
 
 The MD20 supports both profile modes. The vendor’s ROS 2 node lists five strings for `/md/set_mode`: `IDLE`, `POSITION_PID`, `VELOCITY_PID`, `IMPEDANCE` and `RAW_TORQUE`. An unrecognised string selects IDLE and reports false for the affected drive. Check the installed service implementation before experimenting with mode names. [MD20 hardware](https://mabrobotics.github.io/MD80-x-CANdle-Documentation/MD/MD20.html) · [Drive modes and tuning](https://mabrobotics.github.io/MD80-x-CANdle-Documentation/MD/motion.html) · [ROS 2 MD node](https://mabrobotics.github.io/MD80-x-CANdle-Documentation/CANdle_ROS2/md-node/overview.html)
 
-## Why choose impedance for gravity feedforward?
+## 2. Shoulder gravity torque
+{: #gravity}
+
+J2 rotates about a horizontal axis. When the combined centre of mass of the forearm and payload lies directly below the shoulder axis, their weight produces zero torque about that axis. As the arm extends forward, the horizontal moment arm increases and the shoulder must supply a continuous holding torque. For a single link, the required balancing torque has magnitude `m g l |sin(q)|`, with angle measured from vertically downward. For the real shoulder, include the masses and centres of mass of all downstream links and the payload. An ideally vertical base-yaw axis J1 has almost no gravity torque, a useful model check.
+
+The five-axis arm holds position with cascaded PID. Position and velocity errors drive the feedback loops. Integral action can sustain holding torque after the error reaches zero. To measure the contribution of a gravity model, impedance mode accepts a separate feedforward torque while stiffness and damping stay fixed across trials.
+
+## 3. Impedance control and gravity feedforward
 {: #impedance}
 
 In actuator-output coordinates, the local impedance controller requests the following torque before output limiting. Use rad, rad/s and N·m.
@@ -43,14 +43,14 @@ Set the position reference to the measured angle and the speed reference to zero
 
 MAB documents position and velocity targets for the cascaded position mode. Its impedance law explicitly adds the supplied torque. The presence of a `target_torque` field in a shared ROS message does not establish that every mode uses the field. Raw torque can also carry a model estimate, but then the host must provide posture feedback. On Remibot, retaining the drive’s local PD loop lets us test the PC’s gravity model separately. [Manufacturer’s controller equations and inputs](https://mabrobotics.github.io/MD80-x-CANdle-Documentation/MD/motion.html)
 
-## Follow a J4 command through Remibot
+## 4. J4 command mapping
 {: #remibot}
 
 The five-axis initialiser registers CAN IDs 11–15, checks that the drives have settled, zeroes them, selects `POSITION_PID` through `/md/set_mode`, enables the drives and publishes `/arm/motors_ready`. Once ready, the mapper converts `/arm/joint_targets` into `/md/motion_command`. It currently fills every `target_torque` entry with `0.0`. [Initialiser](https://github.com/peiyuwang1018/kitchen_arm_ws/blob/9231eb9/scripts/motor_init.py) · [Mapper](https://github.com/peiyuwang1018/kitchen_arm_ws/blob/9231eb9/scripts/arm_joint_mapper_filtered.py) · [Joint configuration](https://github.com/peiyuwang1018/kitchen_arm_ws/blob/9231eb9/scripts/motor_config.yaml)
 
-Work through J4 on paper. ID 14 has direction −1 and external ratio 1.5. The repository maps joint position `+0.30 rad` to actuator-output position `−0.20 rad`. If this mapping is verified on the physical transmission, conservation of work gives `τ_motor × dθ_motor = τ_joint × dq_joint`. In an ideal lossless transmission, joint balancing torque `+1 N·m` would require `−1.5 N·m` at the actuator output. This is a coordinate check. Measure the real zero, transmission efficiency and torque calibration. The internal reduction is already included at the actuator output.
+J4 uses CAN ID 14, direction −1 and an external transmission ratio of 1.5. The repository maps joint position `+0.30 rad` to actuator-output position `−0.20 rad`. If this mapping is verified on the physical transmission, conservation of work gives `τ_motor × dθ_motor = τ_joint × dq_joint`. In an ideal lossless transmission, joint balancing torque `+1 N·m` would require `−1.5 N·m` at the actuator output. This is a coordinate check. Measure the real zero, transmission efficiency and torque calibration. The internal reduction is already included at the actuator output.
 
-## ROS 2 commands and a motor-free exercise
+## 5. ROS 2 commands and practice
 {: #commands}
 
 Source the lab environment on Ubuntu 22.04 with ROS 2 Humble. Interface inspection only requires the installed package. Service and topic inspection require the corresponding running nodes. The full arm launcher zeroes and enables drives, so it is unnecessary for inspecting message definitions.
@@ -85,7 +85,7 @@ ros2 topic pub --once /remibot_lesson/example_command candle_ros2/msg/MotionCmd 
 
 Expect ID 14 and the three specified targets in A. A real mode change uses the `/md/set_mode` service. Pair each `device_ids` entry with a `mode` and inspect every `success` value in the response. The `/md/zero` and `/md/enable` services change the physical zero reference and permit drive output, respectively. [ROS messages and services](https://mabrobotics.github.io/MD80-x-CANdle-Documentation/CANdle_ROS2/md-node/overview.html)
 
-## Compare the controllers on the bench
+## 6. Bench tuning and evaluation
 {: #bench-test}
 
 1. **Check the model offline.** Verify link masses, centres of mass, joint signs and zeros against CAD/URDF. Record the payload separately. Evaluate the balancing torque `g(q)` at measured postures and document its sign convention. Check vertical and horizontal poses, near-zero gravity on J1, virtual work on J4, effort limits, feedback loss and timeout handling.

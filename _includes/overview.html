@@ -31,13 +31,9 @@
   <div><h2 id="course-project">{{ ui.origins }}</h2><p>{{ ui.archiveText }}</p></div>
   <div class="archive-links"><a href="{{ site.report_pdf }}">{% if page.lang == 'en' %}Download report (PDF){% else %}下载原版报告（PDF）{% endif %} ↓</a><a href="{{ archive.url | relative_url }}">{{ ui.archive }} →</a></div>
 </section>
-<section class="directory">
-  <h2 id="handbook-guides">{{ ui.directory }}</h2>
-  <div class="guide-grid">
-  {% for item in guides %}
-    <a class="guide"{% if item.legacy %} id="{{ item.legacy }}"{% endif %} href="{{ item.url | relative_url }}"><span class="guide-icon" aria-hidden="true">{{ site.data.icons.pages[item.translation_key] }}</span><span class="guide-copy"><strong>{{ item.title }}</strong><small>{{ item.summary }}</small></span><span aria-hidden="true">→</span></a>
-  {% endfor %}
-  </div>
-</section>
+{% assign tutorials = guides | where: 'section', 'Learning' %}
+{% assign other_guides = guides | where_exp: 'item', 'item.section != "Learning"' %}
+{% if tutorials.size > 0 %}{% include guide-directory.html items=tutorials heading=ui.sections.Learning anchor="tutorials" %}{% endif %}
+{% include guide-directory.html items=other_guides heading=ui.directory anchor="handbook-guides" %}
 
 {% include contributors.html %}
