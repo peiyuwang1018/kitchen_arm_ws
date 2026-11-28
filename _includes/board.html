@@ -1,9 +1,21 @@
 {% assign cn = false %}{% if page.lang == 'zh-CN' %}{% assign cn = true %}{% endif %}
-<h2 id="project-views">{% if cn %}项目工作台{% else %}Project workspace{% endif %}</h2>
 <div id="board" data-repo="{{ site.repo_url }}">
-<div class="panel-tools board-tools"><div class="segments"><button data-view="roadmap" aria-pressed="true">{% if cn %}泳道图{% else %}Roadmap{% endif %}</button><button data-view="todo" aria-pressed="false">{% if cn %}待办清单{% else %}To-do list{% endif %}</button><button data-view="log" aria-pressed="false">{% if cn %}工作日志{% else %}Work log{% endif %}</button></div><label>{% if cn %}代码分支{% else %}Git branch{% endif %}<select id="branch-filter"></select></label></div>
-<div class="board-summary" role="status" id="board-summary"></div>
-<div id="roadmap"><label class="edge-toggle"><input type="checkbox" id="all-edges" checked>{% if cn %}显示全部依赖线{% else %}Show all dependencies{% endif %}</label><div class="board-scroll" tabindex="0"><div id="swimlanes"><svg id="wires" aria-hidden="true"></svg></div></div></div>
+<div class="board-heading">
+  <h2 id="project-views">{% if cn %}项目工作台{% else %}Project workspace{% endif %}</h2>
+  <div class="board-tools">
+    <div class="segments">
+      <button data-view="roadmap" aria-pressed="true">{% if cn %}泳道图{% else %}Roadmap{% endif %}</button>
+      <button data-view="todo" aria-pressed="false">{% if cn %}待办清单{% else %}To-do list{% endif %}</button>
+      <button data-view="log" aria-pressed="false">{% if cn %}工作日志{% else %}Work log{% endif %}</button>
+    </div>
+    <div class="board-meta">
+      <div class="board-summary" role="status" id="board-summary"></div>
+      <label class="edge-toggle"><input type="checkbox" id="all-edges" checked>{% if cn %}显示全部依赖线{% else %}Show all dependencies{% endif %}</label>
+    </div>
+    <label class="board-branch">{% if cn %}代码分支{% else %}Git branch{% endif %}<select id="branch-filter"></select></label>
+  </div>
+</div>
+<div id="roadmap"><div class="board-scroll" tabindex="0"><div id="swimlanes"><svg id="wires" aria-hidden="true"></svg></div></div></div>
 <div id="todo" hidden><div class="todo-filters"><label>{% if cn %}负责人{% else %}Owner{% endif %}<select id="owner-filter"></select></label><label>{% if cn %}状态{% else %}Status{% endif %}<select id="status-filter"></select></label></div><div id="todo-list"></div></div>
 <div id="log" hidden></div>
 <section id="task-detail" class="panel inspector" aria-live="polite" hidden></section>

@@ -7,6 +7,7 @@
   const byId=new Map(data.tasks.map(task=>[task.id,task]));
   const swim=root.querySelector("#swimlanes"), wires=root.querySelector("#wires"), detail=root.querySelector("#task-detail");
   const branch=root.querySelector("#branch-filter"), owner=root.querySelector("#owner-filter"), status=root.querySelector("#status-filter");
+  const edges=root.querySelector("#all-edges");
   const labels={planned:t("Planned","计划中"),active:t("In progress","进行中"),done:t("Done","已完成")};
   const all=t("All","全部"), unassigned=t("Unassigned","待分工"), unscheduled=t("Unscheduled","待排期");
   let view="roadmap", selected=null;
@@ -112,7 +113,7 @@ function card(task) {
       for(const src of dest.depends){
         const a=cards.get(src),b=cards.get(dest.id);if(!a||!b)continue;
         const active=selected===src||selected===dest.id;
-        if(!active&&!root.querySelector("#all-edges").checked)continue;
+        if(!active&&!edges.checked)continue;
         const same=Math.abs(a.left-b.left)<3;
         const x=(same?a.left:a.right)-bounds.left,y=a.top+a.height/2-bounds.top;
         const u=b.left-bounds.left-2,v=b.top+b.height/2-bounds.top;
@@ -170,6 +171,7 @@ function matchesOwner(task) {
   function display(){
     root.querySelectorAll("[data-view]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.view===view)));
     ["roadmap","todo","log"].forEach(id=>root.querySelector("#"+id).hidden=id!==view);
+    edges.closest("label").hidden=view!=="roadmap";
     let count;
     if(view==="roadmap"){drawBoard();count=data.tasks.filter(matches).length;}
     if(view==="todo")count=drawTodo();
@@ -185,6 +187,6 @@ function matchesOwner(task) {
   if(byId.has(query.get("task")))selected=query.get("task");
   root.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>{view=b.dataset.view;display();});
   [branch,owner,status].forEach(select=>select.onchange=()=>{selected=null;display();});
-  root.querySelector("#all-edges").onchange=lines;
+  edges.onchange=lines;
   new ResizeObserver(()=>requestAnimationFrame(lines)).observe(swim);display();
 })();
