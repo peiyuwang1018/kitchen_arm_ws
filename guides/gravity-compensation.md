@@ -1,0 +1,181 @@
+---
+layout: handbook
+lang: en
+translation_key: gravity-compensation
+title: Evaluate gravity compensation
+section: Experiments
+nav_order: 13
+permalink: /guides/gravity-compensation/
+summary: Check the sign and scale of the gravity torque with an offline model and static holds before any drive-level feedforward.
+---
+
+## 0. Status
+
+| Item | Status (2026-11-28) |
+| --- | --- |
+| Code | Committed on [`lab/gravity-compensation` @ `632f518`](https://github.com/peiyuwang1018/kitchen_arm_ws/tree/632f5188f45251975741527275320ca295b33e4d), based on tracking branch `9231eb9` |
+| Offline tests | Passed in a cloud workspace (Python 3.13, no ROS): 27 new, plus the existing `test_recording_table` (3) and `test_arm_joint_mapper_filtered` (2). **Rerun on the lab PC** |
+| Segment replay | Done for `f826956e` (2026-08-09) and `6f09b688` (2026-08-11); two runs on the same input give identical SHA-256 |
+| Hardware | **Not verified.** Drive feedforward is **not implemented**; this branch sends no torque |
+
+The branch adds two offline tools, `scripts/gravity_model.py` and `scripts/gravity_replay.py`. Neither opens CAN or publishes topics.
+
+## 1. Two facts to settle first
+
+**The baseline drive mode has no torque feedforward.** `motor_init.py` puts all five MD20 drives in `POSITION_PID`. According to the [MAB motion-mode documentation](https://mabrobotics.github.io/MD80-x-CANdle-Documentation/MD/motion.html), only Impedance mode (and Raw torque, its kP = kD = 0 case) adds `torque_ff` to the output. Position PID cascades a position loop into a velocity loop and has no feedforward input. A non-zero `target_torque` in `/md/motion_command` is therefore no evidence that feedforward is active on the baseline. Real feedforward needs a mode change and retuning, which is a separate design and authorisation (section 8).
+
+**Static torque in the baseline mode already tests the model.** During a still hold in Position PID, the integrator ends up carrying gravity plus static friction. `/md/joint_states.effort` reports the drive output torque, and the August segments already contain `/md/joint_states`. The first step therefore leaves the drives alone and compares the model with measured holding torque.
+
+## 2. Scope and conventions
+
+| Item | Value |
+| --- | --- |
+| Hardware | Five-axis MAB MD20, base upright (`--base-rpy 0 0 0`), no gripper |
+| URDF | Default `src/kitchen_arm.SLDASM/urdf/kitchen_arm.urdf` (SHA-256 prefix `435b604630b2`; moving mass 1.301 kg plus base_link 0.232 kg). `kitchen_arm.SLDASM.urdf` adds a 0.1 kg `tool_link` on link5 |
+| Angles | rad in the URDF joint frame. `motor_init.py` zeroes the drives at the URDF zero pose |
+| Torque | N·m. `tau_joint` is the joint-side holding torque `dV/dq`; positive acts along the positive joint direction |
+| External transmission | Position: `q_act = direction × q_joint / gear_ratio`; virtual work gives `tau_act = direction × gear_ratio × tau_joint`. J4: `tau_act = −1.5 × tau_joint` |
+| Open question | Whether MD20 `effort` is already scaled to the actuator output shaft (depends on the gear ratio and torque constant configured in the drive); see section 6 |
+
+## 3. Sync the lab PC and verify offline
+
+The lab PC is on `main @ a11ee42`, level with the remote. `data/recordings/` is ignored by git, so switching branches leaves it alone. Check for uncommitted work first; note it or commit it on its branch rather than resetting.
+
+```bash
+cd ~/kitchen_arm_ws
+git status -sb
+git fetch origin
+git switch -c lab/gravity-compensation --track origin/lab/gravity-compensation
+git rev-parse HEAD            # expect 632f5188f45251975741527275320ca295b33e4d or later
+source /opt/ros/humble/setup.bash
+colcon build --packages-select remibot_console remibot_bringup
+source install/setup.bash
+```
+
+Run the tests from the workspace root:
+
+```bash
+python3 -m unittest discover -s src/remibot_console/test -p test_gravity_model.py -v
+PYTHONPATH=src/remibot_console python3 -m unittest discover -s src/remibot_console/test -p test_recording_table.py -v
+python3 -m unittest discover -s src/remibot_console/test -p test_arm_joint_mapper_filtered.py -v
+python3 -m unittest discover -s src/remibot_console/test -p test_arm_feedback_bridge.py -v
+```
+
+| Expected | If it fails |
+| --- | --- |
+| 27 new tests OK. They include the single link (1 kg, 0.1 m, axis −y so a positive angle lifts the COM): +0.981 at horizontal zero, 0 vertical, −0.981 N·m flipped (tolerance 0.001); agreement with central differences of potential energy (steps 1e-4 and 1e-5) to 1e-6 N·m on 20 random and 4 named five-axis poses; zero torque on the vertical J1 axis; shuffled input matched by name; explicit errors for missing axes, NaN/inf and duplicate names | Check `git rev-parse HEAD` and the URDF hash, then which interpreter runs (`which python3`) |
+| Existing regressions pass; the feedback-bridge test needs ROS sourced | If only an existing test fails, record the error: it concerns the environment or branch baseline, not this change |
+
+Compute model torque for the named poses as a reference:
+
+```bash
+python3 scripts/gravity_model.py --poses src/remibot_bringup/config/poses.yaml
+```
+
+Expected excerpt (joint side / actuator side, N·m): `home` J2 +1.2001, J3 +0.7503, J4 +0.0716 / −0.1073; `safe_lifting` J2 +1.0808, J3 +0.6097, J4 −0.0359 / +0.0538; `over_pot` J2 −1.4981, J3 +0.6958. J1 and J5 are zero with the base upright. If the values differ, check the URDF path and hash in the first output line.
+
+## 4. Replay existing segments
+
+Also source the motor workspace so `candle_ros2/msg/MotionCmd` decodes. Without it the reference columns stay empty, but the torque comparison still runs.
+
+```bash
+source ~/motor_test_ws/install/setup.bash   # adjust to the lab PC's candle_ros2 workspace
+read -r -p "Segment directory: " segment
+/usr/bin/python3 scripts/gravity_replay.py "$segment"
+/usr/bin/python3 scripts/gravity_replay.py "$segment" --output /tmp/gravity_rerun
+sha256sum "$segment"/gravity/*.csv /tmp/gravity_rerun/*.csv
+```
+
+Outputs land in `<segment>/gravity/`: `gravity_replay.csv` (per sample: position, velocity, reference, model torque, measured torque, residual, valid flag and reason), `gravity_holds.csv` (mean and standard deviation per static-hold window) and `gravity_replay_meta.yaml` (segment ID, segment commit, URDF and motor_config hashes, thresholds, invalid-frame counts). The CSV hashes of the two runs must match.
+
+**Reference reading: segment `2026-08-09T20-21-56_joy_f826956e` (recorded at `e6d01e0`)**
+
+- Default thresholds: `samples=7677 valid=7576 holds=0 duplicate_frames=0 all_zero_frames=101`. The all-zero frames are at the end, after the drives stopped reporting. There are no hold windows because the joystick reference kept changing.
+- In the quasi-static stretch at 24–66 s (all joints |v| < 0.05 rad/s), the pose is about `(0, 0.25, 0.79, 1.04, 0)`:
+
+| Joint | Model N·m | Measured N·m (range of 2 s bin means) | First reading |
+| --- | --- | --- | --- |
+| J2 | +1.04 to +1.08 | +1.6 to +2.9 | Same sign; measured about 1.5–2.8× the model |
+| J3 | +0.61 | +0.3 to +1.5 | Same sign; drifts within the friction band |
+| J4 | −0.035 | −0.14 to +0.21 | Model is smaller than the friction band; inconclusive |
+
+These come from teleoperation pauses, not a controlled trial. Treat them as hypotheses, not results.
+
+| Observation | Interpretation and next step |
+| --- | --- |
+| `valid_samples` is 0, or many `missing=`/`stale=` | `/md/joint_states` lacks axes or stops. Check `message_counts` and `unknown_motor_ids`; names should be `Joint 11` or `11` |
+| `all_zero_frames` > 0 | Drives disabled or not reporting; those frames are already invalid. Do not work around it with `--source parquet`: the feedback bridge republishes all-zero frames as 0 rad, which looks like a hold |
+| Measured ≈ 0 near `home` while the model says ≈ 1.2 N·m | At zero the arm rests on its support rather than being held by the motors; exclude such windows |
+| Measured and model have opposite signs on one axis | Check that axis's `direction` against the URDF axis with `scripts/passive_direction_check.py`; do not flip the model |
+| Measured/model ratio is stable across poses but not 1 (the J2 first reading) | Three candidates: missing mass in the URDF (motors, cables, fasteners), `effort` not being output-shaft torque, or an extra load in the external transmission. Section 6 separates them |
+| Large drift at one pose (the J3 first reading) | The Position PID integrator settles anywhere inside the friction band; use the two-sided approach in section 5 |
+| `tau_meas` is empty with `--source parquet` | Expected: the feedback bridge does not forward effort. Use the default `md` source |
+
+## 5. Hardware · Pose sweep in the baseline mode (operator approval)
+
+No control code or parameter changes: `motor_init.py` stays in `POSITION_PID` and the mapper keeps `target_torque` at 0. The operator checks the physical emergency stop and the assembly (URDF, end effector and payload, base orientation, axis count) and sets reachable, collision-free poses and amplitudes.
+
+**Suggested poses (to be confirmed on site).** J1 = J4 = J5 = 0, J3 = 0.785. J2 takes the values below. The model torque crosses zero between 0.6 and 1.2, which tests scale and sign at the same time:
+
+| J2 rad | Model J2 | Model J3 | Model J4 (joint / actuator) |
+| --- | --- | --- | --- |
+| 0.30 | +0.911 | +0.705 | +0.047 / −0.071 |
+| 0.60 | +0.383 | +0.754 | +0.064 / −0.096 |
+| 0.90 | −0.178 | +0.735 | +0.075 / −0.113 |
+| 1.20 | −0.724 | +0.651 | +0.080 / −0.119 |
+
+Add `safe_lifting` to compare with the August data. Recompute model values for any pose changed on site with `gravity_model.py --q ...`.
+
+**Per pose:**
+
+1. Use the approved command path (GUI waypoint or trajectory bridge) to reach `target − 0.1 rad`, then start a segment: `ros2 service call /remibot/recording/start_segment std_srvs/srv/Trigger '{}'`.
+2. Command the target and hold still for ≥ 5 s (approach from below).
+3. Command `target + 0.1 rad`, return to the target and hold ≥ 5 s (approach from above).
+4. End the segment: `ros2 service call /remibot/recording/end_segment std_srvs/srv/Trigger '{}'`. Write the pose name in the segment's `metadata.yaml` `notes` or in the lab log.
+5. Replay: `/usr/bin/python3 scripts/gravity_replay.py "$segment"`; expect `holds=2`.
+
+**Readings and criteria (first draft, revise after the first round):**
+
+- Gravity estimate: average of the two directional hold means. Static friction estimate: half their difference.
+- For axes with |model| > 0.1 N·m, the estimate and the model have the same sign, and J2 changes sign between 0.6 and 1.2 rad.
+- For each axis, check whether estimate/model is stable across poses. Log the ratio with the friction estimate.
+- If the direction is wrong, or the arm oscillates or whines, the operator ends the trial and restores the baseline.
+
+## 6. Hardware · Calibrate the effort scale with a known mass (approval required)
+
+Goal: establish whether `effort` is output-side joint torque without relying on URDF masses. Hold and record at a pose with a well-defined horizontal lever (for example J2 = 0.6 in the table). Then hang a known mass m at a measured point on link3 and record again with the two-sided method from section 5.
+
+```bash
+# Example: 0.5 kg at (0.1, 0, 0) m in the link3 frame; use the actual point and mass
+python3 scripts/gravity_model.py --q joint1=0,joint2=0.6,joint3=0.785,joint4=0,joint5=0 --payload link3:0.5:0.1,0,0
+```
+
+In this example the model predicts J2 +0.501 and J3 +1.236 N·m when loaded (+0.383 / +0.754 unloaded), so Δ = +0.117 / +0.482 N·m.
+
+| Δmeasured / Δmodel | Conclusion | Next step |
+| --- | --- | --- |
+| About 1 | `effort` is output torque; the section 5 offset comes from missing URDF mass | Correct the mass parameters (section 7) |
+| Proportional to a gear ratio or constant | `effort` is not output-side, or the drive's torque constant or gear ratio is misconfigured | Read and record that MD20's actuator configuration with the MAB tools; do not apply a hard-coded factor in ROS |
+| Large and unstable | Friction or cable tension dominates | Use a larger mass, a longer hold or another pose |
+
+## 7. Correct the model
+
+Do not silently edit the SolidWorks-exported URDF. Represent missing lumped masses (for example the J3 motor mounted on link2) with `--payload link:mass:x,y,z`, and log where each parameter came from (scale, CAD or fit). A multi-pose least-squares identification tool is **not implemented yet**; add it once data from sections 5 and 6 exist.
+
+## 8. Preconditions for drive feedforward (not authorised, not on this branch)
+
+Consider this only when sections 5 and 6 give stable conclusions and the day's task explicitly authorises it. The operator and the responsible lead first confirm:
+
+- After switching to Impedance mode, `kp`/`kd` must be retuned (`candle_ros2/msg/ImpedanceCmd`, including `max_output`); the Position PID gains do not carry over.
+- Feedforward units and limits, and what the drive does on communication loss or node exit. The MAB motion-mode page does not cover a watchdog; check the CANdle-SDK and candle_ros2 versions on the lab PC separately (its feedback names use the `Joint 11` form).
+- Off by default, with the existing Position PID launch kept as the baseline. Compare off and on with the same PID, payload and hold time, and analyse static offset, RMS, peak, vibration or saturation in the same window. Report no improvement percentage before measuring.
+
+## 9. Recovery
+
+This branch changes no control node, motor configuration or launch parameter. To return to the baseline: `git switch lab/tracking-recordings` (or `main`). Replay outputs live in each segment's `gravity/` subdirectory; they are local and can be deleted and regenerated at any time.
+
+## 10. Evidence and logging
+
+Keep for every trial: the segment directory (`segment.mcap`, `metadata.yaml`), the three `gravity/` outputs, the tested commit, the URDF and payload parameters, and the on-site assembly and emergency-stop notes. The lab log holds only the date, commit, segment ID, a one-line conclusion and a link to the relevant section here.
+
+Code: [`gravity_model.py`](https://github.com/peiyuwang1018/kitchen_arm_ws/blob/632f5188f45251975741527275320ca295b33e4d/scripts/gravity_model.py) · [`gravity_replay.py`](https://github.com/peiyuwang1018/kitchen_arm_ws/blob/632f5188f45251975741527275320ca295b33e4d/scripts/gravity_replay.py) · [Tests](https://github.com/peiyuwang1018/kitchen_arm_ws/blob/632f5188f45251975741527275320ca295b33e4d/src/remibot_console/test/test_gravity_model.py) · Related: [Diagnose joint tracking](../tracking-diagnostics/) · [Record a run](../record-a-run/)

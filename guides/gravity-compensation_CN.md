@@ -1,0 +1,181 @@
+---
+layout: handbook
+lang: zh-CN
+translation_key: gravity-compensation
+title: 重力补偿评估
+section: Experiments
+nav_order: 13
+permalink: /guides/gravity-compensation_CN/
+summary: 先用离线模型和静止保持数据核对重力矩的符号与尺度，再决定是否在驱动层接入前馈。
+---
+
+## 0. 当前状态
+
+| 项目 | 状态（2026-11-28） |
+| --- | --- |
+| 代码 | 已提交 [`lab/gravity-compensation` @ `632f518`](https://github.com/peiyuwang1018/kitchen_arm_ws/tree/632f5188f45251975741527275320ca295b33e4d)，基于跟踪分支 `9231eb9` |
+| 离线测试 | 在云端工作区通过（Python 3.13，无 ROS）：新增 27 项，原有 `test_recording_table` 3 项、`test_arm_joint_mapper_filtered` 2 项。**待在实验机上重跑** |
+| 历史片段回放 | 已对 `f826956e`（2026-08-09）与 `6f09b688`（2026-08-11）完成；同一输入两次输出的 SHA-256 一致 |
+| 实机 | **未验证**。驱动前馈**未实现**，本分支不会下发任何力矩 |
+
+本分支只新增离线工具：`scripts/gravity_model.py` 和 `scripts/gravity_replay.py`。两者都不打开 CAN，也不发布话题。
+
+## 1. 先确认的两个事实
+
+**基线驱动模式不接受力矩前馈。** `motor_init.py` 把五个 MD20 设成 `POSITION_PID`。根据 [MAB 运动模式文档](https://mabrobotics.github.io/MD80-x-CANdle-Documentation/MD/motion.html)，只有 Impedance（及其 kP = kD = 0 的 Raw torque 特例）会把 `torque_ff` 加到输出上；Position PID 是位置环串速度环，没有前馈输入。因此在基线上给 `/md/motion_command.target_torque` 填值，不能当作"前馈已生效"的证据。要做真正的前馈，必须切换控制模式并重新调参，这需要单独设计和授权（见第 8 节）。
+
+**基线模式下的静态力矩已经可以检验模型。** 在 Position PID 下静止保持时，积分项最终承担重力矩和静摩擦。`/md/joint_states.effort` 记录的是驱动输出力矩，而 8 月的片段已经录到 `/md/joint_states`。所以第一步不用改驱动：先把模型与静止保持时的实测力矩对齐。
+
+## 2. 适用版本与约定
+
+| 项目 | 取值 |
+| --- | --- |
+| 实物 | 五轴 MAB MD20，底座竖直（`--base-rpy 0 0 0`），无夹爪 |
+| URDF | 默认 `src/kitchen_arm.SLDASM/urdf/kitchen_arm.urdf`（SHA-256 前 12 位 `435b604630b2`，运动部件质量 1.301 kg + base_link 0.232 kg）。`kitchen_arm.SLDASM.urdf` 在 link5 多一个 0.1 kg 的 `tool_link` |
+| 角度 | rad，URDF 关节系。`motor_init.py` 在 URDF 零位上电归零 |
+| 力矩 | N·m。`tau_joint` 为关节输出侧保持力矩 `dV/dq`，正值沿关节正方向 |
+| 外部传动 | 位置：`q_act = direction × q_joint / gear_ratio`；由虚功得 `tau_act = direction × gear_ratio × tau_joint`。J4：`tau_act = −1.5 × tau_joint` |
+| 待核实 | MD20 回报的 `effort` 是否已经换算到执行器输出轴（取决于驱动内配置的减速比和力矩常数），见第 6 节 |
+
+## 3. 在实验机上同步并做离线验证
+
+实验机当前在 `main @ a11ee42`，与远端一致。`data/recordings/` 不受 git 管理，切换分支不会动它。先看有没有未提交改动；如果有，先记下来或提交到原分支，不要用 `reset`。
+
+```bash
+cd ~/kitchen_arm_ws
+git status -sb
+git fetch origin
+git switch -c lab/gravity-compensation --track origin/lab/gravity-compensation
+git rev-parse HEAD            # 预期 632f5188f45251975741527275320ca295b33e4d 或更新
+source /opt/ros/humble/setup.bash
+colcon build --packages-select remibot_console remibot_bringup
+source install/setup.bash
+```
+
+在工作区根目录运行测试：
+
+```bash
+python3 -m unittest discover -s src/remibot_console/test -p test_gravity_model.py -v
+PYTHONPATH=src/remibot_console python3 -m unittest discover -s src/remibot_console/test -p test_recording_table.py -v
+python3 -m unittest discover -s src/remibot_console/test -p test_arm_joint_mapper_filtered.py -v
+python3 -m unittest discover -s src/remibot_console/test -p test_arm_feedback_bridge.py -v
+```
+
+| 预期 | 失败时 |
+| --- | --- |
+| 新测试 27 项 OK，其中包括：单连杆（1 kg、0.1 m，轴 −y 使正角抬升质心）水平零位 +0.981、竖直 0、翻转 −0.981 N·m（容差 0.001）；五轴 20 个随机姿态加 4 个命名姿态上，与势能中心差分（步长 1e-4 和 1e-5）一致到 1e-6 N·m；J1 竖直轴的重力矩为 0；乱序输入按名字对应；缺轴、NaN/inf、重复名都会明确报错 | 先查 `git rev-parse HEAD` 和 URDF 哈希，再查是不是用了别的 Python（`which python3`） |
+| 原有回归照常通过；反馈桥测试需要先 source ROS | 原有测试失败而新测试通过：说明是环境或分支基线的问题，与本改动无关，记下报错再继续 |
+
+计算命名姿态的模型力矩，作为对照基准：
+
+```bash
+python3 scripts/gravity_model.py --poses src/remibot_bringup/config/poses.yaml
+```
+
+预期（节选，关节侧 / 执行器侧，N·m）：`home` J2 +1.2001、J3 +0.7503、J4 +0.0716 / −0.1073；`safe_lifting` J2 +1.0808、J3 +0.6097、J4 −0.0359 / +0.0538；`over_pot` J2 −1.4981、J3 +0.6958。J1 和 J5 在底座竖直时为 0。数值不一致时，先查 URDF 路径和哈希（输出首行）。
+
+## 4. 回放已有片段
+
+同时 source 电机工作区，以便解码 `candle_ros2/msg/MotionCmd`。如果解码不了，参考列会留空，但力矩对比照常进行。
+
+```bash
+source ~/motor_test_ws/install/setup.bash   # 按实验机实际的 candle_ros2 工作区调整
+read -r -p "Segment directory: " segment
+/usr/bin/python3 scripts/gravity_replay.py "$segment"
+/usr/bin/python3 scripts/gravity_replay.py "$segment" --output /tmp/gravity_rerun
+sha256sum "$segment"/gravity/*.csv /tmp/gravity_rerun/*.csv
+```
+
+输出写到 `<片段>/gravity/`：`gravity_replay.csv`（逐帧：位置、速度、参考、模型力矩、实测力矩、残差、有效标志与原因）、`gravity_holds.csv`（每个静止保持窗口的均值与标准差）和 `gravity_replay_meta.yaml`（片段 ID、片段提交号、URDF 与 motor_config 哈希、阈值、各类无效帧计数）。两次运行的两组 CSV 哈希必须一致。
+
+**参考读数：片段 `2026-08-09T20-21-56_joy_f826956e`（录制时提交 `e6d01e0`）**
+
+- 默认阈值：`samples=7677 valid=7576 holds=0 duplicate_frames=0 all_zero_frames=101`。全零帧出现在片段末尾，因为驱动已停止上报。没有保持窗口，是因为手柄遥操作期间参考值一直在变。
+- 在 24–66 s 的准静态段（所有关节 |v| < 0.05 rad/s），姿态约为 `(0, 0.25, 0.79, 1.04, 0)`：
+
+| 关节 | 模型 N·m | 实测 N·m（2 s 分段均值的范围） | 初读 |
+| --- | --- | --- | --- |
+| J2 | +1.04 ~ +1.08 | +1.6 ~ +2.9 | 符号一致，实测约为模型的 1.5–2.8 倍 |
+| J3 | +0.61 | +0.3 ~ +1.5 | 符号一致，在摩擦带内漂移 |
+| J4 | −0.035 | −0.14 ~ +0.21 | 模型值小于摩擦带，无法判断 |
+
+这些是遥操作间隙的数据，不是受控试验，只能作为假设，不能当结论。
+
+| 看到的现象 | 判断与下一步 |
+| --- | --- |
+| `valid_samples` 为 0，或 `missing=`/`stale=` 大量出现 | 片段里 `/md/joint_states` 缺轴或中断。核对 `message_counts` 和 `unknown_motor_ids`；名字格式应为 `Joint 11` 或 `11` |
+| `all_zero_frames` > 0 | 驱动停用或没有上报，这些帧已经标为无效。不要用 `--source parquet` 绕过：反馈桥会把全零帧当成 0 rad 继续发布，看起来就像一次"保持" |
+| `home` 附近实测约为 0，模型约 1.2 N·m | 零位时机械臂搁在支撑上，不是由电机托住的，这类窗口排除 |
+| 某轴实测与模型符号相反 | 用 `scripts/passive_direction_check.py` 核对该轴 `direction` 与 URDF 轴向，不要直接改模型符号 |
+| 实测/模型在不同姿态下比值稳定但不为 1（J2 的初读如此） | 三种来源：URDF 缺质量（电机、线缆、紧固件）、`effort` 不是输出轴力矩、外部传动有附加负载。用第 6 节砝码试验区分 |
+| 同一姿态下实测漂移大（J3 的初读如此） | Position PID 积分项会停在摩擦带内任意一点，改用第 5 节的双向逼近 |
+| `--source parquet` 时 `tau_meas` 全空 | 正常：反馈桥不转发 effort。用默认的 `md` 源 |
+
+## 5. 实机 · 基线模式姿态扫描（需操作员批准）
+
+这一步不改任何控制代码和参数：`motor_init.py` 仍是 `POSITION_PID`，映射器仍把 `target_torque` 填 0。由现场操作员核实实体急停、装配状态（URDF、末端与载荷、底座朝向、轴数），并确定可达且无碰撞的姿态与幅度。
+
+**建议的姿态（由现场确认后再用）。** J1 = J4 = J5 = 0，J3 = 0.785。J2 取以下值，模型力矩会在 0.6 与 1.2 之间过零，可以同时检验尺度和符号：
+
+| J2 rad | 模型 J2 | 模型 J3 | 模型 J4（关节 / 执行器） |
+| --- | --- | --- | --- |
+| 0.30 | +0.911 | +0.705 | +0.047 / −0.071 |
+| 0.60 | +0.383 | +0.754 | +0.064 / −0.096 |
+| 0.90 | −0.178 | +0.735 | +0.075 / −0.113 |
+| 1.20 | −0.724 | +0.651 | +0.080 / −0.119 |
+
+另加 `safe_lifting`，可以和 8 月数据对照。可用 `gravity_model.py --q ...` 为现场改过的姿态重新算模型值。
+
+**每个姿态的做法：**
+
+1. 用现场批准的方式（GUI 路点或轨迹桥）先下发 `目标 − 0.1 rad`，到位后开片段：`ros2 service call /remibot/recording/start_segment std_srvs/srv/Trigger '{}'`。
+2. 下发目标，静止保持 ≥ 5 s（从下方逼近）。
+3. 下发 `目标 + 0.1 rad`，再回到目标并保持 ≥ 5 s（从上方逼近）。
+4. 关片段：`ros2 service call /remibot/recording/end_segment std_srvs/srv/Trigger '{}'`，在片段 `metadata.yaml` 的 `notes` 里写姿态名，或记到实验日志里。
+5. 回放：`/usr/bin/python3 scripts/gravity_replay.py "$segment"`，预期 `holds=2`。
+
+**读数与判据（初版，第一轮数据后修订）：**
+
+- 重力矩估计取两个方向保持均值的平均；静摩擦估计取两者之差的一半。
+- 对 |模型| > 0.1 N·m 的轴：估计值与模型同号；J2 的过零点在 0.6 到 1.2 rad 之间。
+- 对同一轴，各姿态下"估计/模型"的比值是否稳定，把这个比值和摩擦估计一起填进日志。
+- 方向异常、振荡或啸叫时，由现场人员终止试次并恢复基线。
+
+## 6. 实机 · 已知砝码标定 effort 尺度（需批准）
+
+目的：在不依赖 URDF 质量的情况下，确认 `effort` 是不是关节输出侧力矩。在一个水平力臂明确的姿态（例如上表 J2 = 0.6）静止保持并记录；然后在 link3 上一个量过位置的点挂已知质量 m，按第 5 节的双向方法再记录一次。
+
+```bash
+# 以 0.5 kg、link3 系 (0.1, 0, 0) m 为例；按实际挂点和质量填写
+python3 scripts/gravity_model.py --q joint1=0,joint2=0.6,joint3=0.785,joint4=0,joint5=0 --payload link3:0.5:0.1,0,0
+```
+
+在这个例子里，模型预测加载后的值为 J2 +0.501、J3 +1.236 N·m（不加载时为 +0.383 / +0.754），也就是 Δ = +0.117 / +0.482 N·m。
+
+| Δ实测 / Δ模型 | 结论 | 下一步 |
+| --- | --- | --- |
+| 约 1 | `effort` 是输出轴力矩，第 5 节的偏差来自 URDF 缺质量 | 第 7 节修正质量参数 |
+| 与某个减速比或常数成比例 | `effort` 不在输出侧，或者驱动里的力矩常数/减速比配置不对 | 用 MAB 工具读出该 MD20 的执行器配置并记录，不要在 ROS 侧硬乘系数 |
+| 差异大且不稳定 | 摩擦或线缆拉力占主导 | 增大砝码、延长保持时间，或者换一个姿态 |
+
+## 7. 修正模型
+
+对 SolidWorks 导出的 URDF 不做隐式修改。先用 `--payload link:mass:x,y,z` 表示缺失的集中质量（例如安装在 link2 上的 J3 电机），并在日志里写明参数来源（称重、CAD 或拟合）。多姿态最小二乘辨识工具**尚未实现**，等第 5、6 节的数据到齐后再加。
+
+## 8. 驱动前馈的前置条件（未授权，不在本分支）
+
+只有在第 5、6 节的结论稳定、并且当天明确授权时才考虑。需要先由操作员和负责人确认：
+
+- 切换到 Impedance 模式后，`kp`/`kd` 要重新整定（`candle_ros2/msg/ImpedanceCmd`，包括 `max_output`），Position PID 的增益不能直接沿用。
+- 前馈单位与限幅、通信中断或节点退出时驱动怎么动作。MAB 运动模式页没有写看门狗；实验机上 CANdle-SDK 和 candle_ros2 的版本要单独核对（它的反馈名字是 `Joint 11` 格式）。
+- 默认关闭，并保留现有的 Position PID 启动方式作为基线。开启与关闭的对照沿用相同的 PID、负载与保持时长，在同一分析窗口里比较静态偏差、RMS、峰值、振动或饱和。实测之前不写改善百分比。
+
+## 9. 恢复与回退
+
+本分支没有修改控制节点、电机配置或启动参数。回到基线：`git switch lab/tracking-recordings`（或 `main`）。回放输出都在各片段的 `gravity/` 子目录里，属于本地数据，可以随时删除后重新生成。
+
+## 10. 证据与记录
+
+每次试验保留：片段目录（`segment.mcap`、`metadata.yaml`）、`gravity/` 三个输出文件、被测提交号、URDF 与 payload 参数，以及现场的装配与急停记录。工作日志只写日期、提交号、片段 ID、结论一句话，并链接到本页的相应小节。
+
+代码：[`gravity_model.py`](https://github.com/peiyuwang1018/kitchen_arm_ws/blob/632f5188f45251975741527275320ca295b33e4d/scripts/gravity_model.py) · [`gravity_replay.py`](https://github.com/peiyuwang1018/kitchen_arm_ws/blob/632f5188f45251975741527275320ca295b33e4d/scripts/gravity_replay.py) · [测试](https://github.com/peiyuwang1018/kitchen_arm_ws/blob/632f5188f45251975741527275320ca295b33e4d/src/remibot_console/test/test_gravity_model.py) · 相关页：[关节跟踪排错](../tracking-diagnostics_CN/) · [记录一次实验](../record-a-run_CN/)
