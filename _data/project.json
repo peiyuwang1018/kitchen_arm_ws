@@ -404,6 +404,32 @@
   ],
   "log": [
     {
+      "date": "2026-11-29",
+      "title": [
+        "J2 enabled but barely produces torque",
+        "J2 使能后几乎不出力"
+      ],
+      "note": [
+        "In POSITION_PID, J2 lifted once at a 0.4 rad target but usually stalls: q stays at 0.007 rad with effort ≈ −0.16 N·m and a Warning Torque flag. PID registers match J3 except position Kp (5.5 vs 10.5). The driver board was removed during the repair, so an intermittent phase joint or a shifted encoder offset is suspected. Next: phase-to-phase resistance with a wiggle test, then recalibration with the output unloaded. Added scripts/joint_step_test.sh for one-command single-joint tests. No physical E-stop installed; the bench supply OUTPUT key served as the power cut.",
+        "位置模式下，J2 曾在 0.4 rad 目标下抬起过一次，但多数情况下堵住不动：q 停在 0.007 rad，effort 约 −0.16 N·m，并报 Warning Torque。PID 寄存器除位置 Kp（5.5 对 10.5）外与 J3 一致。维修时拆过驱动板，怀疑相线焊点接触不良或编码器零位偏移。下一步：断电量三相电阻并做摇线测试，再在输出空载下重新标定。新增 scripts/joint_step_test.sh，一条命令完成单关节测试。未安装实体急停，以学生电源 OUTPUT 键断电。"
+      ],
+      "branch": "lab/console-no-lift",
+      "url": "/commit/62f74a4"
+    },
+    {
+      "date": "2026-11-29",
+      "title": [
+        "Intermittent CAN traced to a cracked J3 pin",
+        "CAN 时断时续：定位到 J3 引脚裂缝"
+      ],
+      "note": [
+        "After the H/L short was fixed, discovery alternated between all five drives, J1–J2 and J1 alone. The CANdle side measured 118 Ω, but the arm side read open despite the J5 terminator, which placed the break before J3. The CAN_H pin of J3's connector towards J2 had a hairline crack; the pin was removed and the wire soldered to the pad. J1–J5 are now discovered, with an occasional single dropout of J4 or J5. Acceptance (20/20 discovery or a 5-minute still run without loss) is pending.",
+        "H/L 短路修复后，discover 结果在五个全有、只剩 J1–J2、只剩 J1 之间来回变化。CANdle 端量得 118 Ω，机械臂侧在 J5 已接终端电阻的情况下仍为开路，断点因此锁定在 J3 之前。J3 连接 J2 的接插件上，CAN_H 引脚有一条细微裂缝；已拆除该引脚，把线直接焊在焊盘上。现在 J1–J5 都能发现，偶尔单独缺 J4 或 J5。验收（discover 20 次全中，或静置 5 分钟零缺失）尚未完成。"
+      ],
+      "branch": null,
+      "url": null
+    },
+    {
       "date": "2026-11-28",
       "title": [
         "H/L short at the motor driver connector",
