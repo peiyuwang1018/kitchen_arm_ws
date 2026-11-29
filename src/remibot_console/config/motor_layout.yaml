@@ -1,0 +1,17 @@
+schema_version: 1
+
+arm_motors:
+  - id: 11
+    joint: joint1
+  - id: 12
+    joint: joint2
+  - id: 13
+    joint: joint3
+  - id: 14
+    joint: joint4
+  - id: 15
+    joint: joint5
+
+# Any discovered motor ID not listed above belongs to the isolated test sandbox.
+unknown_motor_role: test
+

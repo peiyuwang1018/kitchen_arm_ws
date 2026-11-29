@@ -17,5 +17,7 @@ AXIS_DPAD_V = 7  # -1 UP: GRIPPER; +1 DOWN: undock current tool
 
 AXIS_LEFT_LR = 0  # Manual mode only
 AXIS_LEFT_UD = 1  # Manual mode only
+AXIS_L2 = 2  # Manual J4 negative direction; resting value is +1
 AXIS_RIGHT_LR = 3  # Manual mode only
 AXIS_RIGHT_UD = 4  # Manual mode only
+AXIS_R2 = 5  # Manual J4 positive direction; resting value is +1

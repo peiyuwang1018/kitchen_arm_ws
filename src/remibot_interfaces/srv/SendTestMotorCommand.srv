@@ -1,0 +1,10 @@
+int32 motor_id
+string mode
+float64 value
+bool output_enabled
+---
+bool success
+string message
+bool mock
+bool can_transmitted
+

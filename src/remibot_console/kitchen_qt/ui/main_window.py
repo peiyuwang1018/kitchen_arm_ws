@@ -36,9 +36,11 @@ from PySide6.QtWidgets import (
 from ..backend.base import ArmBackend, StateBackend
 from ..config import CONTROL_MODES, JOINT_LIMITS_RAD, JOINTS, SPEED_LEVELS, TOOLS, UI_HZ
 from ..models import RobotState
+from ..motor_params_source import MockMotorParamsDataSource
 from ..storage import JsonStore
 from .history_panel import HistoryPanel
 from .diagnostics_panel import DiagnosticsPanel
+from .motors_tuning_panel import MotorsTuningPanel
 from .state_graph_panel import StateGraphPanel
 from .system_state_panels import (
     EmergencyStopPanel,
@@ -81,6 +83,9 @@ class MainWindow(QMainWindow):
         self.store = store
         self.data_dir = data_dir
         self.mjcf_path = mjcf_path
+        # Iteration 4 starts with an explicit in-memory source. A ROS2 service
+        # client will replace this only after hardware-side validation.
+        self.motor_params_source = MockMotorParamsDataSource()
         self.dark_theme = True
         self.setWindowTitle("Kitchen Arm Operator Console - Qt")
         self._apply_window_geometry()
@@ -669,43 +674,14 @@ class MainWindow(QMainWindow):
         return page
 
     def _tuning_tab(self) -> QWidget:
-        page = QWidget()
-        layout = QHBoxLayout(page)
-        left, left_layout = self._panel("PID Template Values (not device readback)")
-        self.pid_joint = QComboBox()
-        self.pid_joint.addItems(JOINTS)
-        self.pid_kp = self._spin(18.0, 0.0, 500.0)
-        self.pid_ki = self._spin(0.0, 0.0, 100.0)
-        self.pid_kd = self._spin(0.8, 0.0, 100.0)
-        for label, widget in [("Joint", self.pid_joint), ("Kp", self.pid_kp), ("Ki", self.pid_ki), ("Kd", self.pid_kd)]:
-            left_layout.addWidget(QLabel(label))
-            left_layout.addWidget(widget)
-        self.write_pid_button = QPushButton("Write PID")
-        self.write_pid_button.clicked.connect(self._write_pid)
-        left_layout.addWidget(self.write_pid_button)
-        self.step_amp = self._spin(0.15, 0.0, 1.0)
-        left_layout.addWidget(QLabel("Step amplitude"))
-        left_layout.addWidget(self.step_amp)
-        self.run_step_button = QPushButton("Run Step Test")
-        self.run_step_button.clicked.connect(self._run_step)
-        left_layout.addWidget(self.run_step_button)
-        if self.backend.name == "ros2":
-            self.write_pid_button.setEnabled(False)
-            self.run_step_button.setEnabled(False)
-            unavailable = QLabel("Not connected (Iteration 4)")
-            unavailable.setObjectName("Muted")
-            left_layout.addWidget(unavailable)
-        self.step_result = self._pill("No step result")
-        left_layout.addWidget(self.step_result)
-        self.pid_history_list = QListWidget()
-        left_layout.addWidget(self.pid_history_list, 1)
-
-        right, right_layout = self._panel("Step Response")
-        self.step_plot = MultiLinePlot()
-        right_layout.addWidget(self.step_plot, 1)
-        layout.addWidget(left, 0)
-        layout.addWidget(right, 1)
-        return page
+        self.motors_tuning_panel = MotorsTuningPanel(
+            self.motor_params_source,
+            self._write_arm_pid,
+            self._run_arm_step,
+        )
+        # Keep the plot alias used by theme switching in the existing window.
+        self.step_plot = self.motors_tuning_panel.step_plot
+        return self.motors_tuning_panel
 
     def _tools_tab(self) -> QWidget:
         page = QWidget()
@@ -848,7 +824,7 @@ class MainWindow(QMainWindow):
         )
         signal = self.signal_combo.currentText()
         self.signal_plot.set_series(snap["histories"][signal])
-        self.step_plot.set_series(snap["step_history"])
+        self.motors_tuning_panel.refresh_robot_state(snap)
 
         self.teaching_mode_label.setText("Teaching: active" if snap["teaching_active"] else "Teaching: inactive")
         self.teaching_mode_label.setStyleSheet(
@@ -864,16 +840,7 @@ class MainWindow(QMainWindow):
                         f"color: {self._state_color(HOMING_COLORS, LIGHT_HOMING_COLORS, status)};"
                     )
 
-        if snap["step_results"]:
-            result = snap["step_results"]
-            self.step_result.setText(
-                f"rise={result['rise_time_s']:.2f}s  overshoot={result['overshoot_pct']:.1f}%  settle={result['settling_time_s']:.2f}s"
-            )
-        elif snap["step_running"]:
-            self.step_result.setText("Running...")
-
         self._refresh_waypoints(snap)
-        self._refresh_pid_history(snap)
         self._refresh_tools(snap)
         self._refresh_sim_controller_status()
         self.log_box.setPlainText("\n".join(entry.text for entry in snap["logs"][-180:]))
@@ -1049,20 +1016,13 @@ class MainWindow(QMainWindow):
         self.state.log("Teaching recording cleared")
         self.refresh()
 
-    def _write_pid(self) -> None:
-        self.backend.write_pid(self.pid_joint.currentText(), self.pid_kp.value(), self.pid_ki.value(), self.pid_kd.value())
+    def _write_arm_pid(self, joint: str, kp: float, ki: float, kd: float) -> None:
+        self.backend.write_pid(joint, kp, ki, kd)
         self.store.save_pid_history(self.state)
         self.refresh()
 
-    def _run_step(self) -> None:
-        self.backend.run_step_test(self.pid_joint.currentText(), self.step_amp.value())
-
-    def _refresh_pid_history(self, snap: dict) -> None:
-        self.pid_history_list.clear()
-        for item in reversed(snap["pid_history"][-12:]):
-            self.pid_history_list.addItem(
-                f"{item.get('time', '')}  {item.get('joint')}  Kp={item.get('kp')} Ki={item.get('ki')} Kd={item.get('kd')}"
-            )
+    def _run_arm_step(self, joint: str, amplitude: float) -> None:
+        self.backend.run_step_test(joint, amplitude)
 
     def _identify_tool(self) -> None:
         tool = self.tool_id_combo.currentText() if hasattr(self, "tool_id_combo") else self.state.snapshot()["tool"]

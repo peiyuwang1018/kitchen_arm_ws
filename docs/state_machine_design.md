@@ -271,9 +271,9 @@ this specific hardware.
 | × (Cross) | button 0 | Go to IDLE (home pose) | PREP_POSE / OVER_POT / (READY only) |
 | ○ (Circle) | button 1 | Toggle AUTO/MANUAL mode | Any stable state |
 | △ (Triangle) | button 2 | Go to PREP_POSE | IDLE / OVER_POT |
-| □ (Square) | button 3 | OVER_POT (from PREP), or exit STIRRING loop (from STIRRING) | PREP_POSE (AUTO) or STIRRING |
-| L1 | button 4 | Stir clockwise | OVER_POT (AUTO) AND tool ∈ {0, 1} |
-| R1 | button 5 | Stir counterclockwise | OVER_POT (AUTO) AND tool ∈ {0, 1} |
+| □ (Square) | button 3 | OVER_POT (from PREP), or backup stop for STIRRING | PREP_POSE (AUTO) or STIRRING |
+| L1 | button 4 | Start clockwise; stop an active counterclockwise stir | OVER_POT (AUTO) AND tool ∈ {0, 1}, or CCW STIRRING |
+| R1 | button 5 | Start counterclockwise; stop an active clockwise stir | OVER_POT (AUTO) AND tool ∈ {0, 1}, or CW STIRRING |
 | Share | button 8 | Reserved | — |
 | **Options** | **button 9** | **EMERGENCY STOP** | **Any state** |
 | PS | button 10 | Reserved (system may capture) | — |
@@ -283,8 +283,9 @@ this specific hardware.
 | D-pad → | axis 6 == +1 | Dock tool 3 (SPATULA) | PREP_POSE AND tool == 0 |
 | D-pad ↑ | axis 7 == -1 | Dock tool 2 (GRIPPER) | PREP_POSE AND tool == 0 |
 | D-pad ↓ | axis 7 == +1 | Undock current tool | PREP_POSE AND tool != 0 |
-| Left stick | axes 0, 1 | Manual joint control | MANUAL mode only, in stable states |
-| Right stick | axes 3, 4 | Manual joint control | MANUAL mode only, in stable states |
+| Left stick | axes 0, 1 | Manual joint control | MANUAL mode, READY stable Layer 3 only |
+| Right stick | axes 3, 4 | Manual joint control | MANUAL mode, READY stable Layer 3 only |
+| L2 / R2 | axes 2, 5 | Manual J4 control | MANUAL mode, READY stable Layer 3 only |
 
 The dpad tool mapping follows the physical left/center/right layout of the tool
 rack: SPOON on the left, GRIPPER in the center, SPATULA on the right.
@@ -343,8 +344,12 @@ Mode changes are permitted only in stable states:
 Mode changes are ignored in transitional states. If a user presses ○ during
 STIRRING or MOVING_TO_HOME, nothing happens.
 
-The mode attribute persists across state transitions. Switching from PREP_POSE
-to OVER_POT does not reset mode.
+The mode attribute persists across ordinary state transitions. Switching from
+PREP_POSE to OVER_POT does not reset mode. Because manual motion invalidates
+the semantic Layer 3 pose label, switching from MANUAL back to AUTO while
+Layer 2 is READY always disables manual output and commands the configured
+`prep` pose through MoveIt before another automatic preset can run. This also
+applies when the stale Layer 3 label already says PREP_POSE.
 
 Mode is not affected by ESTOP entry. On reset from ESTOP, mode returns to
 default AUTO.
@@ -393,7 +398,15 @@ hardware demonstration. The implemented scope is:
   `EMERGENCY_STOP`; expiry requests ESTOP.
 - Stirring executes one atomic 36-waypoint Cartesian circle at a time. A stop
   or stow request is checked between circles, so an in-progress circle is not
-  interrupted by an ordinary stop request.
+  interrupted by an ordinary stop request. The opposite shoulder button stops
+  the active direction at the next circle boundary (R1 stops CW; L1 stops
+  CCW); Square remains a direction-independent backup stop.
+- Continuous MANUAL joystick control is arbitrated by `system_state_manager`.
+  It seeds targets from complete, fresh real `/joint_states`, applies the
+  hardware-verified legacy five-axis mapping and software joint limits, then
+  publishes position targets on `/arm/joint_targets`. Preset buttons are
+  ignored in MANUAL except Circle (return to AUTO via PREP) and Options
+  (ESTOP).
 
 `prep` is the pose previously named `safe_height`; it is the normal working
 preparation pose. `safe_lifting` is a new, separate stow pose used only while
@@ -412,7 +425,6 @@ outside the list above are deferred to 3b-full.
 - Layer 3 tool approach, docking, undocking, and `HOLDING_TOOL` transitions.
 - Layer 4 tool detection and real tool-state changes.
 - D-pad tool-selection requests and the remainder of the joystick mapping.
-- Continuous MANUAL joystick motion under state-manager arbitration.
 - Full hardware validation and tuning after arm repair and safe-lifting pose
   calibration.
 

@@ -18,6 +18,11 @@ import struct
 import os
 
 
+# Physical installation correction: the kitchen assembly is 90 mm farther
+# toward the wall than in the original CAD-derived scene coordinates.
+KITCHEN_X_OFFSET = -0.090
+
+
 class KitchenScene(Node):
     def __init__(self):
         super().__init__('kitchen_scene')
@@ -36,7 +41,8 @@ class KitchenScene(Node):
         self.add_pepper_bottle()
         self.add_tool_rack()
 
-        self.get_logger().info('Kitchen scene loaded!')
+        self.get_logger().info(
+            f'Kitchen scene loaded with X offset {KITCHEN_X_OFFSET:+.3f} m!')
 
     # ── 工具函数 ──────────────────────────────────────────────────────
 
@@ -58,7 +64,7 @@ class KitchenScene(Node):
 
     def make_pose(self, x, y, z, yaw=0.0):
         pose = Pose()
-        pose.position.x = float(x)
+        pose.position.x = float(x) + KITCHEN_X_OFFSET
         pose.position.y = float(y)
         pose.position.z = float(z)
         pose.orientation.w = math.cos(yaw * 0.5)
@@ -154,7 +160,8 @@ class KitchenScene(Node):
         self.get_logger().info('Added wall')
 
     def add_frying_pan(self):
-        # MATLAB: center=[240, 88, 0] → ROS: x=-0.088, y=0.240
+        # MATLAB: center=[240, 88, 0] → base ROS x=-0.088, y=0.240.
+        # The installation correction is applied centrally by make_pose().
         rx, ry = self.conv(240, 88)
         color = self.make_color("frying_pan", 0.2, 0.4, 0.8)
         # STL以锅底圆心为原点，Z朝上，直接放置
@@ -165,7 +172,8 @@ class KitchenScene(Node):
         )
 
     def add_cooking_pot(self):
-        # MATLAB: center=[-240, 88, 0] → ROS: x=-0.088, y=-0.240
+        # MATLAB: center=[-240, 88, 0] → base ROS x=-0.088, y=-0.240.
+        # The installation correction is applied centrally by make_pose().
         rx, ry = self.conv(-240, 88)
         color = self.make_color("cooking_pot", 0.9, 0.5, 0.1)
         self.add_mesh_object("cooking_pot", "Pot_Body_220mm.stl",

@@ -9,12 +9,14 @@ poses:
     calibrated: false
 
   prep:
-    joints: [0.0, 0.471, 0.436, 0.035, 6.283]
-    description: "Prep pose - ready for work. Matches legacy SAFE_JOINTS / safe_height from joy_arm_control.py; not the safe_lifting pose."
+    joints: [0.0, 0.471, 0.436, 0.035, 0.0]
+    description: "Prep pose - ready for work. Joint5 uses the zero-turn representation to prevent an unnecessary full rotation from HOME. Matches legacy SAFE_JOINTS / safe_height; not the safe_lifting pose."
 
   over_pot:
-    joints: [1.867, 1.553, 1.431, -1.414, 0.0]
-    description: "Over pot pose - matches legacy POT_JOINTS (107 deg, 89 deg, 82 deg, -81 deg, 0 deg)."
+    # Rolled-back high-pose candidate at z=0.270 m:
+    # joints: [2.208943, 1.613364, 1.987939, -1.654777, 2.208917]
+    joints: [2.208973, 1.655753, 1.786201, -1.701304, 2.208917]
+    description: "Over pot pose aligned with the kitchen scene after its 90 mm wallward offset. Verified in MoveIt simulation; low-speed physical verification is still required."
 
 lift:
   up_position: 76500

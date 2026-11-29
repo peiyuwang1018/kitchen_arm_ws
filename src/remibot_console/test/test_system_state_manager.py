@@ -1,4 +1,5 @@
 from pathlib import Path
+import math
 import time
 import unittest
 
@@ -9,7 +10,7 @@ from remibot_console.system_state_manager import (
     JoystickEdgeMapper,
     JoystickHeartbeat,
     PoseConfigurationError,
-    STIR_INTER_ROTATION_SETTLE_SEC,
+    STIR_INTER_ROTATION_FEEDBACK_TIMEOUT_SEC,
     STIR_START_MOVE_TIMEOUT_SEC,
     SystemStateManager,
     TransitionReplayCache,
@@ -18,9 +19,11 @@ from remibot_console.system_state_manager import (
     cartesian_attempt_can_retry,
     joint_state_is_complete_and_fresh,
     joint_state_is_newer_complete_and_fresh,
+    joint_position_errors,
     inter_rotation_feedback_ready,
     lift_state_is_trusted_bottom,
     load_pose_configuration,
+    manual_joint_target_from_axes,
     ordered_joint_positions,
     ordered_planning_joint_state,
 )
@@ -143,7 +146,12 @@ class DemoStateMachineTest(unittest.TestCase):
         self.assertEqual(self.machine.layer3_state, "PREP_POSE")
         self.machine.toggle_mode()
         self.assertFalse(self.machine.request_transition("OVER_POT").accepted)
-        self.machine.toggle_mode()
+        auto_result = self.machine.toggle_mode()
+        self.assertEqual(
+            [effect.name for effect in auto_result.effects],
+            ["EXIT_MANUAL_CONTROL", "MOVE_JOINT_POSE"],
+        )
+        self.machine.on_arm_motion_complete(True)
         self.machine.request_transition("OVER_POT")
         self.machine.on_arm_motion_complete(True)
         self.assertEqual(self.machine.layer3_state, "OVER_POT")
@@ -257,6 +265,27 @@ class DemoStateMachineTest(unittest.TestCase):
         self.assertFalse(self.machine.toggle_mode().accepted)
         self.assertEqual(self.machine.mode, "AUTO")
 
+    def test_manual_to_auto_always_reestablishes_prep_pose(self):
+        self.reach_ready()
+        self.machine.request_transition("PREP_POSE")
+        self.machine.on_arm_motion_complete(True)
+        entered = self.machine.toggle_mode()
+        self.assertEqual(entered.effects[0].name, "ENTER_MANUAL_CONTROL")
+
+        result = self.machine.toggle_mode()
+
+        self.assertTrue(result.accepted)
+        self.assertEqual(self.machine.mode, "AUTO")
+        self.assertEqual(
+            [effect.name for effect in result.effects],
+            ["EXIT_MANUAL_CONTROL", "MOVE_JOINT_POSE"],
+        )
+        self.assertEqual(result.effects[1].data["pose"], "prep")
+        self.assertFalse(self.machine.request_transition("OVER_POT").accepted)
+        completed = self.machine.on_arm_motion_complete(True)
+        self.assertTrue(completed.accepted)
+        self.assertEqual(self.machine.layer3_state, "PREP_POSE")
+
     def test_mode_toggle_rejects_all_lift_and_calibration_transitional_states(self):
         transitional_states = (
             "MOVING_TO_SAFE_LIFTING",
@@ -311,6 +340,7 @@ class JoystickMappingTest(unittest.TestCase):
             "layer2_state": "READY",
             "layer3_state": "IDLE",
             "mode": "AUTO",
+            "stir_direction": "CW",
         }
 
     def press(self, button):
@@ -327,6 +357,18 @@ class JoystickMappingTest(unittest.TestCase):
         self.snapshot["layer3_state"] = "OVER_POT"
         self.assertEqual(self.press(4).stir_direction, "CW")
         self.assertEqual(self.press(5).stir_direction, "CCW")
+
+    def test_opposite_shoulder_stops_current_stir_direction(self):
+        self.snapshot["layer3_state"] = "STIRRING"
+        self.snapshot["stir_direction"] = "CW"
+        self.assertIsNone(self.press(4))
+        self.assertEqual(self.press(5).target, "OVER_POT")
+
+        self.snapshot["stir_direction"] = "CCW"
+        self.assertIsNone(self.press(5))
+        self.assertEqual(self.press(4).target, "OVER_POT")
+
+    def test_square_remains_backup_stir_stop(self):
         self.snapshot["layer3_state"] = "STIRRING"
         self.assertEqual(self.press(3).target, "OVER_POT")
 
@@ -337,13 +379,13 @@ class JoystickMappingTest(unittest.TestCase):
         command, _ = self.mapper.map(self.axes, buttons, self.snapshot)
         self.assertEqual(command.kind, "ESTOP")
 
-    def test_cross_and_triangle_work_in_manual_but_over_pot_does_not(self):
+    def test_manual_mode_ignores_all_preset_buttons(self):
         self.snapshot["mode"] = "MANUAL"
-        self.assertEqual(self.press(2).target, "PREP_POSE")
+        self.assertIsNone(self.press(2))
         self.snapshot["layer3_state"] = "PREP_POSE"
         self.assertIsNone(self.press(3))
         self.snapshot["layer3_state"] = "OVER_POT"
-        self.assertEqual(self.press(0).target, "IDLE")
+        self.assertIsNone(self.press(0))
 
     def test_dpad_is_reported_for_debug_only(self):
         self.axes[6] = -1.0
@@ -353,22 +395,49 @@ class JoystickMappingTest(unittest.TestCase):
 
 
 class HeartbeatAndConfigTest(unittest.TestCase):
-    def test_inter_rotation_gate_waits_two_seconds_and_new_feedback(self):
+    def test_manual_axes_use_legacy_mapping_and_joint_limits(self):
+        current = (0.0, 1.0, 1.0, 0.0, 0.0)
+        axes = [0.5, -1.0, 1.0, -0.5, 0.25, -1.0, 0.0, 0.0]
+
+        target, active = manual_joint_target_from_axes(current, axes)
+
+        self.assertTrue(active)
+        expected = (0.012, 0.976, 1.006, -0.024, -0.012)
+        for actual, wanted in zip(target, expected):
+            self.assertAlmostEqual(actual, wanted)
+
+        limited, active = manual_joint_target_from_axes(
+            (-math.pi, 0.0, 0.0, -1.833, -2.0 * math.pi),
+            [-1.0, -1.0, 1.0, -1.0, -1.0, -1.0],
+        )
+        self.assertTrue(active)
+        self.assertEqual(
+            limited,
+            (-math.pi, 0.0, 0.0, -1.833, -2.0 * math.pi),
+        )
+
+    def test_inter_rotation_gate_continues_on_first_complete_new_feedback(self):
         message = JointState()
         message.name = ["joint1", "joint2", "joint3", "joint4", "joint5"]
         message.position = [0.0] * 5
-        ready_at = 12.0
 
-        self.assertEqual(STIR_INTER_ROTATION_SETTLE_SEC, 2.0)
+        self.assertEqual(STIR_INTER_ROTATION_FEEDBACK_TIMEOUT_SEC, 2.0)
         self.assertFalse(
-            inter_rotation_feedback_ready(message, 11.9, 11.9, 11, 10, ready_at)
-        )
-        self.assertFalse(
-            inter_rotation_feedback_ready(message, 12.0, 12.0, 10, 10, ready_at)
+            inter_rotation_feedback_ready(message, 11.9, 11.9, 10, 10)
         )
         self.assertTrue(
-            inter_rotation_feedback_ready(message, 12.0, 12.0, 11, 10, ready_at)
+            inter_rotation_feedback_ready(message, 11.9, 11.9, 11, 10)
         )
+
+    def test_joint_position_errors_reports_reordered_five_axis_residuals(self):
+        message = JointState()
+        message.name = ["joint5", "joint3", "joint1", "joint4", "joint2"]
+        message.position = [5.1, 3.1, 1.1, 4.1, 2.1]
+
+        errors = joint_position_errors(message, (1.0, 2.0, 3.0, 4.0, 5.0))
+        self.assertIsNotNone(errors)
+        for name in ("joint1", "joint2", "joint3", "joint4", "joint5"):
+            self.assertAlmostEqual(errors[name], -0.1)
 
     def test_stir_start_move_timeout_includes_hardware_timing_margin(self):
         self.assertEqual(STIR_START_MOVE_TIMEOUT_SEC, 20.0)
@@ -435,7 +504,7 @@ class HeartbeatAndConfigTest(unittest.TestCase):
             config.poses["safe_lifting"],
             (0.0, 0.244, 0.785, 1.047, 0.0),
         )
-        self.assertEqual(config.poses["prep"], (0.0, 0.471, 0.436, 0.035, 6.283))
+        self.assertEqual(config.poses["prep"], (0.0, 0.471, 0.436, 0.035, 0.0))
         self.assertNotEqual(config.poses["prep"], config.poses["safe_lifting"])
 
     def test_transition_request_ids_are_idempotent_and_payload_bound(self):

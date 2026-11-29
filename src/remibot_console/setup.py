@@ -8,6 +8,10 @@ asset_files = [
     for path in Path("assets").rglob("*")
     if path.is_file()
 ]
+config_files = [
+    (str(Path("share") / package_name / "config"), [str(path)])
+    for path in Path("config").glob("*.yaml")
+]
 
 setup(
     name=package_name,
@@ -16,7 +20,7 @@ setup(
     data_files=[
         ("share/ament_index/resource_index/packages", [f"resource/{package_name}"]),
         (f"share/{package_name}", ["package.xml"]),
-    ] + asset_files,
+    ] + asset_files + config_files,
     install_requires=["setuptools"],
     zip_safe=True,
     maintainer="Peiyu Wang",
@@ -31,6 +35,7 @@ setup(
             "rviz_capture_renderer = remibot_console.rviz_capture_renderer:main",
             "lift_driver = remibot_console.lift_driver:main",
             "system_state_manager = remibot_console.system_state_manager:main",
+            "motor_params_service = remibot_console.motor_params_service:main",
         ],
     },
 )

@@ -1,0 +1,7 @@
+int32 motor_id
+string register_name
+string value_json
+---
+bool success
+string message
+bool mock

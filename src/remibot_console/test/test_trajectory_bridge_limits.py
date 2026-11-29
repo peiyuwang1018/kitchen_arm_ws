@@ -47,6 +47,11 @@ class TrajectoryLimitToleranceTest(unittest.TestCase):
                 self.assertTrue(self.within_limit("joint3", position))
                 self.assertEqual(self.clamp("joint3", position), 0.0)
 
+    def test_observed_joint2_home_residual_is_accepted_and_clamped(self):
+        position = -0.0159897468984
+        self.assertTrue(self.within_limit("joint2", position))
+        self.assertEqual(self.clamp("joint2", position), 0.0)
+
     def test_exact_negative_zero_is_accepted_and_normalized(self):
         self.assertTrue(self.within_limit("joint3", -0.0))
         normalized = self.clamp("joint3", -0.0)

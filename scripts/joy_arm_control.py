@@ -24,6 +24,7 @@ Marker 说明：
 
 import math
 import threading
+import time
 
 import rclpy
 from rclpy.node import Node
@@ -55,18 +56,24 @@ JOINT_LIMITS = {
 }
 
 HOME_JOINTS = [0.0, 0.0, 0.0, 0.0, 0.0]
-SAFE_JOINTS = [0.0, 0.471, 0.436, 0.035, 6.283]
+# Keep joint5 at the zero-turn representation. Although 2*pi has the same
+# physical orientation, joint5 is a bounded revolute joint and MoveIt would
+# command a real full rotation from HOME.
+SAFE_JOINTS = [0.0, 0.471, 0.436, 0.035, 0.0]
 
 POT_JOINTS = [
-    math.radians(107),
-    math.radians(89),
-    math.radians(82),
-    math.radians(-81),
-    math.radians(0),
+    # Rolled-back high-pose candidate at z=0.270 m:
+    # 126.563111, 92.438948, 113.900515, -94.811738, 126.561621 degrees.
+    math.radians(126.565),
+    math.radians(94.868),
+    math.radians(102.342),
+    math.radians(-97.478),
+    math.radians(126.562),
 ]
 
 POT_TARGET = {
-    'x':  -0.088,
+    # Physical kitchen installation correction: 90 mm toward the wall (-X).
+    'x':  -0.178,
     'y':  -0.240,
     'z':   0.220,
     'qx':  0.0,
@@ -82,10 +89,14 @@ TARGET_EE_POSITIONS = {
     'pot':  {'x': POT_TARGET['x'], 'y': POT_TARGET['y'], 'z': POT_TARGET['z']},
 }
 
-STIR_RADIUS   = 0.050
+# MoveIt simulation verifies a complete CW/CCW path at the shifted pot pose.
+STIR_RADIUS   = 0.030
 STIR_STEPS    = 36
 STIR_EEF_STEP = 0.005
 STIR_SPEED    = 0.3
+STIR_START_MOVE_TIMEOUT = 20.0
+STIR_FEEDBACK_TIMEOUT   = 2.0
+JOINT_STATE_MAX_AGE     = 0.5
 
 TRAIL_MAX_POINTS       = 500
 TARGET_MARKER_DURATION = 4.0
@@ -122,6 +133,9 @@ class JoyArmControl(Node):
         self._stir_stop = threading.Event()
         self._prev_buttons = []
         self._current_joint_state = None
+        self._joint_state_sequence = 0
+        self._joint_state_received_at = 0.0
+        self._joint_state_lock = threading.Lock()
 
         self._move_client = ActionClient(self, MoveGroup, '/move_action')
         self._traj_client = ActionClient(
@@ -156,15 +170,49 @@ class JoyArmControl(Node):
     # ── 关节状态 ──────────────────────────────────────────────────────
 
     def _joint_state_cb(self, msg: JointState):
-        self._current_joint_state = msg
+        with self._joint_state_lock:
+            self._current_joint_state = msg
+            self._joint_state_sequence += 1
+            self._joint_state_received_at = time.monotonic()
 
     def _sync_joint_positions_from_state(self):
-        if self._current_joint_state is None:
+        js = self._ordered_joint_state_snapshot()
+        if js is None:
             return
-        js = self._current_joint_state
-        for i, name in enumerate(JOINT_NAMES):
-            if name in js.name:
-                self.joint_positions[i] = js.position[js.name.index(name)]
+        self.joint_positions = list(js.position)
+
+    def _ordered_joint_state_snapshot(self):
+        with self._joint_state_lock:
+            js = self._current_joint_state
+            if (
+                js is None
+                or time.monotonic() - self._joint_state_received_at
+                > JOINT_STATE_MAX_AGE
+            ):
+                return None
+            by_name = dict(zip(js.name, js.position))
+            if any(name not in by_name for name in JOINT_NAMES):
+                return None
+            ordered = JointState()
+            ordered.header = js.header
+            ordered.name = list(JOINT_NAMES)
+            ordered.position = [float(by_name[name]) for name in JOINT_NAMES]
+            return ordered
+
+    def _wait_for_joint_state_after(self, minimum_sequence, timeout):
+        deadline = time.monotonic() + timeout
+        while not self._stir_stop.is_set():
+            with self._joint_state_lock:
+                sequence = self._joint_state_sequence
+            if sequence > minimum_sequence:
+                snapshot = self._ordered_joint_state_snapshot()
+                if snapshot is not None:
+                    return snapshot
+            remaining = deadline - time.monotonic()
+            if remaining <= 0.0:
+                return None
+            self._stir_stop.wait(timeout=min(0.02, remaining))
+        return None
 
     # ── Marker ────────────────────────────────────────────────────────
 
@@ -429,10 +477,10 @@ class JoyArmControl(Node):
         done.wait(timeout=timeout)
         return result[0]
 
-    def _move_to_stir_start(self, start_angle: float) -> bool:
+    def _move_to_stir_start(self, start_angle: float):
         if not self._ik_client.wait_for_service(timeout_sec=2.0):
             self.get_logger().error('/compute_ik not available')
-            return False
+            return None
 
         ik_req = GetPositionIK.Request()
         ik_req.ik_request.group_name = 'arm'
@@ -446,7 +494,7 @@ class JoyArmControl(Node):
         if resp is None or resp.error_code.val != 1:
             self.get_logger().error(
                 f'IK failed for stir start: {resp.error_code.val if resp else "timeout"}')
-            return False
+            return None
 
         js = resp.solution.joint_state
         start_joints = []
@@ -455,13 +503,27 @@ class JoyArmControl(Node):
                 start_joints.append(js.position[js.name.index(name)])
             else:
                 self.get_logger().error(f'IK solution missing joint: {name}')
-                return False
+                return None
 
         self.get_logger().info('Moving to stir start point...')
         done = threading.Event()
         self._go_to_joints(start_joints, on_done=lambda: done.set())
-        done.wait(timeout=10.0)
-        return True
+        if not done.wait(timeout=STIR_START_MOVE_TIMEOUT):
+            self.get_logger().error(
+                f'Stir start MoveGroup timeout after {STIR_START_MOVE_TIMEOUT:.0f}s')
+            return None
+
+        with self._joint_state_lock:
+            completion_sequence = self._joint_state_sequence
+        start_state = self._wait_for_joint_state_after(
+            completion_sequence, STIR_FEEDBACK_TIMEOUT)
+        if start_state is None:
+            self.get_logger().error(
+                'No fresh complete /joint_states after reaching stir start')
+            return None
+        self.get_logger().info(
+            'Fresh five-joint feedback captured for Cartesian start_state')
+        return start_state
 
     def _build_waypoints(self, clockwise: bool, start_angle: float):
         sign = -1.0 if clockwise else 1.0
@@ -478,7 +540,8 @@ class JoyArmControl(Node):
 
         start_angle = 0.0
 
-        if not self._move_to_stir_start(start_angle):
+        cartesian_start_state = self._move_to_stir_start(start_angle)
+        if cartesian_start_state is None:
             self.get_logger().error('Failed to reach stir start point, aborting.')
             self.state = STATE_POT_ABOVE
             return
@@ -502,6 +565,8 @@ class JoyArmControl(Node):
             req.max_step         = STIR_EEF_STEP
             req.jump_threshold   = 0.0
             req.avoid_collisions = True
+            req.start_state.joint_state = cartesian_start_state
+            req.start_state.is_diff = False
 
             resp = self._sync_call(self._cartesian_client, req, timeout=5.0)
 
@@ -535,10 +600,22 @@ class JoyArmControl(Node):
 
             self._traj_client.send_goal_async(traj_goal).add_done_callback(
                 _exec_accepted)
-            exec_done.wait(timeout=15.0)
+            if not exec_done.wait(timeout=15.0):
+                self.get_logger().error(
+                    'Stir trajectory execution timed out; stopping loop')
+                break
 
             # 执行完立即检查停止信号
             if self._stir_stop.is_set():
+                break
+
+            with self._joint_state_lock:
+                completion_sequence = self._joint_state_sequence
+            cartesian_start_state = self._wait_for_joint_state_after(
+                completion_sequence, STIR_FEEDBACK_TIMEOUT)
+            if cartesian_start_state is None:
+                self.get_logger().error(
+                    'No fresh complete /joint_states after stir rotation; stopping')
                 break
 
             self._stir_stop.wait(timeout=STIR_SPEED)

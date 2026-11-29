@@ -27,6 +27,7 @@ from std_srvs.srv import Trigger
 
 
 LAYER2_STABLE_STATES = {"WAITING_MANUAL_INIT", "LIFT_UNKNOWN", "STOWED", "READY"}
+JOINT_NAMES = ("joint1", "joint2", "joint3", "joint4", "joint5")
 LAYER2_TRANSITIONAL_STATES = {
     "CALIBRATING",
     "CHECK_LIFT_STATE",
@@ -53,6 +54,15 @@ UNSUPPORTED_DEMO_STATES = {
     "DOCKING",
     "UNDOCKING",
 }
+MANUAL_JOINT_LIMITS = (
+    (-math.pi, math.pi),
+    (0.0, 2.618),
+    (0.0, 2.182),
+    (-1.833, 1.222),
+    (-2.0 * math.pi, 2.0 * math.pi),
+)
+MANUAL_JOINT_STEP_RAD = 0.024
+MANUAL_JOYSTICK_DEADZONE = 0.1
 
 
 def lift_state_is_trusted_bottom(lift_state: Optional[Mapping[str, Any]]) -> bool:
@@ -62,6 +72,47 @@ def lift_state_is_trusted_bottom(lift_state: Optional[Mapping[str, Any]]) -> boo
         and lift_state.get("homed", False)
         and lift_state.get("limit_triggered", False)
     )
+
+
+def manual_joint_target_from_axes(
+    current: Sequence[float],
+    axes: Sequence[float],
+    *,
+    step: float = MANUAL_JOINT_STEP_RAD,
+    deadzone: float = MANUAL_JOYSTICK_DEADZONE,
+) -> tuple[tuple[float, ...], bool]:
+    """Apply the hardware-verified legacy PS4 mapping to a joint target."""
+    if len(current) != len(JOINT_NAMES) or len(axes) <= 5:
+        return tuple(float(value) for value in current), False
+
+    from kitchen_qt.joy_mapping import (
+        AXIS_L2,
+        AXIS_LEFT_LR,
+        AXIS_LEFT_UD,
+        AXIS_R2,
+        AXIS_RIGHT_LR,
+        AXIS_RIGHT_UD,
+    )
+
+    def dz(value: float) -> float:
+        value = float(value)
+        return value if abs(value) > deadzone else 0.0
+
+    deltas = (
+        dz(axes[AXIS_LEFT_LR]),
+        dz(axes[AXIS_LEFT_UD]),
+        dz(axes[AXIS_RIGHT_UD]),
+        dz((float(axes[AXIS_R2]) - float(axes[AXIS_L2])) / 2.0),
+        dz(axes[AXIS_RIGHT_LR]),
+    )
+    active = any(delta != 0.0 for delta in deltas)
+    target = tuple(
+        max(lower, min(upper, float(value) + delta * step))
+        for value, delta, (lower, upper) in zip(
+            current, deltas, MANUAL_JOINT_LIMITS
+        )
+    )
+    return target, active
 
 
 @dataclass(frozen=True)
@@ -248,6 +299,7 @@ class DemoStateMachine:
             "current_tool": self.current_tool,
             "mode": self.mode,
             "next_action": self.next_action,
+            "stir_direction": self._stir_direction,
             "estop_latched": self.layer2_state == "EMERGENCY_STOP",
             "estop_reason": self.estop_reason,
             "limited_demo": True,
@@ -531,8 +583,27 @@ class DemoStateMachine:
         )
         if not stable:
             return self._reject("operation mode can change only in a stable state")
-        self.mode = "MANUAL" if self.mode == "AUTO" else "AUTO"
-        return self._accept(f"operation mode changed to {self.mode}")
+        if self.mode == "AUTO":
+            self.mode = "MANUAL"
+            return self._accept(
+                "operation mode changed to MANUAL",
+                Effect("ENTER_MANUAL_CONTROL"),
+            )
+
+        self.mode = "AUTO"
+        effects = [Effect("EXIT_MANUAL_CONTROL")]
+        if self.layer2_state == "READY":
+            # Manual motion invalidates the semantic Layer 3 pose label even
+            # when it still says PREP_POSE. Always re-establish the physical
+            # PREP pose before accepting further automatic preset motion.
+            self._pending_layer3_source = self.layer3_state
+            self._pending_layer3_target = "PREP_POSE"
+            effects.append(Effect("MOVE_JOINT_POSE", {"pose": "prep"}))
+            return self._accept(
+                "returning to PREP_POSE before resuming AUTO operation",
+                *effects,
+            )
+        return self._accept("operation mode changed to AUTO", *effects)
 
     def request_estop(self, reason: str) -> TransitionResult:
         if self.layer2_state == "EMERGENCY_STOP":
@@ -626,16 +697,25 @@ class JoystickEdgeMapper:
             command = JoystickCommand("ESTOP")
         elif rising_edges[BTN_CIRCLE]:
             command = JoystickCommand("TOGGLE_MODE")
-        elif snapshot.get("layer2_state") == "READY":
+        elif (
+            snapshot.get("layer2_state") == "READY"
+            and snapshot.get("mode") == "AUTO"
+        ):
             layer3 = snapshot.get("layer3_state")
-            if rising_edges[BTN_CROSS] and layer3 in {"PREP_POSE", "OVER_POT"}:
+            stir_direction = str(snapshot.get("stir_direction", "CW")).upper()
+            if layer3 == "STIRRING" and (
+                rising_edges[BTN_SQUARE]
+                or (stir_direction == "CW" and rising_edges[BTN_R1])
+                or (stir_direction == "CCW" and rising_edges[BTN_L1])
+            ):
+                command = JoystickCommand("TRANSITION", "OVER_POT")
+            elif rising_edges[BTN_CROSS] and layer3 in {"PREP_POSE", "OVER_POT"}:
                 command = JoystickCommand("TRANSITION", "IDLE")
             elif rising_edges[BTN_TRIANGLE] and layer3 in {"IDLE", "OVER_POT"}:
                 command = JoystickCommand("TRANSITION", "PREP_POSE")
             elif (
                 rising_edges[BTN_SQUARE]
-                and layer3 in {"PREP_POSE", "STIRRING"}
-                and (layer3 == "STIRRING" or snapshot.get("mode") == "AUTO")
+                and layer3 == "PREP_POSE"
             ):
                 command = JoystickCommand("TRANSITION", "OVER_POT")
             elif (
@@ -731,11 +811,14 @@ class TransitionDebouncer:
         return previous is None or now - previous >= self.window_sec
 
 
-JOINT_NAMES = ("joint1", "joint2", "joint3", "joint4", "joint5")
 JOINT_STATE_MAX_AGE_SEC = 0.5
-STIR_CENTER = (-0.088, -0.240, 0.220)
+# Physical kitchen installation is 90 mm farther toward the wall (-X) than
+# the original CAD-derived scene coordinates.
+STIR_CENTER = (-0.178, -0.240, 0.220)
 STIR_ORIENTATION = (0.0, 0.7071, 0.0, 0.7071)
-STIR_RADIUS = 0.050
+# A 30 mm radius plans completely in both directions at the wall-shifted pot
+# pose. The former 50 mm circle crossed the arm's continuous reach boundary.
+STIR_RADIUS = 0.030
 STIR_STEPS = 36
 STIR_EEF_STEP = 0.005
 STIR_ROTATION_DURATION_SEC = 2.0
@@ -744,7 +827,8 @@ STIR_CARTESIAN_MAX_ATTEMPTS = 2
 STIR_IK_TIMEOUT_SEC = 3.0
 STIR_START_MOVE_TIMEOUT_SEC = 20.0
 STIR_START_FEEDBACK_TIMEOUT_SEC = 1.0
-STIR_INTER_ROTATION_SETTLE_SEC = 2.0
+STIR_INTER_ROTATION_FEEDBACK_TIMEOUT_SEC = 2.0
+STIR_ENDPOINT_WARNING_TOLERANCE = 0.03
 
 
 def joint_state_is_complete_and_fresh(
@@ -781,16 +865,32 @@ def inter_rotation_feedback_ready(
     now: float,
     sequence: int,
     minimum_sequence: int,
-    ready_at: float,
 ) -> bool:
-    """Require both the fixed settle interval and post-completion feedback."""
-    return now >= ready_at and joint_state_is_newer_complete_and_fresh(
-        message,
-        received_at,
-        now,
-        sequence,
-        minimum_sequence,
+    """Mirror the proven legacy loop: require fresh post-completion feedback."""
+    return joint_state_is_newer_complete_and_fresh(
+        message, received_at, now, sequence, minimum_sequence
     )
+
+
+def joint_position_errors(
+    message: Optional[JointState],
+    target_positions: Optional[tuple[float, ...]],
+) -> Optional[dict[str, float]]:
+    """Return target-minus-feedback errors in deterministic arm joint order."""
+    if message is None or target_positions is None:
+        return None
+    if len(target_positions) != len(JOINT_NAMES):
+        return None
+    indexes = {name: index for index, name in enumerate(message.name)}
+    if not all(
+        name in indexes and indexes[name] < len(message.position)
+        for name in JOINT_NAMES
+    ):
+        return None
+    return {
+        name: target - float(message.position[indexes[name]])
+        for name, target in zip(JOINT_NAMES, target_positions)
+    }
 
 
 def cartesian_attempt_can_retry(attempt: int) -> bool:
@@ -876,6 +976,8 @@ class SystemStateManager(Node):
         self._joint_state: Optional[JointState] = None
         self._joint_state_received_at: Optional[float] = None
         self._joint_state_sequence = 0
+        self._manual_target_positions: Optional[tuple[float, ...]] = None
+        self._last_manual_feedback_warning_at = float("-inf")
         self._over_pot_arrival_joint_sequence = -1
         self._lift_state: Optional[dict[str, Any]] = None
         self._motors_ready = False
@@ -893,7 +995,8 @@ class SystemStateManager(Node):
         self._stir_feedback_deadline = 0.0
         self._inter_rotation_waiting = False
         self._inter_rotation_feedback_sequence = -1
-        self._inter_rotation_ready_at = 0.0
+        self._inter_rotation_deadline = 0.0
+        self._stir_rotation_end_positions: Optional[tuple[float, ...]] = None
         self._stir_cartesian_attempt = 0
         self._stir_cartesian_direction = "CW"
         self._stir_request_joint_sequence = -1
@@ -921,6 +1024,9 @@ class SystemStateManager(Node):
             String, "/remibot/transition_result", 10
         )
         self.lift_goto_pub = self.create_publisher(Int32, "/lift/goto_cmd", 10)
+        self.manual_target_pub = self.create_publisher(
+            JointState, "/arm/joint_targets", 10
+        )
 
         self.joint_state_sub = self.create_subscription(
             JointState, "/joint_states", self._on_joint_state, 10
@@ -1061,6 +1167,7 @@ class SystemStateManager(Node):
                 f"D-pad {dpad} ignored: tool docking is deferred to Iteration 3b-full"
             )
         if command is None:
+            self._publish_manual_joystick_target(message.axes)
             return
         debounce_target = (
             command.target
@@ -1085,6 +1192,42 @@ class SystemStateManager(Node):
                 stir_direction=command.stir_direction,
             )
         self._apply_result(result)
+
+    def _publish_manual_joystick_target(self, axes: Sequence[float]) -> None:
+        if (
+            self.machine.mode != "MANUAL"
+            or self.machine.layer2_state != "READY"
+            or self.machine.layer3_state not in MODE_TOGGLE_READY_LAYER3_STATES
+            or self._active_move_goal is not None
+        ):
+            return
+        now = time.monotonic()
+        if not joint_state_is_complete_and_fresh(
+            self._joint_state, self._joint_state_received_at, now
+        ):
+            if now - self._last_manual_feedback_warning_at >= 1.0:
+                self.get_logger().warning(
+                    "Manual joystick command suppressed: complete fresh "
+                    "/joint_states feedback is unavailable"
+                )
+                self._last_manual_feedback_warning_at = now
+            return
+        if self._manual_target_positions is None:
+            self._manual_target_positions = tuple(
+                ordered_planning_joint_state(self._joint_state).position
+            )
+        target, active = manual_joint_target_from_axes(
+            self._manual_target_positions, axes
+        )
+        if not active:
+            return
+        self._manual_target_positions = target
+        message = JointState()
+        message.header.stamp = self.get_clock().now().to_msg()
+        message.name = list(JOINT_NAMES)
+        message.position = list(target)
+        message.velocity = [0.0] * len(JOINT_NAMES)
+        self.manual_target_pub.publish(message)
 
     def _check_joy_heartbeat(self) -> None:
         if self._joy_heartbeat.expired(time.monotonic(), self.machine.layer2_state):
@@ -1155,6 +1298,28 @@ class SystemStateManager(Node):
         if effect.name == "MOVE_JOINT_POSE":
             pose_key = str(effect.data["pose"])
             return self._send_joint_pose_goal(pose_key)
+        if effect.name == "ENTER_MANUAL_CONTROL":
+            if self.machine.mode != "MANUAL":
+                return True
+            self._manual_target_positions = None
+            if self.machine.layer2_state != "READY":
+                return True
+            if not joint_state_is_complete_and_fresh(
+                self._joint_state,
+                self._joint_state_received_at,
+                time.monotonic(),
+            ):
+                return False
+            self._manual_target_positions = tuple(
+                ordered_planning_joint_state(self._joint_state).position
+            )
+            self.get_logger().info(
+                "Manual joystick control seeded from fresh real joint feedback"
+            )
+            return True
+        if effect.name == "EXIT_MANUAL_CONTROL":
+            self._manual_target_positions = None
+            return True
         if effect.name == "LIFT_HOME":
             return self._call_lift_trigger(self.lift_home_client, "HOME")
         if effect.name == "LIFT_TRUST_UP":
@@ -1176,6 +1341,7 @@ class SystemStateManager(Node):
             return self._start_stir_rotation(str(effect.data.get("direction", "CW")))
         if effect.name == "STOP_ALL":
             self._pending_effects.clear()
+            self._manual_target_positions = None
             self._cancel_stir_retry_timer()
             self._cancel_stir_start_timer()
             self._cancel_stir_feedback_timer()
@@ -1452,17 +1618,20 @@ class SystemStateManager(Node):
                 now,
                 self._joint_state_sequence,
                 self._inter_rotation_feedback_sequence,
-                self._inter_rotation_ready_at,
             ):
-                if now >= self._inter_rotation_ready_at:
+                if now >= self._inter_rotation_deadline:
                     self._clear_inter_rotation_wait()
-                    self._fail_stir_start(
-                        "no fresh joint feedback during 2.0s inter-rotation settle"
+                    self._stir_start_ready = False
+                    self.get_logger().warning(
+                        "No fresh complete joint feedback within 2.0s; "
+                        "falling back to IK/MoveGroup realignment"
                     )
-                    return True
-                self._set_stir_phase("WAITING_FOR_ROTATION_SETTLE")
-                return False
-            self._clear_inter_rotation_wait()
+                else:
+                    self._set_stir_phase("WAITING_FOR_ROTATION_FEEDBACK")
+                    return False
+            else:
+                self._log_stir_endpoint_tracking_error()
+                self._clear_inter_rotation_wait()
         if (
             not self.cartesian_client.service_is_ready()
             or not self.trajectory_client.server_is_ready()
@@ -1491,7 +1660,30 @@ class SystemStateManager(Node):
     def _clear_inter_rotation_wait(self) -> None:
         self._inter_rotation_waiting = False
         self._inter_rotation_feedback_sequence = -1
-        self._inter_rotation_ready_at = 0.0
+        self._inter_rotation_deadline = 0.0
+
+    def _log_stir_endpoint_tracking_error(self) -> None:
+        errors = joint_position_errors(
+            self._joint_state, self._stir_rotation_end_positions
+        )
+        if errors is None:
+            self.get_logger().warning(
+                "Could not compare stirring endpoint with real joint feedback"
+            )
+            return
+        detail = ", ".join(
+            f"{name}={error:+.4f}" for name, error in errors.items()
+        )
+        maximum_error = max(abs(error) for error in errors.values())
+        if maximum_error > STIR_ENDPOINT_WARNING_TOLERANCE:
+            self.get_logger().warning(
+                "Stir endpoint tracking residual exceeds 0.03 rad "
+                f"(target-actual): {detail}"
+            )
+        else:
+            self.get_logger().info(
+                f"Stir endpoint feedback captured (target-actual): {detail}"
+            )
 
     def _request_stir_start_ik(self) -> bool:
         if self._stir_ik_in_flight or self._stir_start_goal_in_flight:
@@ -1678,6 +1870,22 @@ class SystemStateManager(Node):
             )
             return
         trajectory = response.solution.joint_trajectory
+        if not trajectory.points:
+            self._retry_or_fail_cartesian("trajectory contains no points")
+            return
+        indexes = {name: index for index, name in enumerate(trajectory.joint_names)}
+        final_positions = trajectory.points[-1].positions
+        if not all(
+            name in indexes and indexes[name] < len(final_positions)
+            for name in JOINT_NAMES
+        ):
+            self._retry_or_fail_cartesian(
+                "trajectory endpoint does not contain all five arm joints"
+            )
+            return
+        self._stir_rotation_end_positions = tuple(
+            float(final_positions[indexes[name]]) for name in JOINT_NAMES
+        )
         self._scale_trajectory_duration(trajectory, STIR_ROTATION_DURATION_SEC)
         goal = FollowJointTrajectory.Goal()
         goal.trajectory = trajectory
@@ -1777,13 +1985,17 @@ class SystemStateManager(Node):
             and any(effect.name == "START_STIR_ROTATION" for effect in result.effects)
         )
         if continues_stirring:
-            self._stir_start_ready = False
+            # Match the hardware-proven legacy loop: the next circle may plan
+            # from the first complete, fresh post-completion feedback sample.
+            # Tracking residuals are observable, but do not impose an artificial
+            # fixed settle interval between otherwise valid atomic rotations.
+            self._stir_start_ready = True
             self._inter_rotation_waiting = True
             self._inter_rotation_feedback_sequence = self._joint_state_sequence
-            self._inter_rotation_ready_at = (
-                time.monotonic() + STIR_INTER_ROTATION_SETTLE_SEC
+            self._inter_rotation_deadline = (
+                time.monotonic() + STIR_INTER_ROTATION_FEEDBACK_TIMEOUT_SEC
             )
-            self._set_stir_phase("WAITING_FOR_ROTATION_SETTLE")
+            self._set_stir_phase("WAITING_FOR_ROTATION_FEEDBACK")
         self._apply_result(result, internal=True)
         if self.machine.layer3_state != "STIRRING":
             self._clear_inter_rotation_wait()
