@@ -772,9 +772,13 @@ class SystemStateManager(Node):
         self.state_pub.publish(message)
 
     def _apply_result(self, result: TransitionResult, *, internal: bool = False) -> None:
-        log = self.get_logger().info if result.accepted else self.get_logger().warning
-        if not internal or result.accepted:
-            log(result.reason)
+        # rclpy fixes the severity of each logging call site on first use, so
+        # INFO and WARN must come from separate lines (one shared `log(...)`
+        # call raised "Logger severity cannot be changed between calls").
+        if result.accepted:
+            self.get_logger().info(result.reason)
+        elif not internal:
+            self.get_logger().warning(result.reason)
         if result.accepted:
             self._publish_state()
             for effect in result.effects:

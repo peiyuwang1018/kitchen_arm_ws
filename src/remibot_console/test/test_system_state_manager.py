@@ -433,5 +433,59 @@ class HeartbeatAndConfigTest(unittest.TestCase):
         self.assertTrue(debounce.accept(fingerprint, 10.35))
 
 
+class ApplyResultLoggingTest(unittest.TestCase):
+    """rclpy raises if one call site logs with two different severities."""
+
+    class CallSiteLogger:
+        def __init__(self):
+            self.sites = {}
+            self.lines = []
+
+        def _log(self, severity, message):
+            import inspect
+
+            caller = inspect.stack()[2]
+            site = (caller.filename, caller.lineno)
+            if self.sites.setdefault(site, severity) != severity:
+                raise ValueError("Logger severity cannot be changed between calls.")
+            self.lines.append((severity, message))
+
+        def info(self, message):
+            self._log("INFO", message)
+
+        def warning(self, message):
+            self._log("WARN", message)
+
+    def test_accepted_then_rejected_results_do_not_crash(self):
+        logger = self.CallSiteLogger()
+
+        class Adapter:
+            def get_logger(self):
+                return logger
+
+            def _publish_state(self):
+                pass
+
+            def _execute_effect(self, effect):
+                return True
+
+            def _defer_effect(self, effect):
+                pass
+
+        adapter = Adapter()
+        for result in (
+            TransitionResult(True, "accepted"),
+            TransitionResult(False, "rejected"),
+            TransitionResult(True, "accepted again"),
+            TransitionResult(False, "internal rejection", ()),
+        ):
+            SystemStateManager._apply_result(adapter, result)
+        SystemStateManager._apply_result(adapter, TransitionResult(False, "hidden"), internal=True)
+        self.assertEqual(
+            [severity for severity, _ in logger.lines],
+            ["INFO", "WARN", "INFO", "WARN"],
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
