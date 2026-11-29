@@ -5,7 +5,7 @@ Usage (run through joint_step_test.sh, which sources ROS):
     ./scripts/joint_step_test.sh joint2 0.4 --min 0 --max 0.6
 
 What it does, in order:
-  1. Reads the drive's position/velocity PID registers (and those of a
+  1. Clears latched warnings, reads the drive's position/velocity PID registers (and those of a
      comparison drive) with candletool, before md_node takes the CANdle.
   2. Starts md_node, registers the drive, sets POSITION_PID, enables it.
   3. Ramps the target from the current angle to the goal, holds, ramps back
@@ -356,6 +356,8 @@ def main() -> int:
 
     print(f"=== {args.joint}: ID {joint['id']}, direction {joint['d']:+g}, gear_ratio {joint['g']:g}")
     kill_leftovers()
+    print(f"=== clearing warnings/errors on ID {joint['id']} (e.g. a CAN watchdog warning from the last run)")
+    subprocess.run(["candletool", "md", "-i", str(joint["id"]), "clear"], check=False)
     print("=== PID registers (read before md_node starts)")
     ours = read_registers(joint["id"])
     other = read_registers(compare_id)
