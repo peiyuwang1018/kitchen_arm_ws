@@ -376,14 +376,26 @@ def main() -> int:
         stop_md_node(proc)
         kill_leftovers()
 
+    print(f"=== drive status after the test (ID {joint['id']})")
+    try:
+        done = subprocess.run(["candletool", "md", "-i", str(joint["id"]), "info"],
+                              capture_output=True, text=True, timeout=10)
+        lines = (done.stdout + done.stderr).splitlines()
+        status = [line for line in lines if "status" in line or "error:" in line]
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        status = [f"(candletool info failed: {exc})"]
+    for line in status:
+        print("  " + line.strip())
+
     summary = verdict(args.goal, result["hold_pos"], result["hold_effort"])
     report += ["", f"start angle: {result['start']}", f"furthest angle: {result['max_pos']}",
                f"max |joint effort|: {result['max_abs_effort']:.2f} N·m",
                f"abort: {result['abort'] or 'none'}", f"verdict: {summary}",
+               *[f"after: {line.strip()}" for line in status],
                f"csv: {csv_path}", f"md_node log: {log_path}"]
     report_path.write_text("\n".join(report) + "\n", encoding="utf-8")
     print("\n=== RESULT")
-    for line in report[-8:]:
+    for line in report[-(8 + len(status)):]:
         print("  " + line)
     print(f"  report: {report_path}")
     return 0 if not result["abort"] else 2
