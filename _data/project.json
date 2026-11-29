@@ -406,12 +406,12 @@
     {
       "date": "2026-11-29",
       "title": [
-        "J2 enabled but barely produces torque",
-        "J2 使能后几乎不出力"
+        "J2 barely produced torque: a phase wire had come off",
+        "J2 几乎不出力：一根相线脱落"
       ],
       "note": [
-        "In POSITION_PID, J2 lifted once at a 0.4 rad target but usually stalls: q stays at 0.007 rad with effort ≈ −0.16 N·m and a Warning Torque flag. PID registers match J3 except position Kp (5.5 vs 10.5). The driver board was removed during the repair, so an intermittent phase joint or a shifted encoder offset is suspected. Next: phase-to-phase resistance with a wiggle test, then recalibration with the output unloaded. Added scripts/joint_step_test.sh for one-command single-joint tests. No physical E-stop installed; the bench supply OUTPUT key served as the power cut.",
-        "位置模式下，J2 曾在 0.4 rad 目标下抬起过一次，但多数情况下堵住不动：q 停在 0.007 rad，effort 约 −0.16 N·m，并报 Warning Torque。PID 寄存器除位置 Kp（5.5 对 10.5）外与 J3 一致。维修时拆过驱动板，怀疑相线焊点接触不良或编码器零位偏移。下一步：断电量三相电阻并做摇线测试，再在输出空载下重新标定。新增 scripts/joint_step_test.sh，一条命令完成单关节测试。未安装实体急停，以学生电源 OUTPUT 键断电。"
+        "In POSITION_PID, J2 lifted once at a 0.4 rad target but usually stalled: q stayed at 0.007 rad with effort ≈ −0.16 N·m and a Warning Torque flag, while its PID registers matched J3 except position Kp (5.5 vs 10.5). Conclusion: one motor phase wire had come off after the driver board was removed during the repair. With two phases the torque depends on rotor angle, which explains the knocking noise, the weak torque and the occasional successful lift. Next: resolder with strain relief, check equal phase-to-phase resistance, then pass scripts/joint_step_test.sh joint2 0.4 (REACHED, hold effort about 1 N·m, no Warning Torque); recalibrate only if it is still weak. No physical E-stop installed; the bench supply OUTPUT key served as the power cut.",
+        "位置模式下，J2 曾在 0.4 rad 目标下抬起过一次，但多数情况下堵住不动：q 停在 0.007 rad，effort 约 −0.16 N·m，并报 Warning Torque；PID 寄存器除位置 Kp（5.5 对 10.5）外与 J3 一致。结论：维修时拆过驱动板，之后有一根电机相线脱落。只剩两相时，出力随转子角度变化，这解释了嘎达声、出力弱和偶尔能抬起的现象。下一步：重焊并做好应力释放，确认三相电阻相等，然后用 scripts/joint_step_test.sh joint2 0.4 验收（结论为 REACHED、保持力矩约 1 N·m、无 Warning Torque）；只有仍然无力时才重新标定。未安装实体急停，以学生电源 OUTPUT 键断电。"
       ],
       "branch": "lab/console-no-lift",
       "url": "/commit/62f74a4"
@@ -432,12 +432,12 @@
     {
       "date": "2026-11-28",
       "title": [
-        "H/L short at the motor driver connector",
-        "电机驱动板端口 H/L 短路"
+        "H/L short at the motor driver connector (resolved)",
+        "电机驱动板端口 H/L 短路（已解决）"
       ],
       "note": [
-        "The H and L signal lines at the connector repaired on 27 November were shorted together, preventing device detection. Disassembly, inspection and resoldering are planned for today.",
-        "排查发现，11 月 27 日维修过的电机驱动板端口上，H、L 两根信号线短路，导致设备无法识别。今日计划拆检并重新焊接。"
+        "The H and L signal lines at the connector repaired on 27 November were shorted together, preventing device detection. Outcome (29 Nov): the bridge was removed by resoldering and all drives became discoverable again; the remaining intermittent bus was a separate fault, traced to a cracked J3 pin (see 29 Nov).",
+        "排查发现，11 月 27 日维修过的电机驱动板端口上，H、L 两根信号线短路，导致设备无法识别。结论（11 月 29 日）：重新焊接消除了短路，驱动重新可被发现；之后剩下的时断时续是另一处故障，定位到 J3 引脚裂缝（见 11 月 29 日）。"
       ],
       "branch": null,
       "url": null
