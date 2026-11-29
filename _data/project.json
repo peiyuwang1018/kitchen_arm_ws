@@ -406,6 +406,19 @@
     {
       "date": "2026-11-29",
       "title": [
+        "J2–J5 lost CAN mid-motion; J2 sank",
+        "运动中 J2–J5 同时掉线，J2 缓慢下落"
+      ],
+      "note": [
+        "On lab/console-no-lift (75b0345), moving from prep towards over_pot, all /md/joint_states values for J2–J5 turned to exact zeros at once (19:49:22.6, J1 ≈ 1.32 rad, J2 ≈ 1.32 rad) while J1 kept reporting for another 10 s. The feedback rate fell from about 110 Hz to about 6 Hz, consistent with md_node waiting on drives that no longer answered. Without commands the drive watchdogs (100 ms) disabled J2–J5, J2 sank through its gearbox, and supply current returned to the 0.16 A idle level. Before the drop, J2 held 2.1–2.4 N·m at prep against a model 0.61 N·m. Conclusion from the data: a CAN break between J1 and J2 that opens under motion, most likely at the re-soldered J2 port with the cable pulled as J1 turns towards 1.87 rad. Not yet confirmed physically. Next: with the drives powered and idle, rotate J1 and lift J2 by hand while looping discovery, add a service loop and strain relief, and repeat prep → over_pot only after discovery stays complete through the whole J1 range.",
+        "在 lab/console-no-lift（75b0345）上，从 prep 前往 over_pot 途中，J2–J5 的 /md/joint_states 读数同时变成精确的 0（19:49:22.6，J1 ≈ 1.32 rad，J2 ≈ 1.32 rad），而 J1 又继续上报了 10 秒。反馈频率从约 110 Hz 掉到约 6 Hz，符合 md_node 在等待已经不应答的驱动。收不到指令后，驱动看门狗（100 ms）让 J2–J5 失能，J2 带着减速器缓慢下落，电源电流回到 0.16 A 的静息值。掉线前，J2 在 prep 位的保持力矩为 2.1–2.4 N·m，模型值为 0.61 N·m。数据给出的结论：J1 与 J2 之间的 CAN 在运动中断开，最可能是重焊过的 J2 端口，在 J1 转向 1.87 rad 时线缆被拉扯。尚未实物确认。下一步：驱动上电但不使能，一边循环 discover，一边手动转 J1、抬 J2；加线缆余量和应力释放；只有在 J1 全行程内 discover 始终完整之后，才重新测试 prep → over_pot。"
+      ],
+      "branch": "lab/console-no-lift",
+      "url": "/commit/75b0345"
+    },
+    {
+      "date": "2026-11-29",
+      "title": [
         "J2 barely produced torque: a phase wire had come off",
         "J2 几乎不出力：一根相线脱落"
       ],
