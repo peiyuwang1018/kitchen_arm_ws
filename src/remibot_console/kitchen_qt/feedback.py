@@ -87,6 +87,14 @@ def classify_feedback(
             "/joint_states is fresh but /arm/feedback_status is absent (simulation or an "
             "older bridge); missing-axis and all-zero checks are unavailable.",
         )
+    effort_missing = list(health.get("effort_missing", []) or [])
+    if effort_missing:
+        return FeedbackVerdict(
+            "info",
+            f"Torque missing {_short(effort_missing)}",
+            "Positions are fresh, but md_node sent no effort for these axes; "
+            "their measured torque is shown as --.",
+        )
     return FeedbackVerdict("ok", "Feedback OK")
 
 

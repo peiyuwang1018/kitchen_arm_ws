@@ -64,9 +64,27 @@ class FeedbackBridgeTest(unittest.TestCase):
         motor_power = 0.9 * 0.3
         self.assertAlmostEqual(sample.effort * sample.velocity, motor_power)
 
-    def test_missing_effort_defaults_to_zero(self):
+    def test_missing_effort_is_unknown_not_zero(self):
+        import math
+
         self.cache.ingest(["Joint 11"], [0.1], [0.0], received_at=0.0)
+        self.assertTrue(math.isnan(self.cache.samples["joint1"].effort))
+
+    def test_health_lists_missing_effort_and_measured_zero_stays_zero(self):
+        names = [f"Joint {motor_id}" for motor_id in range(11, 16)]
+        self.cache.ingest(names, [0.1] * 5, [0.0] * 5, received_at=0.0)
+        health = self.cache.health(0.01)
+        self.assertEqual(health["state"], "ok")
+        self.assertEqual(len(health["effort_missing"]), 5)
+        self.cache.ingest(names, [0.1] * 5, [0.0] * 5, received_at=0.02, efforts=[0.0] * 5)
+        health = self.cache.health(0.03)
+        self.assertEqual(health["effort_missing"], [])
         self.assertEqual(self.cache.samples["joint1"].effort, 0.0)
+
+    def test_missing_effort_with_zero_position_still_flags_all_zero(self):
+        names = [f"Joint {motor_id}" for motor_id in range(11, 16)]
+        self.cache.ingest(names, [0.0] * 5, [0.0] * 5, received_at=0.0)
+        self.assertEqual(self.cache.health(0.01)["state"], "all_zero")
 
     def test_health_reports_missing_stale_all_zero_and_ok(self):
         names = [f"Joint {motor_id}" for motor_id in range(11, 16)]

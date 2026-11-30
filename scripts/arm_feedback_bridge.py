@@ -14,6 +14,7 @@ transmission: ``q_joint = direction * gear_ratio * q_act`` implies
 from __future__ import annotations
 
 from dataclasses import dataclass
+import math
 import json
 from pathlib import Path
 import re
@@ -99,7 +100,9 @@ class FeedbackCache:
             motor = self.motor_mapping[motor_id]
             scale = motor["direction"] * motor["gear_ratio"]
             motor_velocity = velocities[index] if index < len(velocities) else 0.0
-            motor_effort = efforts[index] if index < len(efforts) else 0.0
+            # A missing effort is unknown, not zero: publish NaN so the console
+            # shows "--" instead of a fake 0 N·m.
+            motor_effort = float(efforts[index]) if index < len(efforts) else math.nan
             self.samples[motor["joint_name"]] = JointFeedback(
                 position=float(motor_position) * scale,
                 velocity=float(motor_velocity) * scale,
@@ -110,7 +113,7 @@ class FeedbackCache:
                 all_zero=(
                     float(motor_position) == 0.0
                     and float(motor_velocity) == 0.0
-                    and float(motor_effort) == 0.0
+                    and (motor_effort == 0.0 or math.isnan(motor_effort))
                 ),
             )
 
@@ -164,9 +167,13 @@ class FeedbackCache:
         ages = {
             name: round(now - self.samples[name].received_at, 3) for name in present
         }
+        effort_missing = [
+            name for name in present if math.isnan(self.samples[name].effort)
+        ]
         return {
             "state": state,
             "missing": missing,
+            "effort_missing": effort_missing,
             "stale": stale,
             "max_age_sec": max(ages.values()) if ages else None,
             "stale_timeout_sec": STALE_TIMEOUT_SEC,

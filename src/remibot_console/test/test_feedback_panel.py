@@ -224,3 +224,17 @@ class WidgetTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MissingEffortVerdictTest(unittest.TestCase):
+    def test_missing_effort_is_reported_not_ok(self):
+        from kitchen_qt.feedback import classify_feedback
+
+        verdict = classify_feedback(
+            live=True,
+            joint_state_age=0.01,
+            health={"state": "ok", "missing": [], "stale": [], "effort_missing": ["joint2"]},
+            health_age=0.1,
+        )
+        self.assertNotEqual(verdict.level, "ok")
+        self.assertIn("Torque missing", verdict.text)
