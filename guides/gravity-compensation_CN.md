@@ -15,14 +15,14 @@ summary: 先用离线模型和静止保持数据核对重力矩的符号与尺�
 
 | 项目 | 状态（2026-11-28） |
 | --- | --- |
-| 代码 | 已提交 [`lab/gravity-compensation` @ `632f518`](https://github.com/peiyuwang1018/kitchen_arm_ws/tree/632f5188f45251975741527275320ca295b33e4d)，基于跟踪分支 `9231eb9` |
+| 代码 | 已提交为 [`632f518`](https://github.com/peiyuwang1018/kitchen_arm_ws/tree/632f5188f45251975741527275320ca295b33e4d)，建在跟踪记录改动 `9231eb9` 之上；两者自 2026 年 11 月 30 日起都在 `main` 中 |
 | 离线测试 | 在云端工作区通过（Python 3.13，无 ROS）：新增 27 项，原有 `test_recording_table` 3 项、`test_arm_joint_mapper_filtered` 2 项。**待在实验机上重跑** |
 | 历史片段回放 | 已对 `f826956e`（2026-08-09）与 `6f09b688`（2026-08-11）完成；同一输入两次输出的 SHA-256 一致 |
 | 实机 | **未验证**。驱动前馈**未实现**，本分支不会下发任何力矩 |
 
 本分支只新增离线工具：`scripts/gravity_model.py` 和 `scripts/gravity_replay.py`。两者都不打开 CAN，也不发布话题。
 
-后续分支 [`lab/console-no-lift` @ `a8c2c03`](https://github.com/peiyuwang1018/kitchen_arm_ws/tree/a8c2c03911006921fe8b5d53e94d7445f1a99f61) 在此基础上去掉了升降台，并把同一模型接进控制台：System State → **Feedback and Torque** 实时显示 τ meas、τ model、Δτ 和"静止保持"标志；History 页可以开始/结束片段、写备注、运行 **Gravity replay**。该分支实机未验证，使用前先完成[启动模式 · 无升降台分支的首次检查](../launch-profiles_CN/)。两个分支的离线工具和命令相同。
+后续改动 [`a8c2c03`](https://github.com/peiyuwang1018/kitchen_arm_ws/tree/a8c2c03911006921fe8b5d53e94d7445f1a99f61) 在此基础上去掉了升降台，并把同一模型接进控制台：System State → **Feedback and Torque** 实时显示 τ meas、τ model、Δτ 和"静止保持"标志；History 页可以开始/结束片段、写备注、运行 **Gravity replay**。这些都已在 `main` 中，控制台流程已于 11 月 29–30 日在实机上运行，见[启动模式 · 无升降台分支的首次检查](../launch-profiles_CN/)。离线工具和命令不变。
 
 ## 1. 先确认的两个事实
 
@@ -49,7 +49,8 @@ summary: 先用离线模型和静止保持数据核对重力矩的符号与尺�
 cd ~/kitchen_arm_ws
 git status -sb
 git fetch origin
-git switch -c lab/gravity-compensation --track origin/lab/gravity-compensation
+git switch main
+git pull --ff-only
 git rev-parse HEAD            # 预期 632f5188f45251975741527275320ca295b33e4d 或更新
 source /opt/ros/humble/setup.bash
 colcon build --packages-select remibot_console remibot_bringup
@@ -132,7 +133,7 @@ sha256sum "$segment"/gravity/*.csv /tmp/gravity_rerun/*.csv
 
 **每个姿态的做法：**
 
-1. 用现场批准的方式（GUI 路点或轨迹桥）先下发 `目标 − 0.1 rad`，到位后开片段：`ros2 service call /remibot/recording/start_segment std_srvs/srv/Trigger '{}'`（`lab/console-no-lift` 上也可以点 History → Start segment）。
+1. 用现场批准的方式（GUI 路点或轨迹桥）先下发 `目标 − 0.1 rad`，到位后开片段：`ros2 service call /remibot/recording/start_segment std_srvs/srv/Trigger '{}'`（也可以在控制台点 History → Start segment）。
 2. 下发目标，静止保持 ≥ 5 s（从下方逼近）。
 3. 下发 `目标 + 0.1 rad`，再回到目标并保持 ≥ 5 s（从上方逼近）。
 4. 关片段：`ros2 service call /remibot/recording/end_segment std_srvs/srv/Trigger '{}'`，在片段 `metadata.yaml` 的 `notes` 里写姿态名，或记到实验日志里（控制台：History → 选中片段 → Notes → Save notes）。保持期间可以看 Feedback and Torque 面板，确认"Still hold: yes"且横幅为 `Feedback OK`。
@@ -176,7 +177,7 @@ python3 scripts/gravity_model.py --q joint1=0,joint2=0.6,joint3=0.785,joint4=0,j
 
 ## 9. 恢复与回退
 
-本分支没有修改控制节点、电机配置或启动参数。回到基线：`git switch lab/tracking-recordings`（或 `main`）。回放输出都在各片段的 `gravity/` 子目录里，属于本地数据，可以随时删除后重新生成。
+重力模型和回放没有修改控制节点、电机配置或启动参数。带升降台的课程版本打了标签 `v0.3-5dof-lift`。回放输出都在各片段的 `gravity/` 子目录里，属于本地数据，可以随时删除后重新生成。
 
 ## 10. 证据与记录
 

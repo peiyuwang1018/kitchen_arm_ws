@@ -238,13 +238,80 @@
       "depends": [],
       "dates": [
         "2026-11-28",
-        "2026-11-29"
+        "2026-12-05"
       ],
       "branch": "main",
+      "status": "active",
+      "detail": [
+        "Lift-free flow ran on hardware on 29–30 Nov. Remaining: manual-mode jog, ESTOP reset home, and re-initialisation after a power cut (launch profiles guide).",
+        "无升降台流程已于 11 月 29–30 日在实机上运行。剩余：手动模式点动、ESTOP 复位回 home、断电后重新初始化（见启动模式指南）。"
+      ]
+    },
+    {
+      "id": "gravity5",
+      "lane": 3,
+      "phase": 0,
+      "title": [
+        "Gravity compensation on the five-axis arm",
+        "五轴重力补偿"
+      ],
+      "owners": [
+        "P"
+      ],
+      "depends": [
+        "console"
+      ],
+      "dates": null,
+      "branch": null,
       "status": "planned",
       "detail": [
-        "Record the checkout and the functions exercised on the existing five-axis platform.",
-        "在现有五轴平台上记录测试版本和实际检查的功能。"
+        "On feat/gravity-compensation: explain the measured holding torque with the model (J2 held 2.1–2.4 N·m at prep against 0.61 N·m before the phase-wire repair; measure again), then add gravity feedforward. Ends with an hw-… tag.",
+        "在 feat/gravity-compensation 上进行：用模型解释实测保持力矩（相线修复前 J2 在 prep 保持 2.1–2.4 N·m，模型 0.61 N·m，需要重测），再加入重力前馈。以 hw-… 标签结束。"
+      ]
+    },
+    {
+      "id": "impedance5",
+      "lane": 3,
+      "phase": 0,
+      "title": [
+        "Impedance control on the five-axis arm",
+        "五轴阻抗控制"
+      ],
+      "owners": [
+        "P"
+      ],
+      "depends": [
+        "gravity5"
+      ],
+      "dates": null,
+      "branch": null,
+      "status": "planned",
+      "detail": [
+        "On feat/impedance-control: drive the joints in the MD IMPEDANCE mode with gravity torque feedforward and verify holding and following on hardware. Ends with an hw-… tag.",
+        "在 feat/impedance-control 上进行：用 MD 驱动的 IMPEDANCE 模式加重力力矩前馈，在实机上验证保持和跟随。以 hw-… 标签结束。"
+      ]
+    },
+    {
+      "id": "freeze5",
+      "lane": 4,
+      "phase": 0,
+      "title": [
+        "Freeze the five-axis version and open remibot",
+        "冻结五轴版本并创建 remibot 仓库"
+      ],
+      "owners": [
+        "P"
+      ],
+      "depends": [
+        "impedance5",
+        "bench"
+      ],
+      "dates": null,
+      "branch": null,
+      "status": "planned",
+      "detail": [
+        "Tag v1.0-5dof in kitchen_arm_ws, then create the remibot repository from that tag for the six-axis rebuild and the new URDF. kitchen_arm_ws then only receives fixes.",
+        "在 kitchen_arm_ws 打 v1.0-5dof 标签，再从这个标签创建 remibot 仓库，用于六轴重构和新 URDF。之后 kitchen_arm_ws 只做修复。"
       ]
     },
     {
@@ -261,7 +328,7 @@
         "2026-11-28",
         "2026-11-28"
       ],
-      "branch": "lab/tracking-recordings",
+      "branch": "main",
       "status": "done",
       "detail": [
         "Recorder support was committed. The hardware trial is tracked separately.",
@@ -279,14 +346,15 @@
       "owners": [],
       "depends": [
         "arm-design",
-        "recorder"
+        "recorder",
+        "freeze5"
       ],
       "dates": null,
-      "branch": "lab/tracking-recordings",
+      "branch": null,
       "status": "planned",
       "detail": [
-        "Match joint order, limits and calibration to the chosen hardware, then verify the resulting recordings.",
-        "按最终硬件核对关节顺序、限位和标定，再检查录制结果。"
+        "Planned in the new remibot repository, created from v1.0-5dof: match joint order, limits and calibration to the six-axis hardware, then verify the recordings.",
+        "计划在从 v1.0-5dof 创建的新仓库 remibot 中进行：按六轴硬件核对关节顺序、限位和标定，再检查录制结果。"
       ]
     },
     {
@@ -306,7 +374,7 @@
         "2026-11-28",
         "2026-11-29"
       ],
-      "branch": "lab/tracking-recordings",
+      "branch": "main",
       "status": "planned",
       "detail": [
         "Save target and measured joints, timestamps and the tested commit before disassembly.",
@@ -406,6 +474,19 @@
     {
       "date": "2026-11-30",
       "title": [
+        "Repository tidied: main is the only code branch",
+        "仓库整理：main 成为唯一代码分支"
+      ],
+      "note": [
+        "The three lab branches were one linear chain on top of main, so main was fast-forwarded to c7bf672 and lab/tracking-recordings, lab/gravity-compensation and lab/console-no-lift were deleted. The old main is tagged v0.3-5dof-lift (course version with the lift); uncommitted iteration-4 work found on the lab PC is kept as archive/wip-local-2026-11-29. Merged local fix/, iter*/ and polish/ branches were removed. The handbook's open pre-merge item, missing drive effort shown as 0 N·m, was fixed first (2371679). New rule: short-lived feat/ and fix/ branches off main, hw-… tags for hardware-verified commits. Roadmap: gravity compensation and impedance control on the five-axis arm, tag v1.0-5dof, then continue in the new remibot repository. Status: the steps are in scripts/repo_tidy.sh and were rehearsed on a copy of the repository; the push from the lab PC is pending.",
+        "三个实验分支在 main 之上是一条线性链，因此 main 直接快进到 c7bf672，并删除 lab/tracking-recordings、lab/gravity-compensation 和 lab/console-no-lift。原来的 main 打了标签 v0.3-5dof-lift（带升降台的课程版本）；实验室电脑上发现的未提交的第 4 轮工作保存为 archive/wip-local-2026-11-29。已合并的本地 fix/、iter*/、polish/ 分支已删除。合并前先修复了手册里列出的待办项：驱动未上报力矩时显示为 0 N·m（2371679）。新规则：从 main 拉出短期的 feat/、fix/ 分支，实机验证过的提交打 hw-… 标签。路线：五轴先完成重力补偿和阻抗控制，打 v1.0-5dof 标签，再转到新仓库 remibot。状态：步骤写在 scripts/repo_tidy.sh 中，已在仓库副本上演练；实验室电脑上的推送尚待执行。"
+      ],
+      "branch": "main",
+      "url": "/commit/c7bf672"
+    },
+    {
+      "date": "2026-11-30",
+      "title": [
         "J5 stops at 5.97 rad and ignores later commands (open)",
         "J5 停在 5.97 rad 后不再响应（未解决）"
       ],
@@ -414,7 +495,7 @@
         "11 月 29 日和 30 日两次运行中，J5 在去 prep 的动作里（joint5 = 6.283，腕部整转一圈）只走到约 5.97 rad，之后整场停在那里，几乎没有力矩，后续目标给 0 或 −4.5 rad 都不动。看起来驱动在这个位置退出了控制（怀疑是位置限位或锁存的驱动错误，尚未读出）。规划器一直以为 J5 在指令位置，11 月 30 日搅拌的笛卡尔路径失败很可能就是因为这个。改动：add24c8 把 prep 的 joint5 改为 0（末端朝向相同，不再整转一圈）。下一步：去过 prep 之后运行 candletool md -i 15 info，读出错误和位置限位；清除错误后再使用。"
       ],
       "branch": "lab/console-no-lift",
-      "url": "https://github.com/peiyuwang1018/kitchen_arm_ws/commit/add24c8eac663e9b58ef5f172f89cfb7fecb4cfe"
+      "url": "/commit/add24c8"
     },
     {
       "date": "2026-11-30",
@@ -427,7 +508,7 @@
         "11 月 30 日实机运行中发现两个控制台问题。(1) 切到 MANUAL 只是改了一个标志位：hardware 模式下没有节点读摇杆，录制里有摇杆输入，却没有任何电机指令。(2) 搅拌规划失败后进入 ESTOP；15:57:01 五个驱动同时静默 8 秒，恢复后都处于失能状态，编码器零点也变了（在下垂后的姿态读数接近 0），说明是电源中断，不是 CAN 问题。软件里没有重新使能、重新置零的路径，只能整套重启。add24c8 的改动：MANUAL 下由 state manager 用摇杆点动关节；驱动静默超过 0.3 s 即进入 ESTOP 并标记标定失效；复位时若标定仍有效就自动回 home，否则回到手动初始化，由 CALIBRATING 重新置零并使能；控制台显示 ESTOP 原因；录制包含 /rosout 和状态话题；scripts/stop_kitchen_arm.sh 清理残留进程。状态：代码已提交，离线测试通过（131 项），实机未验证。检查步骤见启动模式指南。"
       ],
       "branch": "lab/console-no-lift",
-      "url": "https://github.com/peiyuwang1018/kitchen_arm_ws/commit/add24c8eac663e9b58ef5f172f89cfb7fecb4cfe"
+      "url": "/commit/add24c8"
     },
     {
       "date": "2026-11-29",

@@ -14,7 +14,7 @@ summary: 跟随一个关节目标从 MoveIt 走到 CAN 总线，再沿编码器�
 
 | 问题 | 接口与实现 |
 | --- | --- |
-| 谁选择任务？ | Qt 控制台和手柄传达操作意图；课程版状态机协调启动、升降台、预设姿态和搅拌流程（`lab/console-no-lift` 分支已去掉升降台，见[启动模式](../launch-profiles_CN/)）。[状态机](https://github.com/peiyuwang1018/kitchen_arm_ws/blob/a11ee42e2f510c31d7e328ab0f4e94f5cbead5a5/src/remibot_console/remibot_console/system_state_manager.py) |
+| 谁选择任务？ | Qt 控制台和手柄传达操作意图；课程版状态机协调启动、升降台、预设姿态和搅拌流程（2026 年 11 月 30 日起 `main` 已去掉升降台，见[启动模式](../launch-profiles_CN/)）。[状态机](https://github.com/peiyuwang1018/kitchen_arm_ws/blob/a11ee42e2f510c31d7e328ab0f4e94f5cbead5a5/src/remibot_console/remibot_console/system_state_manager.py) |
 | 谁负责避碰规划？ | MoveIt 读取 URDF、SRDF 和规划场景，使用 `pick_ik` 求解逆运动学。实机通过自定义桥接节点提供 `/arm_controller/follow_joint_trajectory` 动作接口。直接调用它的客户端须自行提供轨迹。[MoveIt 配置](https://github.com/peiyuwang1018/kitchen_arm_ws/tree/a11ee42e2f510c31d7e328ab0f4e94f5cbead5a5/src/kitchen_arm_moveit_config/config) |
 | 轨迹桥发出什么？ | 到达每个路点的计划时刻后，在 `/arm/joint_targets` 发布关节目标。50 Hz 循环检查时间和取消请求，实际指令频率由路点间隔决定。[轨迹桥](https://github.com/peiyuwang1018/kitchen_arm_ws/blob/a11ee42e2f510c31d7e328ab0f4e94f5cbead5a5/scripts/trajectory_bridge.py) |
 | 什么传到 CAN？ | 实机配置选择 `arm_joint_mapper_filtered.py`。节点检查就绪状态，把五个关节映射到 `/md/motion_command`。目标电机位置 = 关节角 × 方向 ÷ 外部传动比。[映射代码](https://github.com/peiyuwang1018/kitchen_arm_ws/blob/a11ee42e2f510c31d7e328ab0f4e94f5cbead5a5/scripts/arm_joint_mapper_filtered.py) · [电机配置](https://github.com/peiyuwang1018/kitchen_arm_ws/blob/a11ee42e2f510c31d7e328ab0f4e94f5cbead5a5/scripts/motor_config.yaml) |

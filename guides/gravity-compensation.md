@@ -15,14 +15,14 @@ For an introduction to drive modes, gains and feedback torque, read [Actuator co
 
 | Item | Status (2026-11-28) |
 | --- | --- |
-| Code | Committed on [`lab/gravity-compensation` @ `632f518`](https://github.com/peiyuwang1018/kitchen_arm_ws/tree/632f5188f45251975741527275320ca295b33e4d), based on tracking branch `9231eb9` |
+| Code | Committed as [`632f518`](https://github.com/peiyuwang1018/kitchen_arm_ws/tree/632f5188f45251975741527275320ca295b33e4d), on top of the tracking change `9231eb9`; both are in `main` since 30 Nov 2026 |
 | Offline tests | Passed in a cloud workspace (Python 3.13, no ROS): 27 new, plus the existing `test_recording_table` (3) and `test_arm_joint_mapper_filtered` (2). **Rerun on the lab PC** |
 | Segment replay | Done for `f826956e` (2026-08-09) and `6f09b688` (2026-08-11); two runs on the same input give identical SHA-256 |
 | Hardware | **Not verified.** Drive feedforward is **not implemented**; this branch sends no torque |
 
 The branch adds two offline tools, `scripts/gravity_model.py` and `scripts/gravity_replay.py`. Neither opens CAN or publishes topics.
 
-The follow-up branch [`lab/console-no-lift` @ `a8c2c03`](https://github.com/peiyuwang1018/kitchen_arm_ws/tree/a8c2c03911006921fe8b5d53e94d7445f1a99f61) removes the lift and wires the same model into the console: System State → **Feedback and Torque** shows τ meas, τ model, Δτ and a still-hold flag live, and the History tab starts and ends segments, saves notes and runs **Gravity replay**. That branch is not verified on hardware; complete [Launch profiles · Lift-free bringup check](../launch-profiles/) before using it. The offline tools and commands are identical on both branches.
+The follow-up change [`a8c2c03`](https://github.com/peiyuwang1018/kitchen_arm_ws/tree/a8c2c03911006921fe8b5d53e94d7445f1a99f61) removes the lift and wires the same model into the console: System State → **Feedback and Torque** shows τ meas, τ model, Δτ and a still-hold flag live, and the History tab starts and ends segments, saves notes and runs **Gravity replay**. All of this is in `main`. The console path ran on hardware on 29–30 Nov; see [Launch profiles · Lift-free bringup check](../launch-profiles/). The offline tools and commands are unchanged.
 
 ## 1. Two facts to settle first
 
@@ -49,7 +49,8 @@ The lab PC is on `main @ a11ee42`, level with the remote. `data/recordings/` is 
 cd ~/kitchen_arm_ws
 git status -sb
 git fetch origin
-git switch -c lab/gravity-compensation --track origin/lab/gravity-compensation
+git switch main
+git pull --ff-only
 git rev-parse HEAD            # expect 632f5188f45251975741527275320ca295b33e4d or later
 source /opt/ros/humble/setup.bash
 colcon build --packages-select remibot_console remibot_bringup
@@ -132,7 +133,7 @@ Add the August reference pose `(0, 0.244, 0.785, 1.047, 0)` (the old `safe_lifti
 
 **Per pose:**
 
-1. Use the approved command path (GUI waypoint or trajectory bridge) to reach `target − 0.1 rad`, then start a segment: `ros2 service call /remibot/recording/start_segment std_srvs/srv/Trigger '{}'` (on `lab/console-no-lift`, History → Start segment does the same).
+1. Use the approved command path (GUI waypoint or trajectory bridge) to reach `target − 0.1 rad`, then start a segment: `ros2 service call /remibot/recording/start_segment std_srvs/srv/Trigger '{}'` (History → Start segment in the console does the same).
 2. Command the target and hold still for ≥ 5 s (approach from below).
 3. Command `target + 0.1 rad`, return to the target and hold ≥ 5 s (approach from above).
 4. End the segment: `ros2 service call /remibot/recording/end_segment std_srvs/srv/Trigger '{}'`. Write the pose name in the segment's `metadata.yaml` `notes` or in the lab log (console: History → select the segment → Notes → Save notes). During the hold, the Feedback and Torque panel should show "Still hold: yes" under a `Feedback OK` banner.
@@ -176,7 +177,7 @@ Consider this only when sections 5 and 6 give stable conclusions and the day's t
 
 ## 9. Recovery
 
-This branch changes no control node, motor configuration or launch parameter. To return to the baseline: `git switch lab/tracking-recordings` (or `main`). Replay outputs live in each segment's `gravity/` subdirectory; they are local and can be deleted and regenerated at any time.
+The gravity model and replay change no control node, motor configuration or launch parameter. The course version with the lift is tagged `v0.3-5dof-lift`. Replay outputs live in each segment's `gravity/` subdirectory; they are local and can be deleted and regenerated at any time.
 
 ## 10. Evidence and logging
 

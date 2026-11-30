@@ -17,17 +17,17 @@ summary: Choose the process set for simulation, hardware inspection or the origi
 | `ui-dev` | Mock console, no CANdle | Learn the UI without hardware |
 | `sim` | MoveIt fake hardware, joystick path, recorder and ROS console | Inspect planning and logging |
 | `preview` | Falls back to fake hardware for control | UI preview, including the optional MuJoCo viewport |
-| `hardware` | Physical CANdle, motor initialization, feedback, bridge, state manager, lift (removed on `lab/console-no-lift`) and console | Commissioned five-axis course apparatus |
+| `hardware` | Physical CANdle, motor initialization, feedback, bridge, state manager, lift (removed in `main` since 30 Nov 2026) and console | Commissioned five-axis course apparatus |
 | `arm-inspect` | CANdle and **motor initialization**, with no motion mapper | Hardware service session. Initialization zeros and enables the motors |
 | `hardware-legacy` | CANdle, mapper, trajectory bridge and joystick, without the feedback bridge, recorder or state manager | Historical command path |
-| `lift-only` | ROS console, recorder and joystick. Lift driver defaults to off | Historical isolated UI; deleted on `lab/console-no-lift` |
+| `lift-only` | ROS console, recorder and joystick. Lift driver defaults to off | Historical isolated UI; deleted in `main` since 30 Nov 2026 |
 
 ## Before hardware bringup
 
 An unqualified integrated launch defaults to `hardware`. The old initialization assumes the arm is already in its mechanical reference pose. For an existing live graph, the topic and action inspection commands in the [quick start](../quick-start/) are read-only. On the robot, use its actual ROS domain and source the installed CANdle workspace for custom motor message types. The current launch defaults to `~/motor_test_ws` for that separate workspace.
 
 
-## Lift-free bringup check (`lab/console-no-lift`)
+## Lift-free bringup check
 
 **Status (2026-11-28):** committed ([`a8c2c03`](https://github.com/peiyuwang1018/kitchen_arm_ws/tree/a8c2c03911006921fe8b5d53e94d7445f1a99f61)), offline tests pass (107 tests in a cloud workspace with ROS message stubs), **not verified on hardware**. The branch sits on `lab/gravity-compensation` and removes the lift driver, the `lift-only` profile, the `safe_lifting` pose and the `allow_uncalibrated` parameter. Layer 2 becomes:
 
@@ -47,12 +47,14 @@ An unqualified integrated launch defaults to `hardware`. The old initialization 
 | After Stow the state stays in `MOV→HOME` or enters ESTOP | MoveIt or the trajectory bridge did not finish the home goal; check the state manager log |
 | Top bar shows `Feedback partial` | `/joint_states` is fresh but `/arm/feedback_status` is absent: an older feedback bridge is running, or this is simulation |
 
-**Fallback:** `git switch lab/gravity-compensation` (or `main`) and rebuild. Recorded data is unaffected.
+**Fallback:** `git switch --detach v0.3-5dof-lift` (the course version with the lift) and rebuild. Recorded data is unaffected.
+
+**Update (2026-11-30):** merged into `main`. On 29–30 Nov the flow `MANUAL INIT → CALIB → STOWED → READY → PREP_POSE → OVER_POT` ran on hardware without the lift; results of the Stow check and the feedback-loss check are not recorded yet.
 
 [Profile definitions](https://github.com/peiyuwang1018/kitchen_arm_ws/blob/a11ee42e2f510c31d7e328ab0f4e94f5cbead5a5/src/remibot_bringup/remibot_bringup/profile.py) · [Integrated launch](https://github.com/peiyuwang1018/kitchen_arm_ws/blob/a11ee42e2f510c31d7e328ab0f4e94f5cbead5a5/src/remibot_bringup/launch/kitchen_arm_system.launch.py) · [Motor initialization](https://github.com/peiyuwang1018/kitchen_arm_ws/blob/a11ee42e2f510c31d7e328ab0f4e94f5cbead5a5/scripts/motor_init.py)
 
 
-## Manual mode and ESTOP recovery (`lab/console-no-lift`)
+## Manual mode and ESTOP recovery
 
 **Status (2026-11-30):** committed ([`add24c8`](https://github.com/peiyuwang1018/kitchen_arm_ws/commit/add24c8eac663e9b58ef5f172f89cfb7fecb4cfe)), offline tests pass (131 tests in a cloud workspace with ROS message stubs), **not verified on hardware**.
 
