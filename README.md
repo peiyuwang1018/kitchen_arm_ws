@@ -4,7 +4,7 @@ A 5-DOF serial robotic arm (Remibot project) built on MAB Robotics MD20 series a
 
 ---
 
-The [Remibot Lab Handbook](https://peiyuwang1018.github.io/kitchen_arm_ws/) covers the Mac-to-PC Git workflow, launch profiles, control graph and experiment roadmap.
+The [Remibot Lab Handbook](https://peiyuwang1018.github.io/remibot/) covers the Mac-to-PC Git workflow, launch profiles, control graph and experiment roadmap.
 
 ## 1. Hardware
 
@@ -303,7 +303,7 @@ motor_target = direction × joint_target ÷ gear_ratio
 | `tune_joint.sh` | A wrapper around `tune_motor.sh` using "joint-space language" (URDF-positive-direction radians). Automatically reads `direction`/`gear_ratio` from `motor_config.yaml` and converts before calling `tune_motor.sh`, avoiding manual sign errors. |
 | `set_hardware_limits.py` | Converts each joint's `JOINT_LIMITS` (real joint-side limits) into motor-side coordinates and writes them to the MD controller's firmware-level `positionLimitMin/Max` registers, as a safety layer independent of the ROS software stack. Applies a 5% inward margin by default. If the computed lower/upper bound falls in the non-negative/non-positive range, it's forced further away from 0 (**known firmware quirk**: writing `positionLimitMin` as `0.0` or a very small positive value gets silently reset by the firmware to its default "disabled" value of near-infinity — it must be a negative number to actually take effect). Automatically `save`s and reads back to verify after writing; explicitly warns rather than assuming success if verification fails. Dry-run by default; requires `--apply` to actually write. |
 | `gravity_model.py` | Offline gravity model: reads URDF masses, COMs and joint axes, takes joint angles by name and prints joint-side static holding torque (N*m) plus the actuator-side value from `motor_config.yaml` by virtual work. No ROS/CAN dependency; sends no commands. |
-| `gravity_replay.py` | Replays a finished segment's `/md/joint_states` through the model and writes per-sample model torque, measured torque, residual and static-hold summaries (CSV + metadata). Procedure: [Handbook · Gravity compensation](https://peiyuwang1018.github.io/kitchen_arm_ws/guides/gravity-compensation/). |
+| `gravity_replay.py` | Replays a finished segment's `/md/joint_states` through the model and writes per-sample model torque, measured torque, residual and static-hold summaries (CSV + metadata). Procedure: [Handbook · Gravity compensation](https://peiyuwang1018.github.io/remibot/guides/gravity-compensation/). |
 
 ### 4.6 Launch Scripts
 
@@ -362,8 +362,8 @@ Pressing `Ctrl+C` triggers a `trap cleanup` that shuts down all launched backgro
 
 - `main` is the only long-lived code branch. It holds the 5-DOF arm and must pass the offline tests (`python3 -m pytest src/remibot_console/test`, one file at a time with ROS sourced).
 - Work happens on short-lived `feat/<topic>` or `fix/<topic>` branches off `main`. They are merged back with a fast-forward or a pull request and then deleted.
-- `gh-pages` publishes the [lab handbook](https://peiyuwang1018.github.io/kitchen_arm_ws/), including the dated work log.
+- `gh-pages` publishes the [lab handbook](https://peiyuwang1018.github.io/remibot/), including the dated work log.
 - Tags mark fixed points: `v0.x-…` for milestones, `hw-YYYY-MM-DD-…` for a commit verified on hardware, and `archive/…` for abandoned work that is kept but not developed further.
-- Roadmap: finish gravity compensation and impedance control on the 5-DOF arm, tag `v1.0-5dof`, then continue the 6-DOF arm in the new `remibot` repository. After that, this repository only receives fixes.
+- Roadmap: finish gravity compensation and impedance control on the 5-DOF arm and tag `v1.0-5dof`. The 6-DOF arm then continues on `main` in this repository (renamed from `kitchen_arm_ws` to `remibot` on 2026-11-30); later 5-DOF fixes go on `maint/5dof`. The local folder `~/kitchen_arm_ws` keeps its name.
 
-See the handbook's [Git workflow](https://peiyuwang1018.github.io/kitchen_arm_ws/guides/git-workflow/) page for the commands.
+See the handbook's [Git workflow](https://peiyuwang1018.github.io/remibot/guides/git-workflow/) page for the commands.

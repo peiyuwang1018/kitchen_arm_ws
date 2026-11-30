@@ -5,7 +5,7 @@ Summary date: 2026-07-28
 Branch: `iter2/data-recording`
 
 Pull request:
-[Iteration 2 PR #2](https://github.com/peiyuwang1018/kitchen_arm_ws/pull/2)
+[Iteration 2 PR #2](https://github.com/peiyuwang1018/remibot/pull/2)
 
 ## Result
 

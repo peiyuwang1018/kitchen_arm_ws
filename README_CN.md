@@ -273,7 +273,7 @@ motor_target = direction × joint_target ÷ gear_ratio
 | `tune_joint.sh` | `tune_motor.sh` 的封装，使用「关节语言」（URDF 正方向的弧度值），自动从 `motor_config.yaml` 读取 `direction`/`gear_ratio` 做换算后再调用 `tune_motor.sh`，避免手动心算符号出错。 |
 | `set_hardware_limits.py` | 将 `motor_config.yaml` 中各关节的 `JOINT_LIMITS`（关节侧真实限位）换算为电机侧坐标，写入 MD 控制器固件层 `positionLimitMin/Max` 寄存器，作为独立于 ROS 软件层的最后一道安全防线。默认收紧 5% 余量。写入下限/上限若落在非负/非正区间会被强制推离 0（**已知固件行为**：`positionLimitMin` 写成 `0.0` 或极小正值会被固件当作"禁用限位"的特殊值静默重置为默认无限大，必须写成负数才能真正生效）。写入后自动 `save` 并读回验证，验证失败会明确报警而非假设成功。默认 dry-run，需加 `--apply` 才真正写入。 |
 | `gravity_model.py` | 离线重力模型：读 URDF 质量/质心/关节轴，按关节名输入角度，输出关节侧静态保持力矩（N·m）及按 `motor_config.yaml` 虚功换算的执行器侧力矩。无 ROS/CAN 依赖，不下发任何指令。 |
-| `gravity_replay.py` | 用已完成片段的 `/md/joint_states` 回放重力模型，输出逐帧模型力矩、实测力矩、残差和静止保持窗口汇总（CSV + 元数据）。调试流程见[手册 · 重力补偿评估](https://peiyuwang1018.github.io/kitchen_arm_ws/guides/gravity-compensation_CN/)。 |
+| `gravity_replay.py` | 用已完成片段的 `/md/joint_states` 回放重力模型，输出逐帧模型力矩、实测力矩、残差和静止保持窗口汇总（CSV + 元数据）。调试流程见[手册 · 重力补偿评估](https://peiyuwang1018.github.io/remibot/guides/gravity-compensation_CN/)。 |
 
 ### 4.6 启动脚本
 
@@ -332,8 +332,8 @@ chmod +x start_kitchen_arm.sh
 
 - `main` 是唯一长期存在的代码分支，存放 5-DOF 机械臂代码，必须通过离线测试（source ROS 后，逐个文件运行 `python3 -m pytest src/remibot_console/test`）。
 - 开发在从 `main` 拉出的短期分支 `feat/<主题>` 或 `fix/<主题>` 上进行，快进合并或通过 PR 合回 `main` 后删除。
-- `gh-pages` 发布[实验室手册](https://peiyuwang1018.github.io/kitchen_arm_ws/guides/git-workflow_CN/)，包括按日期记录的工作日志。
+- `gh-pages` 发布[实验室手册](https://peiyuwang1018.github.io/remibot/)，包括按日期记录的工作日志。
 - 标签标记固定版本：`v0.x-…` 为里程碑，`hw-YYYY-MM-DD-…` 为实机验证过的提交，`archive/…` 为保留但不再开发的工作。
-- 路线：先在 5-DOF 上完成重力补偿和阻抗控制，打 `v1.0-5dof` 标签，再到新仓库 `remibot` 继续 6-DOF。此后本仓库只做修复。
+- 路线：先在 5-DOF 上完成重力补偿和阻抗控制，打 `v1.0-5dof` 标签。之后 6-DOF 在本仓库的 `main` 上继续（仓库已于 2026-11-30 由 `kitchen_arm_ws` 改名为 `remibot`）；5-DOF 的后续修复放在 `maint/5dof` 分支。本地文件夹 `~/kitchen_arm_ws` 名字不变。
 
-具体命令见手册的 [Git 工作流](https://peiyuwang1018.github.io/kitchen_arm_ws/guides/git-workflow_CN/)。
+具体命令见手册的 [Git 工作流](https://peiyuwang1018.github.io/remibot/guides/git-workflow_CN/)。

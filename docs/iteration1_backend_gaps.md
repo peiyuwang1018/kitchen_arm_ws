@@ -19,7 +19,7 @@ changed.
 ## Iteration 2 status update
 
 The `/arm/motors_ready` gap described below was resolved in
-[Iteration 2 PR #2](https://github.com/peiyuwang1018/kitchen_arm_ws/pull/2).
+[Iteration 2 PR #2](https://github.com/peiyuwang1018/remibot/pull/2).
 The GUI now stores readiness separately from homing state and subscribes with
 depth 1, reliable reliability, and transient-local durability. Synthetic
 publisher-first and GUI-first tests both passed within two seconds; physical
