@@ -50,3 +50,42 @@ summary: 按仿真、实机检查或上学期的厨房演示选择要启动的�
 **回退**：`git switch lab/gravity-compensation`（或 `main`），重新编译。实验数据不受影响。
 
 [模式定义](https://github.com/peiyuwang1018/kitchen_arm_ws/blob/a11ee42e2f510c31d7e328ab0f4e94f5cbead5a5/src/remibot_bringup/remibot_bringup/profile.py) · [集成启动文件](https://github.com/peiyuwang1018/kitchen_arm_ws/blob/a11ee42e2f510c31d7e328ab0f4e94f5cbead5a5/src/remibot_bringup/launch/kitchen_arm_system.launch.py) · [电机初始化](https://github.com/peiyuwang1018/kitchen_arm_ws/blob/a11ee42e2f510c31d7e328ab0f4e94f5cbead5a5/scripts/motor_init.py)
+
+
+## 手动模式与 ESTOP 恢复（`lab/console-no-lift`）
+
+**状态（2026-11-30）**：代码已提交（[`add24c8`](https://github.com/peiyuwang1018/kitchen_arm_ws/commit/add24c8eac663e9b58ef5f172f89cfb7fecb4cfe)），离线测试通过（131 项，云端工作区，以 ROS 消息桩运行），**实机未验证**。
+
+**手动模式（摇杆点动）。** 按 ○ 切到 MANUAL 后，只要处于 `READY` 且停在 `IDLE`、`PREP_POSE` 或 `OVER_POT`，摇杆就直接点动关节（经 `/arm/joint_targets`）：
+
+| 输入 | 关节 | 满杆速度 |
+| --- | --- | --- |
+| 左摇杆 左右 / 上下 | J1 / J2 | 0.3 rad/s |
+| 右摇杆 上下 / 左右 | J3 / J5 | 0.3 / 0.6 rad/s |
+| L2 / R2 扳机 | J4 正 / 负 | 0.3 rad/s |
+
+目标值限制在关节限位内，且最多领先实测位置 0.15 rad，所以关节被挡住时松手不会突然跳动。正在执行 MoveIt 动作或搅拌时摇杆无效。11 月 30 日之前的 MANUAL 只是改了一个标志位，hardware 模式下没有节点读摇杆。
+
+**ESTOP 复位后会发生什么。**
+
+| ESTOP 原因 | 驱动标定 | 按 Reset 后 |
+| --- | --- | --- |
+| 规划失败、手柄 Options、手柄心跳超时等 | 仍有效（驱动一直在应答） | 自动用 MoveIt 回 home，经 `MOV→HOME` 到 `STOWED` |
+| 驱动反馈丢失：断电、CAN 掉线、驱动重启 | 失效（编码器零点丢了） | 回到 `MANUAL INIT`：手把机械臂放到 home 标记，按 Initialize |
+
+驱动在 `/md/joint_states` 中静默（全零帧或缺失）超过 0.3 s 即判定反馈丢失，ESTOP 原因会写明哪些 ID。即使已经处于 ESTOP（例如先规划失败、再断电），也会记下需要重新初始化。重新初始化时 `CALIBRATING` 依次执行：静置 2 s 检查（任一电机动了超过 0.01 rad 就中止）→ disable → zero → POSITION_PID → 目标置 0 → enable → 确认各轴读数接近 0。失败时 ESTOP 原因会写明是哪一步。控制台 ESTOP 栏会直接显示原因，Reset 按钮会显示复位后要做什么。
+
+实机首次检查（由操作员批准）：
+
+1. 正常启动，READY 后切 MANUAL，轻推左摇杆：J1 应缓慢转动，松手即停。
+2. 在 `OVER_POT` 按手柄 Options 触发 ESTOP，再点 Reset：机械臂应规划回 home，最终显示 `STOWED`。
+3. 机械臂在 home 附近时，关掉电源 OUTPUT 约 3 s 再打开：应进入 ESTOP，原因含 `drive feedback lost`。点 Reset，把机械臂摆到 home 标记，按 Initialize，静置 2 s：应进入 `STOWED`，各轴不跳动。
+
+| 现象 | 下一步 |
+| --- | --- |
+| Initialize 后 ESTOP，原因含 `candle_ros2 is not importable` | state manager 窗格没有 source `motor_test_ws`；用新的 `start_kitchen_arm.sh` 重启 |
+| 原因含 `moved ... during the settle check` | 静置时有电机在动，扶稳或放到机械限位后重试 |
+| 原因含 `/md/zero success=[...]` | md_node 拒绝在当前状态置零；记下日志，整套重启作为回退 |
+| 手动模式推杆无反应 | 确认顶栏是 MANUAL、第三层是 IDLE / PREP_POSE / OVER_POT，且没有动作在执行 |
+
+停止整套系统：`bash scripts/stop_kitchen_arm.sh`。它会结束 tmux 会话，以及 `rsp.launch.py`、`robot_state_publisher` 等残留的后台进程；`start_kitchen_arm.sh` 启动前也会先调用它。录制现在也会包含 `/rosout`、`/remibot/system_state` 和 transition 话题，事后可以复盘规划失败的原因。

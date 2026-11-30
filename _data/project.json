@@ -404,14 +404,40 @@
   ],
   "log": [
     {
-      "date": "2026-11-29",
+      "date": "2026-11-30",
       "title": [
-        "J2–J5 lost CAN mid-motion; J2 sank",
-        "运动中 J2–J5 同时掉线，J2 缓慢下落"
+        "J5 stops at 5.97 rad and ignores later commands (open)",
+        "J5 停在 5.97 rad 后不再响应（未解决）"
       ],
       "note": [
-        "On lab/console-no-lift (75b0345), moving from prep towards over_pot, all /md/joint_states values for J2–J5 turned to exact zeros at once (19:49:22.6, J1 ≈ 1.32 rad, J2 ≈ 1.32 rad) while J1 kept reporting for another 10 s. The feedback rate fell from about 110 Hz to about 6 Hz, consistent with md_node waiting on drives that no longer answered. Without commands the drive watchdogs (100 ms) disabled J2–J5, J2 sank through its gearbox, and supply current returned to the 0.16 A idle level. Before the drop, J2 held 2.1–2.4 N·m at prep against a model 0.61 N·m. Conclusion from the data: a CAN break between J1 and J2 that opens under motion, most likely at the re-soldered J2 port with the cable pulled as J1 turns towards 1.87 rad. Not yet confirmed physically. Next: with the drives powered and idle, rotate J1 and lift J2 by hand while looping discovery, add a service loop and strain relief, and repeat prep → over_pot only after discovery stays complete through the whole J1 range.",
-        "在 lab/console-no-lift（75b0345）上，从 prep 前往 over_pot 途中，J2–J5 的 /md/joint_states 读数同时变成精确的 0（19:49:22.6，J1 ≈ 1.32 rad，J2 ≈ 1.32 rad），而 J1 又继续上报了 10 秒。反馈频率从约 110 Hz 掉到约 6 Hz，符合 md_node 在等待已经不应答的驱动。收不到指令后，驱动看门狗（100 ms）让 J2–J5 失能，J2 带着减速器缓慢下落，电源电流回到 0.16 A 的静息值。掉线前，J2 在 prep 位的保持力矩为 2.1–2.4 N·m，模型值为 0.61 N·m。数据给出的结论：J1 与 J2 之间的 CAN 在运动中断开，最可能是重焊过的 J2 端口，在 J1 转向 1.87 rad 时线缆被拉扯。尚未实物确认。下一步：驱动上电但不使能，一边循环 discover，一边手动转 J1、抬 J2；加线缆余量和应力释放；只有在 J1 全行程内 discover 始终完整之后，才重新测试 prep → over_pot。"
+        "In both the 29 and 30 Nov sessions, J5 followed the move to prep (joint5 = 6.283, one full wrist turn) up to about 5.97 rad and then stayed there for the rest of the session with almost no torque, while later goals commanded 0 and −4.5 rad. The drive appears to leave control at that point (suspected position limit or a latched drive error; not yet read out). Planners kept assuming the commanded J5, which most likely made the stir Cartesian path fail on 30 Nov. Change: prep joint5 is now 0 (same tool orientation, no full turn) in add24c8. Next: after a prep move, run candletool md -i 15 info and read its errors and position limits; clear the error before reuse.",
+        "11 月 29 日和 30 日两次运行中，J5 在去 prep 的动作里（joint5 = 6.283，腕部整转一圈）只走到约 5.97 rad，之后整场停在那里，几乎没有力矩，后续目标给 0 或 −4.5 rad 都不动。看起来驱动在这个位置退出了控制（怀疑是位置限位或锁存的驱动错误，尚未读出）。规划器一直以为 J5 在指令位置，11 月 30 日搅拌的笛卡尔路径失败很可能就是因为这个。改动：add24c8 把 prep 的 joint5 改为 0（末端朝向相同，不再整转一圈）。下一步：去过 prep 之后运行 candletool md -i 15 info，读出错误和位置限位；清除错误后再使用。"
+      ],
+      "branch": "lab/console-no-lift",
+      "url": "https://github.com/peiyuwang1018/kitchen_arm_ws/commit/add24c8eac663e9b58ef5f172f89cfb7fecb4cfe"
+    },
+    {
+      "date": "2026-11-30",
+      "title": [
+        "Manual mode had no executor; drive power loss needed a full restart",
+        "手动模式没有执行者；驱动断电后只能整套重启"
+      ],
+      "note": [
+        "Two console problems in the 30 Nov hardware run. (1) Switching to MANUAL changed only a flag: in the hardware profile no node read the sticks, and the recording shows stick input with no motor command. (2) A stir planning failure latched ESTOP; at 15:57:01 all five drives went silent for 8 s and came back disabled with a new encoder zero (positions near 0 at the sagged pose), which means a supply interruption rather than CAN. The software had no way to re-enable or re-zero, so only a full restart helped. Changes in add24c8: the state manager jogs joints in MANUAL; drives silent for more than 0.3 s latch ESTOP and mark the calibration invalid; reset moves home when the calibration is still valid, otherwise it returns to manual init and CALIBRATING re-zeroes and re-enables the drives; the console shows the ESTOP reason; recordings include /rosout and the state topics; scripts/stop_kitchen_arm.sh removes leftover processes. Status: committed, offline tests pass (131), hardware not verified. Check steps are in the launch profiles guide.",
+        "11 月 30 日实机运行中发现两个控制台问题。(1) 切到 MANUAL 只是改了一个标志位：hardware 模式下没有节点读摇杆，录制里有摇杆输入，却没有任何电机指令。(2) 搅拌规划失败后进入 ESTOP；15:57:01 五个驱动同时静默 8 秒，恢复后都处于失能状态，编码器零点也变了（在下垂后的姿态读数接近 0），说明是电源中断，不是 CAN 问题。软件里没有重新使能、重新置零的路径，只能整套重启。add24c8 的改动：MANUAL 下由 state manager 用摇杆点动关节；驱动静默超过 0.3 s 即进入 ESTOP 并标记标定失效；复位时若标定仍有效就自动回 home，否则回到手动初始化，由 CALIBRATING 重新置零并使能；控制台显示 ESTOP 原因；录制包含 /rosout 和状态话题；scripts/stop_kitchen_arm.sh 清理残留进程。状态：代码已提交，离线测试通过（131 项），实机未验证。检查步骤见启动模式指南。"
+      ],
+      "branch": "lab/console-no-lift",
+      "url": "https://github.com/peiyuwang1018/kitchen_arm_ws/commit/add24c8eac663e9b58ef5f172f89cfb7fecb4cfe"
+    },
+    {
+      "date": "2026-11-29",
+      "title": [
+        "J2–J5 lost CAN mid-motion; J2 sank (resolved)",
+        "运动中 J2–J5 同时掉线，J2 缓慢下落（已解决）"
+      ],
+      "note": [
+        "On lab/console-no-lift (75b0345), moving from prep towards over_pot, all /md/joint_states values for J2–J5 turned to exact zeros at once (19:49:22.6, J1 ≈ 1.32 rad, J2 ≈ 1.32 rad) while J1 kept reporting for another 10 s. The feedback rate fell from about 110 Hz to about 6 Hz, consistent with md_node waiting on drives that no longer answered. Without commands the drive watchdogs (100 ms) disabled J2–J5, J2 sank through its gearbox, and supply current returned to the 0.16 A idle level. Before the drop, J2 held 2.1–2.4 N·m at prep against a model 0.61 N·m. Conclusion from the data: a CAN break between J1 and J2 that opens under motion, most likely at the re-soldered J2 port with the cable pulled as J1 turns towards 1.87 rad. Not yet confirmed physically. Next: with the drives powered and idle, rotate J1 and lift J2 by hand while looping discovery, add a service loop and strain relief, and repeat prep → over_pot only after discovery stays complete through the whole J1 range. Outcome (30 Nov): the break became permanent and discovery found only J1. With the CANdle unplugged, the CANdle side read its own 120 Ω but J1 could not see the J5 terminator, which confirmed an open between J1 and J2; it was found and repaired. In the 30 Nov session (15:51–16:01) all five drives then reported at about 117 Hz with no CAN dropout; the only gap was a supply interruption at 15:57 (see 30 Nov). The single-ID misses from the per-call candletool loop were not representative of the md_node stream.",
+        "在 lab/console-no-lift（75b0345）上，从 prep 前往 over_pot 途中，J2–J5 的 /md/joint_states 读数同时变成精确的 0（19:49:22.6，J1 ≈ 1.32 rad，J2 ≈ 1.32 rad），而 J1 又继续上报了 10 秒。反馈频率从约 110 Hz 掉到约 6 Hz，符合 md_node 在等待已经不应答的驱动。收不到指令后，驱动看门狗（100 ms）让 J2–J5 失能，J2 带着减速器缓慢下落，电源电流回到 0.16 A 的静息值。掉线前，J2 在 prep 位的保持力矩为 2.1–2.4 N·m，模型值为 0.61 N·m。数据给出的结论：J1 与 J2 之间的 CAN 在运动中断开，最可能是重焊过的 J2 端口，在 J1 转向 1.87 rad 时线缆被拉扯。尚未实物确认。下一步：驱动上电但不使能，一边循环 discover，一边手动转 J1、抬 J2；加线缆余量和应力释放；只有在 J1 全行程内 discover 始终完整之后，才重新测试 prep → over_pot。 结论（11 月 30 日）：故障变成持续断开，discover 只能找到 J1。拔掉 CANdle 后，CANdle 端量得自身的 120 Ω，J1 端却量不到 J5 的终端电阻，确认 J1 与 J2 之间开路；已找到断点并修复。11 月 30 日 15:51–16:01 的运行中，五个驱动都以约 117 Hz 上报，没有任何 CAN 掉线；唯一的中断是 15:57 的一次断电（见 11 月 30 日）。逐次调用 candletool 的循环里那些单个 ID 缺失，不能代表 md_node 的实际数据流。"
       ],
       "branch": "lab/console-no-lift",
       "url": "/commit/75b0345"
@@ -419,12 +445,12 @@
     {
       "date": "2026-11-29",
       "title": [
-        "J2 barely produced torque: a phase wire had come off",
-        "J2 几乎不出力：一根相线脱落"
+        "J2 barely produced torque: a phase wire had come off (resolved)",
+        "J2 几乎不出力：一根相线脱落（已解决）"
       ],
       "note": [
-        "In POSITION_PID, J2 lifted once at a 0.4 rad target but usually stalled: q stayed at 0.007 rad with effort ≈ −0.16 N·m and a Warning Torque flag, while its PID registers matched J3 except position Kp (5.5 vs 10.5). Conclusion: one motor phase wire had come off after the driver board was removed during the repair. With two phases the torque depends on rotor angle, which explains the knocking noise, the weak torque and the occasional successful lift. Next: resolder with strain relief, check equal phase-to-phase resistance, then pass scripts/joint_step_test.sh joint2 0.4 (REACHED, hold effort about 1 N·m, no Warning Torque); recalibrate only if it is still weak. No physical E-stop installed; the bench supply OUTPUT key served as the power cut.",
-        "位置模式下，J2 曾在 0.4 rad 目标下抬起过一次，但多数情况下堵住不动：q 停在 0.007 rad，effort 约 −0.16 N·m，并报 Warning Torque；PID 寄存器除位置 Kp（5.5 对 10.5）外与 J3 一致。结论：维修时拆过驱动板，之后有一根电机相线脱落。只剩两相时，出力随转子角度变化，这解释了嘎达声、出力弱和偶尔能抬起的现象。下一步：重焊并做好应力释放，确认三相电阻相等，然后用 scripts/joint_step_test.sh joint2 0.4 验收（结论为 REACHED、保持力矩约 1 N·m、无 Warning Torque）；只有仍然无力时才重新标定。未安装实体急停，以学生电源 OUTPUT 键断电。"
+        "In POSITION_PID, J2 lifted once at a 0.4 rad target but usually stalled: q stayed at 0.007 rad with effort ≈ −0.16 N·m and a Warning Torque flag, while its PID registers matched J3 except position Kp (5.5 vs 10.5). Conclusion: one motor phase wire had come off after the driver board was removed during the repair. With two phases the torque depends on rotor angle, which explains the knocking noise, the weak torque and the occasional successful lift. Next: resolder with strain relief, check equal phase-to-phase resistance, then pass scripts/joint_step_test.sh joint2 0.4 (REACHED, hold effort about 1 N·m, no Warning Torque); recalibrate only if it is still weak. No physical E-stop installed; the bench supply OUTPUT key served as the power cut. Outcome (30 Nov): the detached phase was confirmed and resoldered. J2 then tracked every prep and over_pot move and held over_pot with about 2.5–3 N·m (recording 2026-11-30T15-51-30). The formal step test was not repeated.",
+        "位置模式下，J2 曾在 0.4 rad 目标下抬起过一次，但多数情况下堵住不动：q 停在 0.007 rad，effort 约 −0.16 N·m，并报 Warning Torque；PID 寄存器除位置 Kp（5.5 对 10.5）外与 J3 一致。结论：维修时拆过驱动板，之后有一根电机相线脱落。只剩两相时，出力随转子角度变化，这解释了嘎达声、出力弱和偶尔能抬起的现象。下一步：重焊并做好应力释放，确认三相电阻相等，然后用 scripts/joint_step_test.sh joint2 0.4 验收（结论为 REACHED、保持力矩约 1 N·m、无 Warning Torque）；只有仍然无力时才重新标定。未安装实体急停，以学生电源 OUTPUT 键断电。 结论（11 月 30 日）：确认是相线脱落，已重新焊接。之后 J2 跟上了所有 prep 和 over_pot 动作，在 over_pot 以约 2.5–3 N·m 保持（录制 2026-11-30T15-51-30）。正式的单关节阶跃测试尚未重做。"
       ],
       "branch": "lab/console-no-lift",
       "url": "/commit/62f74a4"

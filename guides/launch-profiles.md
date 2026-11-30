@@ -50,3 +50,42 @@ An unqualified integrated launch defaults to `hardware`. The old initialization 
 **Fallback:** `git switch lab/gravity-compensation` (or `main`) and rebuild. Recorded data is unaffected.
 
 [Profile definitions](https://github.com/peiyuwang1018/kitchen_arm_ws/blob/a11ee42e2f510c31d7e328ab0f4e94f5cbead5a5/src/remibot_bringup/remibot_bringup/profile.py) · [Integrated launch](https://github.com/peiyuwang1018/kitchen_arm_ws/blob/a11ee42e2f510c31d7e328ab0f4e94f5cbead5a5/src/remibot_bringup/launch/kitchen_arm_system.launch.py) · [Motor initialization](https://github.com/peiyuwang1018/kitchen_arm_ws/blob/a11ee42e2f510c31d7e328ab0f4e94f5cbead5a5/scripts/motor_init.py)
+
+
+## Manual mode and ESTOP recovery (`lab/console-no-lift`)
+
+**Status (2026-11-30):** committed ([`add24c8`](https://github.com/peiyuwang1018/kitchen_arm_ws/commit/add24c8eac663e9b58ef5f172f89cfb7fecb4cfe)), offline tests pass (131 tests in a cloud workspace with ROS message stubs), **not verified on hardware**.
+
+**Manual mode (joystick jog).** After ○ switches to MANUAL, the sticks jog the joints directly (through `/arm/joint_targets`) while the system is `READY` and resting in `IDLE`, `PREP_POSE` or `OVER_POT`:
+
+| Input | Joint | Full-stick speed |
+| --- | --- | --- |
+| Left stick left-right / up-down | J1 / J2 | 0.3 rad/s |
+| Right stick up-down / left-right | J3 / J5 | 0.3 / 0.6 rad/s |
+| L2 / R2 triggers | J4 positive / negative | 0.3 rad/s |
+
+Targets stay within the joint limits and at most 0.15 rad ahead of the measured joint, so a blocked joint does not jump when the stick is released. The sticks do nothing while a MoveIt motion or stirring runs. Before 30 November, MANUAL only set a flag: no node read the sticks in the hardware profile.
+
+**What ESTOP reset does.**
+
+| ESTOP cause | Drive calibration | After Reset |
+| --- | --- | --- |
+| Planning failure, joystick Options, joystick heartbeat timeout, ... | still valid (the drives kept answering) | MoveIt plans home, `MOV→HOME` → `STOWED` |
+| Drive feedback lost: power cut, CAN dropout, drive reboot | lost (encoder zero is gone) | back to `MANUAL INIT`: place the arm at the home markers and press Initialize |
+
+A drive that stays silent on `/md/joint_states` (all-zero frame or missing) for more than 0.3 s counts as lost, and the ESTOP reason lists its ID. The need to re-initialise is also recorded when ESTOP is already latched (for example a planning failure followed by a power cut). Re-initialisation in `CALIBRATING` runs: a 2 s settle check (aborts if any drive moves more than 0.01 rad) → disable → zero → POSITION_PID → target 0 → enable → check every drive reads close to 0. A failure names the step in the ESTOP reason. The console ESTOP bar shows the reason, and the Reset button says what reset will do.
+
+First hardware check (operator approval required):
+
+1. Start normally, switch to MANUAL in READY, nudge the left stick: J1 turns slowly and stops on release.
+2. In `OVER_POT`, press Options for ESTOP, then Reset: the arm plans home and ends in `STOWED`.
+3. With the arm near home, switch the supply OUTPUT off for about 3 s and back on: ESTOP with `drive feedback lost` in the reason. Reset, place the arm at the home markers, press Initialize, keep still for 2 s: `STOWED` without any joint jumping.
+
+| Symptom | Next step |
+| --- | --- |
+| ESTOP after Initialize, reason contains `candle_ros2 is not importable` | The state manager pane did not source `motor_test_ws`; restart with the new `start_kitchen_arm.sh` |
+| Reason contains `moved ... during the settle check` | A drive moved during the settle check; steady the arm or rest it on the stops and retry |
+| Reason contains `/md/zero success=[...]` | md_node refused to zero in this state; keep the log and fall back to a full restart |
+| Sticks do nothing in manual mode | Check the header shows MANUAL, Layer 3 is IDLE / PREP_POSE / OVER_POT and no motion is running |
+
+Stop the whole system with `bash scripts/stop_kitchen_arm.sh`. It ends the tmux session and leftover background processes such as `rsp.launch.py` and `robot_state_publisher`; `start_kitchen_arm.sh` now calls it before starting. Recordings now also contain `/rosout`, `/remibot/system_state` and the transition topics, so a planning failure can be explained afterwards.
