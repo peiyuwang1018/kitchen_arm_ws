@@ -326,4 +326,14 @@ chmod +x start_kitchen_arm.sh
 - **J4 异响**：在特定位置区间存在震动/异响，与静摩擦临界点、抗重力增益、摄像头新增负载等因素相关，已通过增大 `motorVelPidKi`、引入摩擦补偿（`motorStiction`）部分缓解，但尚未彻底解决，且小幅度位移时响应不够稳定。
 - **CANdle 间歇性掉线**：偶发 discover/注册失败，随机丢失不同电机 ID，目前确认与电机本体、编码器、接线均无关；曾在系统长时间连续运行后触发 ROS2 进程崩溃，**重启电脑后问题消失**，怀疑与系统层面资源/连接状态长时间累积有关，尚无根本性结论。
 - **上位机调试工具**：目前调参高度依赖手动命令行操作（`candletool` + 各类 `tune_*.sh`），计划开发图形化的上位机 monitor/调试助手，降低调试门槛。
-- **`SAFE_JOINTS` 预设值**：`joy_arm_control.py` 中 `joint5` 的安全高度预设为 `2π`（满一圈），需确认是否为设计意图，并与当前固件限位保持一致。
+- **`joint5` 为 2π**：旧的 `SAFE_JOINTS` 预设和原来的 `prep` 姿态都使用 `joint5 = 2π`。2026 年 11 月 29–30 日，J5 停在约 5.97 rad，之后不再响应指令，疑似驱动位置限位。`prep` 已改为 `joint5 = 0`。让 J5 超出 ±π 之前，先读出 J5 驱动的限位和错误（`candletool md -i 15 info`）。
+
+## 7. 分支与版本
+
+- `main` 是唯一长期存在的代码分支，存放 5-DOF 机械臂代码，必须通过离线测试（source ROS 后，逐个文件运行 `python3 -m pytest src/remibot_console/test`）。
+- 开发在从 `main` 拉出的短期分支 `feat/<主题>` 或 `fix/<主题>` 上进行，快进合并或通过 PR 合回 `main` 后删除。
+- `gh-pages` 发布[实验室手册](https://peiyuwang1018.github.io/kitchen_arm_ws/guides/git-workflow_CN/)，包括按日期记录的工作日志。
+- 标签标记固定版本：`v0.x-…` 为里程碑，`hw-YYYY-MM-DD-…` 为实机验证过的提交，`archive/…` 为保留但不再开发的工作。
+- 路线：先在 5-DOF 上完成重力补偿和阻抗控制，打 `v1.0-5dof` 标签，再到新仓库 `remibot` 继续 6-DOF。此后本仓库只做修复。
+
+具体命令见手册的 [Git 工作流](https://peiyuwang1018.github.io/kitchen_arm_ws/guides/git-workflow_CN/)。

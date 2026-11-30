@@ -228,7 +228,7 @@ begins. Each completed segment lands under `data/recordings/` with
 `/remibot/recording/start_segment` and `/remibot/recording/end_segment`
 (`std_srvs/srv/Trigger`).
 
-This development branch also records `/arm/joint_targets` in MCAP. Each
+The recorder also stores `/arm/joint_targets` in MCAP. Each
 measured Parquet row includes the latest dispatched joint target received
 during that segment (`joint1_ref`, etc.). Missing references remain NaN.
 Use a manual segment that starts before the goal and ends after settling.
@@ -356,4 +356,14 @@ Pressing `Ctrl+C` triggers a `trap cleanup` that shuts down all launched backgro
 - **J4 vibration/noise**: Vibration/noise occurs at certain positions, related to static-friction threshold effects, gravity-compensation gain, and the recently added camera payload. Partially mitigated by increasing `motorVelPidKi` and introducing friction compensation (`motorStiction`), but not fully resolved — response is also less stable for small-amplitude movements.
 - **Intermittent CANdle disconnects**: Occasional discover/registration failures, randomly dropping different motor IDs; confirmed unrelated to the motors themselves or their encoders/wiring. Once triggered a ROS2 process crash after extended continuous operation — **rebooting the computer resolved it**, but the root cause (likely accumulated system/connection state over a long session) remains unconfirmed.
 - **Host-side debugging tooling**: Tuning currently relies heavily on manual CLI operations (`candletool` + various `tune_*.sh` scripts). Plan to build a GUI-based host monitor/debug assistant to lower the debugging barrier.
-- **`SAFE_JOINTS` preset value**: `joy_arm_control.py`'s Safe-Height preset for `joint5` is `2π` (a full rotation) — needs confirmation on whether this is intentional, and needs to stay consistent with the current firmware position limits.
+- **`joint5` at 2π**: the legacy `SAFE_JOINTS` preset and the old `prep` pose used `joint5 = 2π`. On 29–30 Nov 2026 J5 stopped near 5.97 rad and then ignored later commands, which suggests a drive position limit. `prep` now uses `joint5 = 0`. Read the J5 drive limits and errors (`candletool md -i 15 info`) before using J5 beyond ±π.
+
+## 7. Branches and Releases
+
+- `main` is the only long-lived code branch. It holds the 5-DOF arm and must pass the offline tests (`python3 -m pytest src/remibot_console/test`, one file at a time with ROS sourced).
+- Work happens on short-lived `feat/<topic>` or `fix/<topic>` branches off `main`. They are merged back with a fast-forward or a pull request and then deleted.
+- `gh-pages` publishes the [lab handbook](https://peiyuwang1018.github.io/kitchen_arm_ws/), including the dated work log.
+- Tags mark fixed points: `v0.x-…` for milestones, `hw-YYYY-MM-DD-…` for a commit verified on hardware, and `archive/…` for abandoned work that is kept but not developed further.
+- Roadmap: finish gravity compensation and impedance control on the 5-DOF arm, tag `v1.0-5dof`, then continue the 6-DOF arm in the new `remibot` repository. After that, this repository only receives fixes.
+
+See the handbook's [Git workflow](https://peiyuwang1018.github.io/kitchen_arm_ws/guides/git-workflow/) page for the commands.
