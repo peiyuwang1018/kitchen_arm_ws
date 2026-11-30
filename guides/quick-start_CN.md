@@ -16,7 +16,7 @@ summary: 打开模拟控制台，在 RViz 规划一次运动，然后查看模�
 
 ```bash
 # Once, if you do not already have a checkout
-git clone https://github.com/peiyuwang1018/kitchen_arm_ws.git ~/kitchen_arm_ws
+git clone https://github.com/peiyuwang1018/remibot.git ~/kitchen_arm_ws
 
 # In your checkout
 cd ~/kitchen_arm_ws

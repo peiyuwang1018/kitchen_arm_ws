@@ -10,7 +10,7 @@ legacy: tracking-recordings-on-the-development-branch
 summary: 在实验室电脑上发送合成 ROS 消息，检查能否还原一个已知的跟踪误差。
 ---
 
-[跟踪记录改动](https://github.com/peiyuwang1018/kitchen_arm_ws/commit/9231eb90d6a22f7e29b56e5553780359792787f4)把已下发的关节目标写进 MCAP，并在每行实测数据中保存片段内最近一次收到的目标，如 `joint1_ref`。参考值留空表示当前片段还没有收到对应关节的目标。该话题位于 CAN 映射上游；实际编码器响应和物理任务结果需要分别检查。
+[跟踪记录改动](https://github.com/peiyuwang1018/remibot/commit/9231eb90d6a22f7e29b56e5553780359792787f4)把已下发的关节目标写进 MCAP，并在每行实测数据中保存片段内最近一次收到的目标，如 `joint1_ref`。参考值留空表示当前片段还没有收到对应关节的目标。该话题位于 CAN 映射上游；实际编码器响应和物理任务结果需要分别检查。
 
 使用开始、结束服务和[片段分析命令](../record-a-run_CN/#analyze-the-segment)。第一个目标前开启片段，待响应稳定后关闭。分析器支持新旧五轴表格和六轴表格。
 

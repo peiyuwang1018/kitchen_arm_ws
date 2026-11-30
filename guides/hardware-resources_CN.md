@@ -11,7 +11,7 @@ permalink: /guides/hardware-resources_CN/
 
 ## 每个关节用了哪款电机？
 
-下表按五轴课设报告的表 7 整理执行器选型，CAN 地址来自表 14 和[五轴基线映射文件](https://github.com/peiyuwang1018/kitchen_arm_ws/blob/a11ee42e2f510c31d7e328ab0f4e94f5cbead5a5/scripts/motor_config.yaml)。对照改装后的实物时，请逐轴核对外壳标签、同步带走向和保存的标定值。
+下表按五轴课设报告的表 7 整理执行器选型，CAN 地址来自表 14 和[五轴基线映射文件](https://github.com/peiyuwang1018/remibot/blob/a11ee42e2f510c31d7e328ab0f4e94f5cbead5a5/scripts/motor_config.yaml)。对照改装后的实物时，请逐轴核对外壳标签、同步带走向和保存的标定值。
 
 | 五轴关节 | MAB 执行器与产品资料 | CAN ID | 内置减速比 | 额定 / 峰值输出力矩 |
 | --- | --- | --- | --- | --- |

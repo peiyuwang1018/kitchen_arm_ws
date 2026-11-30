@@ -34,16 +34,18 @@ A branch name points to a line of work. A commit ID identifies a fixed revision.
 
 ### Tidy-up on 30 November 2026
 
-The three lab branches formed one linear chain on top of `main`: `lab/tracking-recordings` → `lab/gravity-compensation` → `lab/console-no-lift`. `main` was fast-forwarded to the end of the chain ([`c7bf672`](https://github.com/peiyuwang1018/kitchen_arm_ws/commit/c7bf6723e3818adf50f881354b9bfb70a5ff20ac)) and the `lab/*` branches were deleted. Merged `fix/*`, `iter*/*` and `polish/*` branches were deleted from the lab PC. Branches from the squash-merged PRs #1–#8 are not ancestors of `main`; their history is kept in those [pull requests](https://github.com/peiyuwang1018/kitchen_arm_ws/pulls?q=is%3Apr+is%3Amerged). Nothing was lost: every commit is reachable from `main`, `gh-pages` or a tag. The steps are in [`scripts/repo_tidy.sh`](https://github.com/peiyuwang1018/kitchen_arm_ws/blob/c7bf6723e3818adf50f881354b9bfb70a5ff20ac/scripts/repo_tidy.sh), which runs as a dry run unless given `--apply`.
+The three lab branches formed one linear chain on top of `main`: `lab/tracking-recordings` → `lab/gravity-compensation` → `lab/console-no-lift`. `main` was fast-forwarded to the end of the chain ([`c7bf672`](https://github.com/peiyuwang1018/remibot/commit/c7bf6723e3818adf50f881354b9bfb70a5ff20ac)) and the `lab/*` branches were deleted. Merged `fix/*`, `iter*/*` and `polish/*` branches were deleted from the lab PC. Branches from the squash-merged PRs #1–#8 are not ancestors of `main`; their history is kept in those [pull requests](https://github.com/peiyuwang1018/remibot/pulls?q=is%3Apr+is%3Amerged). Nothing was lost: every commit is reachable from `main`, `gh-pages` or a tag. The steps are in [`scripts/repo_tidy.sh`](https://github.com/peiyuwang1018/remibot/blob/c7bf6723e3818adf50f881354b9bfb70a5ff20ac/scripts/repo_tidy.sh), which runs as a dry run unless given `--apply`.
 
 ## Roadmap
 
-| Stage | Repository | End point |
+The repository was renamed from `kitchen_arm_ws` to `remibot` on 30 November 2026, so the 5-DOF and 6-DOF arms share one history. GitHub redirects the old repository URLs; this handbook moved to `peiyuwang1018.github.io/remibot/`. The local folder `~/kitchen_arm_ws` keeps its name.
+
+| Stage | Branch | End point |
 | --- | --- | --- |
-| Gravity compensation on the 5-DOF arm | `kitchen_arm_ws`, `feat/gravity-compensation` | Measured holding torque explained by the model within the agreed tolerance; tag `hw-…` |
-| Impedance control on the 5-DOF arm | `kitchen_arm_ws`, `feat/impedance-control` | Impedance mode with gravity feedforward holds and follows poses on hardware; tag `hw-…` |
-| Freeze the 5-DOF version | `kitchen_arm_ws` | Tag `v1.0-5dof`. Afterwards this repository only receives fixes. |
-| 6-DOF arm | new repository `remibot` | Created from `v1.0-5dof`, then restructured around the new URDF |
+| Gravity compensation on the 5-DOF arm | `feat/gravity-compensation` | Measured holding torque explained by the model within the agreed tolerance; tag `hw-…` |
+| Impedance control on the 5-DOF arm | `feat/impedance-control` | Impedance mode with gravity feedforward holds and follows poses on hardware; tag `hw-…` |
+| Freeze the 5-DOF version | `main` | Tag `v1.0-5dof`. Later 5-DOF fixes go on a `maint/5dof` branch created from that tag. |
+| 6-DOF arm | `main` | Restructured around the new URDF in the same repository |
 
 ## Develop on the Mac
 
@@ -93,7 +95,7 @@ Compare the short SHA with the Mac and record it with the test outcome. If `git 
 4. Delete the branch: `git push origin --delete "$branch"` and `git branch -d "$branch"`.
 5. If the hardware check passed, tag it: `git tag -a hw-2026-12-02-gravity -m "…" && git push origin hw-2026-12-02-gravity`.
 
-On other computers, `git fetch --prune origin` removes the deleted remote names. GitHub keeps the discussion and changes in [merged pull requests](https://github.com/peiyuwang1018/kitchen_arm_ws/pulls?q=is%3Apr+is%3Amerged).
+On other computers, `git fetch --prune origin` removes the deleted remote names. GitHub keeps the discussion and changes in [merged pull requests](https://github.com/peiyuwang1018/remibot/pulls?q=is%3Apr+is%3Amerged).
 
 ## Publish a handbook edit
 
@@ -112,4 +114,4 @@ git push origin gh-pages
 
 Edit matching English and Chinese Markdown files together, for example `guides/git-workflow.md` and `guides/git-workflow_CN.md`. The pair shares a `translation_key`.
 
-[View repository Actions](https://github.com/peiyuwang1018/kitchen_arm_ws/actions).
+[View repository Actions](https://github.com/peiyuwang1018/remibot/actions).

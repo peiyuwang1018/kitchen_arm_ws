@@ -29,7 +29,7 @@ summary: 按仿真、实机检查或上学期的厨房演示选择要启动的�
 
 ## 无升降台分支的首次检查
 
-**状态（2026-11-28）**：代码已提交（[`a8c2c03`](https://github.com/peiyuwang1018/kitchen_arm_ws/tree/a8c2c03911006921fe8b5d53e94d7445f1a99f61)），离线测试通过（107 项，云端工作区，以 ROS 消息桩运行），**实机未验证**。本分支建在 `lab/gravity-compensation` 之上，移除了升降台驱动、`lift-only` 模式、`safe_lifting` 姿态和 `allow_uncalibrated` 参数。状态机第二层改为：
+**状态（2026-11-28）**：代码已提交（[`a8c2c03`](https://github.com/peiyuwang1018/remibot/tree/a8c2c03911006921fe8b5d53e94d7445f1a99f61)），离线测试通过（107 项，云端工作区，以 ROS 消息桩运行），**实机未验证**。本分支建在 `lab/gravity-compensation` 之上，移除了升降台驱动、`lift-only` 模式、`safe_lifting` 姿态和 `allow_uncalibrated` 参数。状态机第二层改为：
 
 `BOOT → WAITING_MANUAL_INIT → CALIBRATING → STOWED ⇄ READY`
 
@@ -51,12 +51,12 @@ summary: 按仿真、实机检查或上学期的厨房演示选择要启动的�
 
 **更新（2026-11-30）**：已合入 `main`。11 月 29–30 日，`MANUAL INIT → CALIB → STOWED → READY → PREP_POSE → OVER_POT` 流程已在没有升降台的实机上运行；Stow 检查和反馈丢失检查的结果尚未记录。
 
-[模式定义](https://github.com/peiyuwang1018/kitchen_arm_ws/blob/a11ee42e2f510c31d7e328ab0f4e94f5cbead5a5/src/remibot_bringup/remibot_bringup/profile.py) · [集成启动文件](https://github.com/peiyuwang1018/kitchen_arm_ws/blob/a11ee42e2f510c31d7e328ab0f4e94f5cbead5a5/src/remibot_bringup/launch/kitchen_arm_system.launch.py) · [电机初始化](https://github.com/peiyuwang1018/kitchen_arm_ws/blob/a11ee42e2f510c31d7e328ab0f4e94f5cbead5a5/scripts/motor_init.py)
+[模式定义](https://github.com/peiyuwang1018/remibot/blob/a11ee42e2f510c31d7e328ab0f4e94f5cbead5a5/src/remibot_bringup/remibot_bringup/profile.py) · [集成启动文件](https://github.com/peiyuwang1018/remibot/blob/a11ee42e2f510c31d7e328ab0f4e94f5cbead5a5/src/remibot_bringup/launch/kitchen_arm_system.launch.py) · [电机初始化](https://github.com/peiyuwang1018/remibot/blob/a11ee42e2f510c31d7e328ab0f4e94f5cbead5a5/scripts/motor_init.py)
 
 
 ## 手动模式与 ESTOP 恢复
 
-**状态（2026-11-30）**：代码已提交（[`add24c8`](https://github.com/peiyuwang1018/kitchen_arm_ws/commit/add24c8eac663e9b58ef5f172f89cfb7fecb4cfe)），离线测试通过（131 项，云端工作区，以 ROS 消息桩运行），**实机未验证**。
+**状态（2026-11-30）**：代码已提交（[`add24c8`](https://github.com/peiyuwang1018/remibot/commit/add24c8eac663e9b58ef5f172f89cfb7fecb4cfe)），离线测试通过（131 项，云端工作区，以 ROS 消息桩运行），**实机未验证**。
 
 **手动模式（摇杆点动）。** 按 ○ 切到 MANUAL 后，只要处于 `READY` 且停在 `IDLE`、`PREP_POSE` 或 `OVER_POT`，摇杆就直接点动关节（经 `/arm/joint_targets`）：
 

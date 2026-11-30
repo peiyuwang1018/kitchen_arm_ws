@@ -15,14 +15,14 @@ summary: 先用离线模型和静止保持数据核对重力矩的符号与尺�
 
 | 项目 | 状态（2026-11-28） |
 | --- | --- |
-| 代码 | 已提交为 [`632f518`](https://github.com/peiyuwang1018/kitchen_arm_ws/tree/632f5188f45251975741527275320ca295b33e4d)，建在跟踪记录改动 `9231eb9` 之上；两者自 2026 年 11 月 30 日起都在 `main` 中 |
+| 代码 | 已提交为 [`632f518`](https://github.com/peiyuwang1018/remibot/tree/632f5188f45251975741527275320ca295b33e4d)，建在跟踪记录改动 `9231eb9` 之上；两者自 2026 年 11 月 30 日起都在 `main` 中 |
 | 离线测试 | 在云端工作区通过（Python 3.13，无 ROS）：新增 27 项，原有 `test_recording_table` 3 项、`test_arm_joint_mapper_filtered` 2 项。**待在实验机上重跑** |
 | 历史片段回放 | 已对 `f826956e`（2026-08-09）与 `6f09b688`（2026-08-11）完成；同一输入两次输出的 SHA-256 一致 |
 | 实机 | **未验证**。驱动前馈**未实现**，本分支不会下发任何力矩 |
 
 本分支只新增离线工具：`scripts/gravity_model.py` 和 `scripts/gravity_replay.py`。两者都不打开 CAN，也不发布话题。
 
-后续改动 [`a8c2c03`](https://github.com/peiyuwang1018/kitchen_arm_ws/tree/a8c2c03911006921fe8b5d53e94d7445f1a99f61) 在此基础上去掉了升降台，并把同一模型接进控制台：System State → **Feedback and Torque** 实时显示 τ meas、τ model、Δτ 和"静止保持"标志；History 页可以开始/结束片段、写备注、运行 **Gravity replay**。这些都已在 `main` 中，控制台流程已于 11 月 29–30 日在实机上运行，见[启动模式 · 无升降台分支的首次检查](../launch-profiles_CN/)。离线工具和命令不变。
+后续改动 [`a8c2c03`](https://github.com/peiyuwang1018/remibot/tree/a8c2c03911006921fe8b5d53e94d7445f1a99f61) 在此基础上去掉了升降台，并把同一模型接进控制台：System State → **Feedback and Torque** 实时显示 τ meas、τ model、Δτ 和"静止保持"标志；History 页可以开始/结束片段、写备注、运行 **Gravity replay**。这些都已在 `main` 中，控制台流程已于 11 月 29–30 日在实机上运行，见[启动模式 · 无升降台分支的首次检查](../launch-profiles_CN/)。离线工具和命令不变。
 
 ## 1. 先确认的两个事实
 
@@ -183,4 +183,4 @@ python3 scripts/gravity_model.py --q joint1=0,joint2=0.6,joint3=0.785,joint4=0,j
 
 每次试验保留：片段目录（`segment.mcap`、`metadata.yaml`）、`gravity/` 三个输出文件、被测提交号、URDF 与 payload 参数，以及现场的装配与急停记录。工作日志只写日期、提交号、片段 ID、结论一句话，并链接到本页的相应小节。
 
-代码：[`gravity_model.py`](https://github.com/peiyuwang1018/kitchen_arm_ws/blob/632f5188f45251975741527275320ca295b33e4d/scripts/gravity_model.py) · [`gravity_replay.py`](https://github.com/peiyuwang1018/kitchen_arm_ws/blob/632f5188f45251975741527275320ca295b33e4d/scripts/gravity_replay.py) · [测试](https://github.com/peiyuwang1018/kitchen_arm_ws/blob/632f5188f45251975741527275320ca295b33e4d/src/remibot_console/test/test_gravity_model.py) · 相关页：[关节跟踪排错](../tracking-diagnostics_CN/) · [记录一次实验](../record-a-run_CN/)
+代码：[`gravity_model.py`](https://github.com/peiyuwang1018/remibot/blob/632f5188f45251975741527275320ca295b33e4d/scripts/gravity_model.py) · [`gravity_replay.py`](https://github.com/peiyuwang1018/remibot/blob/632f5188f45251975741527275320ca295b33e4d/scripts/gravity_replay.py) · [测试](https://github.com/peiyuwang1018/remibot/blob/632f5188f45251975741527275320ca295b33e4d/src/remibot_console/test/test_gravity_model.py) · 相关页：[关节跟踪排错](../tracking-diagnostics_CN/) · [记录一次实验](../record-a-run_CN/)

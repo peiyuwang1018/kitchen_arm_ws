@@ -46,7 +46,7 @@ MAB 为位置级联列出的外部目标是位置和速度，而阻抗环明确�
 ## 4. J4 指令映射
 {: #remibot}
 
-五轴初始化脚本注册 CAN ID 11–15，检查静置、清零，调用 `/md/set_mode` 选择 `POSITION_PID`，然后使能并发布 `/arm/motors_ready`。映射器收到就绪信号后，才把 `/arm/joint_targets` 转换为 `/md/motion_command`。当前映射器给每台驱动器的 `target_torque` 都填 `0.0`。[初始化脚本](https://github.com/peiyuwang1018/kitchen_arm_ws/blob/9231eb9/scripts/motor_init.py) · [映射器](https://github.com/peiyuwang1018/kitchen_arm_ws/blob/9231eb9/scripts/arm_joint_mapper_filtered.py) · [关节配置](https://github.com/peiyuwang1018/kitchen_arm_ws/blob/9231eb9/scripts/motor_config.yaml)
+五轴初始化脚本注册 CAN ID 11–15，检查静置、清零，调用 `/md/set_mode` 选择 `POSITION_PID`，然后使能并发布 `/arm/motors_ready`。映射器收到就绪信号后，才把 `/arm/joint_targets` 转换为 `/md/motion_command`。当前映射器给每台驱动器的 `target_torque` 都填 `0.0`。[初始化脚本](https://github.com/peiyuwang1018/remibot/blob/9231eb9/scripts/motor_init.py) · [映射器](https://github.com/peiyuwang1018/remibot/blob/9231eb9/scripts/arm_joint_mapper_filtered.py) · [关节配置](https://github.com/peiyuwang1018/remibot/blob/9231eb9/scripts/motor_config.yaml)
 
 J4 的 CAN ID 为 14，方向为 −1，外部传动比为 1.5。按仓库的位置映射，关节 `+0.30 rad` 对应执行器输出 `−0.20 rad`。若已确认该实物映射，按虚功守恒 `τ_motor × dθ_motor = τ_joint × dq_joint`，理想无损条件下关节平衡力矩 `+1 N·m` 应换成执行器输出 `−1.5 N·m`。这是检查符号、量纲的纸上算例；实际传动效率、零位和力矩标定还要测量。执行器内部减速比已包含在输出端定义中。
 

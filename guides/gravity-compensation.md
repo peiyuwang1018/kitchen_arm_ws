@@ -15,14 +15,14 @@ For an introduction to drive modes, gains and feedback torque, read [Actuator co
 
 | Item | Status (2026-11-28) |
 | --- | --- |
-| Code | Committed as [`632f518`](https://github.com/peiyuwang1018/kitchen_arm_ws/tree/632f5188f45251975741527275320ca295b33e4d), on top of the tracking change `9231eb9`; both are in `main` since 30 Nov 2026 |
+| Code | Committed as [`632f518`](https://github.com/peiyuwang1018/remibot/tree/632f5188f45251975741527275320ca295b33e4d), on top of the tracking change `9231eb9`; both are in `main` since 30 Nov 2026 |
 | Offline tests | Passed in a cloud workspace (Python 3.13, no ROS): 27 new, plus the existing `test_recording_table` (3) and `test_arm_joint_mapper_filtered` (2). **Rerun on the lab PC** |
 | Segment replay | Done for `f826956e` (2026-08-09) and `6f09b688` (2026-08-11); two runs on the same input give identical SHA-256 |
 | Hardware | **Not verified.** Drive feedforward is **not implemented**; this branch sends no torque |
 
 The branch adds two offline tools, `scripts/gravity_model.py` and `scripts/gravity_replay.py`. Neither opens CAN or publishes topics.
 
-The follow-up change [`a8c2c03`](https://github.com/peiyuwang1018/kitchen_arm_ws/tree/a8c2c03911006921fe8b5d53e94d7445f1a99f61) removes the lift and wires the same model into the console: System State → **Feedback and Torque** shows τ meas, τ model, Δτ and a still-hold flag live, and the History tab starts and ends segments, saves notes and runs **Gravity replay**. All of this is in `main`. The console path ran on hardware on 29–30 Nov; see [Launch profiles · Lift-free bringup check](../launch-profiles/). The offline tools and commands are unchanged.
+The follow-up change [`a8c2c03`](https://github.com/peiyuwang1018/remibot/tree/a8c2c03911006921fe8b5d53e94d7445f1a99f61) removes the lift and wires the same model into the console: System State → **Feedback and Torque** shows τ meas, τ model, Δτ and a still-hold flag live, and the History tab starts and ends segments, saves notes and runs **Gravity replay**. All of this is in `main`. The console path ran on hardware on 29–30 Nov; see [Launch profiles · Lift-free bringup check](../launch-profiles/). The offline tools and commands are unchanged.
 
 ## 1. Two facts to settle first
 
@@ -183,4 +183,4 @@ The gravity model and replay change no control node, motor configuration or laun
 
 Keep for every trial: the segment directory (`segment.mcap`, `metadata.yaml`), the three `gravity/` outputs, the tested commit, the URDF and payload parameters, and the on-site assembly and emergency-stop notes. The lab log holds only the date, commit, segment ID, a one-line conclusion and a link to the relevant section here.
 
-Code: [`gravity_model.py`](https://github.com/peiyuwang1018/kitchen_arm_ws/blob/632f5188f45251975741527275320ca295b33e4d/scripts/gravity_model.py) · [`gravity_replay.py`](https://github.com/peiyuwang1018/kitchen_arm_ws/blob/632f5188f45251975741527275320ca295b33e4d/scripts/gravity_replay.py) · [Tests](https://github.com/peiyuwang1018/kitchen_arm_ws/blob/632f5188f45251975741527275320ca295b33e4d/src/remibot_console/test/test_gravity_model.py) · Related: [Diagnose joint tracking](../tracking-diagnostics/) · [Record a run](../record-a-run/)
+Code: [`gravity_model.py`](https://github.com/peiyuwang1018/remibot/blob/632f5188f45251975741527275320ca295b33e4d/scripts/gravity_model.py) · [`gravity_replay.py`](https://github.com/peiyuwang1018/remibot/blob/632f5188f45251975741527275320ca295b33e4d/scripts/gravity_replay.py) · [Tests](https://github.com/peiyuwang1018/remibot/blob/632f5188f45251975741527275320ca295b33e4d/src/remibot_console/test/test_gravity_model.py) · Related: [Diagnose joint tracking](../tracking-diagnostics/) · [Record a run](../record-a-run/)

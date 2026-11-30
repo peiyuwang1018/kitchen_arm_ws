@@ -10,7 +10,7 @@ legacy: tracking-recordings-on-the-development-branch
 summary: Verify a known tracking error with synthetic ROS messages on the lab PC.
 ---
 
-The [tracking recording change](https://github.com/peiyuwang1018/kitchen_arm_ws/commit/9231eb90d6a22f7e29b56e5553780359792787f4) adds the arm's dispatched joint targets to MCAP and writes the latest target observed within the segment to each measured row (`joint1_ref` and so on). A blank reference means the recorder has not seen a target for that joint in this segment. The command topic is upstream of the CAN mapper. Encoder feedback and physical task success still need separate checks.
+The [tracking recording change](https://github.com/peiyuwang1018/remibot/commit/9231eb90d6a22f7e29b56e5553780359792787f4) adds the arm's dispatched joint targets to MCAP and writes the latest target observed within the segment to each measured row (`joint1_ref` and so on). A blank reference means the recorder has not seen a target for that joint in this segment. The command topic is upstream of the CAN mapper. Encoder feedback and physical task success still need separate checks.
 
 Use the start/end services and [segment analysis command](../record-a-run/#analyze-the-segment). Open a manual segment before the first goal and leave it open for settling. The analyzer reads five- and six-joint tables, including older five-axis segments.
 

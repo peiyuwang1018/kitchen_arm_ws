@@ -29,7 +29,7 @@ An unqualified integrated launch defaults to `hardware`. The old initialization 
 
 ## Lift-free bringup check
 
-**Status (2026-11-28):** committed ([`a8c2c03`](https://github.com/peiyuwang1018/kitchen_arm_ws/tree/a8c2c03911006921fe8b5d53e94d7445f1a99f61)), offline tests pass (107 tests in a cloud workspace with ROS message stubs), **not verified on hardware**. The branch sits on `lab/gravity-compensation` and removes the lift driver, the `lift-only` profile, the `safe_lifting` pose and the `allow_uncalibrated` parameter. Layer 2 becomes:
+**Status (2026-11-28):** committed ([`a8c2c03`](https://github.com/peiyuwang1018/remibot/tree/a8c2c03911006921fe8b5d53e94d7445f1a99f61)), offline tests pass (107 tests in a cloud workspace with ROS message stubs), **not verified on hardware**. The branch sits on `lab/gravity-compensation` and removes the lift driver, the `lift-only` profile, the `safe_lifting` pose and the `allow_uncalibrated` parameter. Layer 2 becomes:
 
 `BOOT → WAITING_MANUAL_INIT → CALIBRATING → STOWED ⇄ READY`
 
@@ -51,12 +51,12 @@ An unqualified integrated launch defaults to `hardware`. The old initialization 
 
 **Update (2026-11-30):** merged into `main`. On 29–30 Nov the flow `MANUAL INIT → CALIB → STOWED → READY → PREP_POSE → OVER_POT` ran on hardware without the lift; results of the Stow check and the feedback-loss check are not recorded yet.
 
-[Profile definitions](https://github.com/peiyuwang1018/kitchen_arm_ws/blob/a11ee42e2f510c31d7e328ab0f4e94f5cbead5a5/src/remibot_bringup/remibot_bringup/profile.py) · [Integrated launch](https://github.com/peiyuwang1018/kitchen_arm_ws/blob/a11ee42e2f510c31d7e328ab0f4e94f5cbead5a5/src/remibot_bringup/launch/kitchen_arm_system.launch.py) · [Motor initialization](https://github.com/peiyuwang1018/kitchen_arm_ws/blob/a11ee42e2f510c31d7e328ab0f4e94f5cbead5a5/scripts/motor_init.py)
+[Profile definitions](https://github.com/peiyuwang1018/remibot/blob/a11ee42e2f510c31d7e328ab0f4e94f5cbead5a5/src/remibot_bringup/remibot_bringup/profile.py) · [Integrated launch](https://github.com/peiyuwang1018/remibot/blob/a11ee42e2f510c31d7e328ab0f4e94f5cbead5a5/src/remibot_bringup/launch/kitchen_arm_system.launch.py) · [Motor initialization](https://github.com/peiyuwang1018/remibot/blob/a11ee42e2f510c31d7e328ab0f4e94f5cbead5a5/scripts/motor_init.py)
 
 
 ## Manual mode and ESTOP recovery
 
-**Status (2026-11-30):** committed ([`add24c8`](https://github.com/peiyuwang1018/kitchen_arm_ws/commit/add24c8eac663e9b58ef5f172f89cfb7fecb4cfe)), offline tests pass (131 tests in a cloud workspace with ROS message stubs), **not verified on hardware**.
+**Status (2026-11-30):** committed ([`add24c8`](https://github.com/peiyuwang1018/remibot/commit/add24c8eac663e9b58ef5f172f89cfb7fecb4cfe)), offline tests pass (131 tests in a cloud workspace with ROS message stubs), **not verified on hardware**.
 
 **Manual mode (joystick jog).** After ○ switches to MANUAL, the sticks jog the joints directly (through `/arm/joint_targets`) while the system is `READY` and resting in `IDLE`, `PREP_POSE` or `OVER_POT`:
 

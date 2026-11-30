@@ -34,16 +34,18 @@ summary: 把改动从 Mac 送到 Ubuntu 实验台，并为每次实验保存准�
 
 ### 2026 年 11 月 30 日的整理
 
-三个实验分支在 `main` 之上是一条线性链：`lab/tracking-recordings` → `lab/gravity-compensation` → `lab/console-no-lift`。`main` 已快进到链的末端（[`c7bf672`](https://github.com/peiyuwang1018/kitchen_arm_ws/commit/c7bf6723e3818adf50f881354b9bfb70a5ff20ac)），`lab/*` 分支已删除。实验室电脑上已合并的 `fix/*`、`iter*/*`、`polish/*` 分支也已删除。通过 PR #1–#8 压缩合并的分支，末端不在 `main` 的历史里，其历史保留在这些 [PR](https://github.com/peiyuwang1018/kitchen_arm_ws/pulls?q=is%3Apr+is%3Amerged) 中。没有丢失任何内容：每个提交都能从 `main`、`gh-pages` 或某个标签找到。具体步骤见 [`scripts/repo_tidy.sh`](https://github.com/peiyuwang1018/kitchen_arm_ws/blob/c7bf6723e3818adf50f881354b9bfb70a5ff20ac/scripts/repo_tidy.sh)，不加 `--apply` 时只演练、不改动。
+三个实验分支在 `main` 之上是一条线性链：`lab/tracking-recordings` → `lab/gravity-compensation` → `lab/console-no-lift`。`main` 已快进到链的末端（[`c7bf672`](https://github.com/peiyuwang1018/remibot/commit/c7bf6723e3818adf50f881354b9bfb70a5ff20ac)），`lab/*` 分支已删除。实验室电脑上已合并的 `fix/*`、`iter*/*`、`polish/*` 分支也已删除。通过 PR #1–#8 压缩合并的分支，末端不在 `main` 的历史里，其历史保留在这些 [PR](https://github.com/peiyuwang1018/remibot/pulls?q=is%3Apr+is%3Amerged) 中。没有丢失任何内容：每个提交都能从 `main`、`gh-pages` 或某个标签找到。具体步骤见 [`scripts/repo_tidy.sh`](https://github.com/peiyuwang1018/remibot/blob/c7bf6723e3818adf50f881354b9bfb70a5ff20ac/scripts/repo_tidy.sh)，不加 `--apply` 时只演练、不改动。
 
 ## 路线
 
-| 阶段 | 仓库 | 完成标准 |
+2026 年 11 月 30 日，仓库由 `kitchen_arm_ws` 改名为 `remibot`，5-DOF 和 6-DOF 共用同一份历史。GitHub 会把旧仓库地址自动跳转过去；本手册的网址改为 `peiyuwang1018.github.io/remibot/`。本地文件夹 `~/kitchen_arm_ws` 名字不变。
+
+| 阶段 | 分支 | 完成标准 |
 | --- | --- | --- |
-| 5-DOF 重力补偿 | `kitchen_arm_ws`，`feat/gravity-compensation` | 实测保持力矩能被模型在约定误差内解释；打 `hw-…` 标签 |
-| 5-DOF 阻抗控制 | `kitchen_arm_ws`，`feat/impedance-control` | 阻抗模式加重力前馈，在实机上能保持和跟随姿态；打 `hw-…` 标签 |
-| 冻结 5-DOF 版本 | `kitchen_arm_ws` | 打 `v1.0-5dof` 标签，此后本仓库只做修复 |
-| 6-DOF 机械臂 | 新仓库 `remibot` | 从 `v1.0-5dof` 创建，再围绕新 URDF 重构 |
+| 5-DOF 重力补偿 | `feat/gravity-compensation` | 实测保持力矩能被模型在约定误差内解释；打 `hw-…` 标签 |
+| 5-DOF 阻抗控制 | `feat/impedance-control` | 阻抗模式加重力前馈，在实机上能保持和跟随姿态；打 `hw-…` 标签 |
+| 冻结 5-DOF 版本 | `main` | 打 `v1.0-5dof` 标签；之后 5-DOF 的修复放在从该标签拉出的 `maint/5dof` 分支 |
+| 6-DOF 机械臂 | `main` | 在同一仓库中围绕新 URDF 重构 |
 
 ## 在 Mac 上开发
 
@@ -93,7 +95,7 @@ for test_file in src/remibot_console/test/test_*.py; do python3 -m pytest -q "$t
 4. 删除分支：`git push origin --delete "$branch"`，再 `git branch -d "$branch"`。
 5. 实机检查通过的，打标签：`git tag -a hw-2026-12-02-gravity -m "…" && git push origin hw-2026-12-02-gravity`。
 
-在其他电脑上运行 `git fetch --prune origin` 即可清掉已删除的远端分支名。讨论和改动保留在 GitHub 的[已合并 PR](https://github.com/peiyuwang1018/kitchen_arm_ws/pulls?q=is%3Apr+is%3Amerged) 里。
+在其他电脑上运行 `git fetch --prune origin` 即可清掉已删除的远端分支名。讨论和改动保留在 GitHub 的[已合并 PR](https://github.com/peiyuwang1018/remibot/pulls?q=is%3Apr+is%3Amerged) 里。
 
 ## 发布手册修改
 
@@ -112,4 +114,4 @@ git push origin gh-pages
 
 中英文 Markdown 要一起改，例如 `guides/git-workflow.md` 和 `guides/git-workflow_CN.md`，两者共用同一个 `translation_key`。
 
-[查看仓库 Actions](https://github.com/peiyuwang1018/kitchen_arm_ws/actions)。
+[查看仓库 Actions](https://github.com/peiyuwang1018/remibot/actions)。

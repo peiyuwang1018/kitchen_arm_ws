@@ -16,7 +16,7 @@ Use Bash on an Ubuntu 22.04 / ROS 2 Humble machine with colcon and the console d
 
 ```bash
 # Once, if you do not already have a checkout
-git clone https://github.com/peiyuwang1018/kitchen_arm_ws.git ~/kitchen_arm_ws
+git clone https://github.com/peiyuwang1018/remibot.git ~/kitchen_arm_ws
 
 # In your checkout
 cd ~/kitchen_arm_ws

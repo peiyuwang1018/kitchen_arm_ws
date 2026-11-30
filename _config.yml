@@ -1,6 +1,6 @@
 title: Remibot Lab Handbook
-baseurl: /kitchen_arm_ws
-repo_url: https://github.com/peiyuwang1018/kitchen_arm_ws
+baseurl: /remibot
+repo_url: https://github.com/peiyuwang1018/remibot
 markdown: kramdown
 timezone: Europe/Berlin
-report_pdf: https://github.com/peiyuwang1018/kitchen_arm_ws/releases/download/course-report-ss2026/Lab_report__remibot.pdf
+report_pdf: https://github.com/peiyuwang1018/remibot/releases/download/course-report-ss2026/Lab_report__remibot.pdf

@@ -296,8 +296,8 @@
       "lane": 4,
       "phase": 0,
       "title": [
-        "Freeze the five-axis version and open remibot",
-        "冻结五轴版本并创建 remibot 仓库"
+        "Freeze the five-axis version",
+        "冻结五轴版本"
       ],
       "owners": [
         "P"
@@ -310,8 +310,8 @@
       "branch": null,
       "status": "planned",
       "detail": [
-        "Tag v1.0-5dof in kitchen_arm_ws, then create the remibot repository from that tag for the six-axis rebuild and the new URDF. kitchen_arm_ws then only receives fixes.",
-        "在 kitchen_arm_ws 打 v1.0-5dof 标签，再从这个标签创建 remibot 仓库，用于六轴重构和新 URDF。之后 kitchen_arm_ws 只做修复。"
+        "Tag v1.0-5dof on main. The six-axis rebuild and the new URDF continue on main in the same repository (renamed to remibot); later five-axis fixes go on maint/5dof.",
+        "在 main 上打 v1.0-5dof 标签。六轴重构和新 URDF 在同一仓库（已改名为 remibot）的 main 上继续；之后五轴的修复放在 maint/5dof 分支。"
       ]
     },
     {
@@ -353,8 +353,8 @@
       "branch": null,
       "status": "planned",
       "detail": [
-        "Planned in the new remibot repository, created from v1.0-5dof: match joint order, limits and calibration to the six-axis hardware, then verify the recordings.",
-        "计划在从 v1.0-5dof 创建的新仓库 remibot 中进行：按六轴硬件核对关节顺序、限位和标定，再检查录制结果。"
+        "After v1.0-5dof, on main: match joint order, limits and calibration to the six-axis hardware, then verify the recordings.",
+        "v1.0-5dof 之后在 main 上进行：按六轴硬件核对关节顺序、限位和标定，再检查录制结果。"
       ]
     },
     {
@@ -478,8 +478,8 @@
         "仓库整理：main 成为唯一代码分支"
       ],
       "note": [
-        "The three lab branches were one linear chain on top of main, so main was fast-forwarded to c7bf672 and lab/tracking-recordings, lab/gravity-compensation and lab/console-no-lift were deleted. The old main is tagged v0.3-5dof-lift (course version with the lift); uncommitted iteration-4 work found on the lab PC is kept as archive/wip-local-2026-11-29. Merged local fix/, iter*/ and polish/ branches were removed. The handbook's open pre-merge item, missing drive effort shown as 0 N·m, was fixed first (2371679). New rule: short-lived feat/ and fix/ branches off main, hw-… tags for hardware-verified commits. Roadmap: gravity compensation and impedance control on the five-axis arm, tag v1.0-5dof, then continue in the new remibot repository. Outcome (18:05): scripts/repo_tidy.sh ran on the lab PC; origin now has only main (c7bf672) and gh-pages, plus the tags v0.3-5dof-lift and archive/wip-local-2026-11-29. Seven other old branches (iter1, iter2, iter3b-demo, polish p0/p1, two fix branches) had been squash-merged in PRs #1–#8, so their tips were not ancestors of main; they were first tagged as archive/* and then those redundant tags were removed, since the PRs keep their history. fix/stir-inter-rotation-reposition stays locally because an old worktree still has it checked out.",
-        "三个实验分支在 main 之上是一条线性链，因此 main 直接快进到 c7bf672，并删除 lab/tracking-recordings、lab/gravity-compensation 和 lab/console-no-lift。原来的 main 打了标签 v0.3-5dof-lift（带升降台的课程版本）；实验室电脑上发现的未提交的第 4 轮工作保存为 archive/wip-local-2026-11-29。已合并的本地 fix/、iter*/、polish/ 分支已删除。合并前先修复了手册里列出的待办项：驱动未上报力矩时显示为 0 N·m（2371679）。新规则：从 main 拉出短期的 feat/、fix/ 分支，实机验证过的提交打 hw-… 标签。路线：五轴先完成重力补偿和阻抗控制，打 v1.0-5dof 标签，再转到新仓库 remibot。结果（18:05）：scripts/repo_tidy.sh 已在实验室电脑上执行；远端只剩 main（c7bf672）和 gh-pages，以及标签 v0.3-5dof-lift 和 archive/wip-local-2026-11-29。另外 7 个旧分支（iter1、iter2、iter3b-demo、polish p0/p1、两个 fix 分支）当初通过 PR #1–#8 压缩合并，分支末端不在 main 的历史里，所以脚本先把它们打成 archive/* 标签；这些标签是多余的，随后删除，历史保留在 PR 中。fix/stir-inter-rotation-reposition 留在本地，因为一个旧工作树还检出着它。"
+        "The three lab branches were one linear chain on top of main, so main was fast-forwarded to c7bf672 and lab/tracking-recordings, lab/gravity-compensation and lab/console-no-lift were deleted. The old main is tagged v0.3-5dof-lift (course version with the lift); uncommitted iteration-4 work found on the lab PC is kept as archive/wip-local-2026-11-29. Merged local fix/, iter*/ and polish/ branches were removed. The handbook's open pre-merge item, missing drive effort shown as 0 N·m, was fixed first (2371679). New rule: short-lived feat/ and fix/ branches off main, hw-… tags for hardware-verified commits. Roadmap: gravity compensation and impedance control on the five-axis arm, tag v1.0-5dof, then continue in the new remibot repository. Outcome (18:05): scripts/repo_tidy.sh ran on the lab PC; origin now has only main (c7bf672) and gh-pages, plus the tags v0.3-5dof-lift and archive/wip-local-2026-11-29. Seven other old branches (iter1, iter2, iter3b-demo, polish p0/p1, two fix branches) had been squash-merged in PRs #1–#8, so their tips were not ancestors of main; they were first tagged as archive/* and then those redundant tags were removed, since the PRs keep their history. fix/stir-inter-rotation-reposition stays locally because an old worktree still has it checked out. Afterwards the repository was renamed from kitchen_arm_ws to remibot, so the six-axis arm continues in the same repository instead of a copy; the handbook moved to peiyuwang1018.github.io/remibot/.",
+        "三个实验分支在 main 之上是一条线性链，因此 main 直接快进到 c7bf672，并删除 lab/tracking-recordings、lab/gravity-compensation 和 lab/console-no-lift。原来的 main 打了标签 v0.3-5dof-lift（带升降台的课程版本）；实验室电脑上发现的未提交的第 4 轮工作保存为 archive/wip-local-2026-11-29。已合并的本地 fix/、iter*/、polish/ 分支已删除。合并前先修复了手册里列出的待办项：驱动未上报力矩时显示为 0 N·m（2371679）。新规则：从 main 拉出短期的 feat/、fix/ 分支，实机验证过的提交打 hw-… 标签。路线：五轴先完成重力补偿和阻抗控制，打 v1.0-5dof 标签，再转到新仓库 remibot。结果（18:05）：scripts/repo_tidy.sh 已在实验室电脑上执行；远端只剩 main（c7bf672）和 gh-pages，以及标签 v0.3-5dof-lift 和 archive/wip-local-2026-11-29。另外 7 个旧分支（iter1、iter2、iter3b-demo、polish p0/p1、两个 fix 分支）当初通过 PR #1–#8 压缩合并，分支末端不在 main 的历史里，所以脚本先把它们打成 archive/* 标签；这些标签是多余的，随后删除，历史保留在 PR 中。fix/stir-inter-rotation-reposition 留在本地，因为一个旧工作树还检出着它。 随后仓库由 kitchen_arm_ws 改名为 remibot，六轴直接在同一仓库继续，不再复制新仓库；手册网址改为 peiyuwang1018.github.io/remibot/。"
       ],
       "branch": "main",
       "url": "/commit/c7bf672"

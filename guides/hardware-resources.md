@@ -11,7 +11,7 @@ permalink: /guides/hardware-resources/
 
 ## Which actuator is on which joint?
 
-The course report’s Table 7 is the design assignment for the five-axis arm. Table 14 and the [baseline mapping file](https://github.com/peiyuwang1018/kitchen_arm_ws/blob/a11ee42e2f510c31d7e328ab0f4e94f5cbead5a5/scripts/motor_config.yaml) give the corresponding CAN addresses. Before reusing the table on a rebuilt arm, match the housing label, belt routing and saved calibration to that joint.
+The course report’s Table 7 is the design assignment for the five-axis arm. Table 14 and the [baseline mapping file](https://github.com/peiyuwang1018/remibot/blob/a11ee42e2f510c31d7e328ab0f4e94f5cbead5a5/scripts/motor_config.yaml) give the corresponding CAN addresses. Before reusing the table on a rebuilt arm, match the housing label, belt routing and saved calibration to that joint.
 
 | Five-axis joint | MAB actuator and data sheet | CAN ID | Internal reducer | Rated / peak output torque |
 | --- | --- | --- | --- | --- |
