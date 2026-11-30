@@ -34,7 +34,7 @@ summary: 把改动从 Mac 送到 Ubuntu 实验台，并为每次实验保存准�
 
 ### 2026 年 11 月 30 日的整理
 
-三个实验分支在 `main` 之上是一条线性链：`lab/tracking-recordings` → `lab/gravity-compensation` → `lab/console-no-lift`。`main` 已快进到链的末端（[`c7bf672`](https://github.com/peiyuwang1018/kitchen_arm_ws/commit/c7bf6723e3818adf50f881354b9bfb70a5ff20ac)），`lab/*` 分支已删除。实验室电脑上已合并的 `fix/*`、`iter*/*`、`polish/*` 分支也已删除。没有丢失任何内容：每个提交都能从 `main`、`gh-pages` 或某个标签找到。具体步骤见 [`scripts/repo_tidy.sh`](https://github.com/peiyuwang1018/kitchen_arm_ws/blob/c7bf6723e3818adf50f881354b9bfb70a5ff20ac/scripts/repo_tidy.sh)，不加 `--apply` 时只演练、不改动。
+三个实验分支在 `main` 之上是一条线性链：`lab/tracking-recordings` → `lab/gravity-compensation` → `lab/console-no-lift`。`main` 已快进到链的末端（[`c7bf672`](https://github.com/peiyuwang1018/kitchen_arm_ws/commit/c7bf6723e3818adf50f881354b9bfb70a5ff20ac)），`lab/*` 分支已删除。实验室电脑上已合并的 `fix/*`、`iter*/*`、`polish/*` 分支也已删除。通过 PR #1–#8 压缩合并的分支，末端不在 `main` 的历史里，其历史保留在这些 [PR](https://github.com/peiyuwang1018/kitchen_arm_ws/pulls?q=is%3Apr+is%3Amerged) 中。没有丢失任何内容：每个提交都能从 `main`、`gh-pages` 或某个标签找到。具体步骤见 [`scripts/repo_tidy.sh`](https://github.com/peiyuwang1018/kitchen_arm_ws/blob/c7bf6723e3818adf50f881354b9bfb70a5ff20ac/scripts/repo_tidy.sh)，不加 `--apply` 时只演练、不改动。
 
 ## 路线
 

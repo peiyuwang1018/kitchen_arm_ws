@@ -34,7 +34,7 @@ A branch name points to a line of work. A commit ID identifies a fixed revision.
 
 ### Tidy-up on 30 November 2026
 
-The three lab branches formed one linear chain on top of `main`: `lab/tracking-recordings` → `lab/gravity-compensation` → `lab/console-no-lift`. `main` was fast-forwarded to the end of the chain ([`c7bf672`](https://github.com/peiyuwang1018/kitchen_arm_ws/commit/c7bf6723e3818adf50f881354b9bfb70a5ff20ac)) and the `lab/*` branches were deleted. Merged `fix/*`, `iter*/*` and `polish/*` branches were deleted from the lab PC. Nothing was lost: every commit is reachable from `main`, `gh-pages` or a tag. The steps are in [`scripts/repo_tidy.sh`](https://github.com/peiyuwang1018/kitchen_arm_ws/blob/c7bf6723e3818adf50f881354b9bfb70a5ff20ac/scripts/repo_tidy.sh), which runs as a dry run unless given `--apply`.
+The three lab branches formed one linear chain on top of `main`: `lab/tracking-recordings` → `lab/gravity-compensation` → `lab/console-no-lift`. `main` was fast-forwarded to the end of the chain ([`c7bf672`](https://github.com/peiyuwang1018/kitchen_arm_ws/commit/c7bf6723e3818adf50f881354b9bfb70a5ff20ac)) and the `lab/*` branches were deleted. Merged `fix/*`, `iter*/*` and `polish/*` branches were deleted from the lab PC. Branches from the squash-merged PRs #1–#8 are not ancestors of `main`; their history is kept in those [pull requests](https://github.com/peiyuwang1018/kitchen_arm_ws/pulls?q=is%3Apr+is%3Amerged). Nothing was lost: every commit is reachable from `main`, `gh-pages` or a tag. The steps are in [`scripts/repo_tidy.sh`](https://github.com/peiyuwang1018/kitchen_arm_ws/blob/c7bf6723e3818adf50f881354b9bfb70a5ff20ac/scripts/repo_tidy.sh), which runs as a dry run unless given `--apply`.
 
 ## Roadmap
 
