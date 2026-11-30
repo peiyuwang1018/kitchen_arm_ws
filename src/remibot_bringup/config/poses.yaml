@@ -4,8 +4,8 @@ poses:
     description: "Manual init pose - all joints zeroed. Verified by physical alignment."
 
   prep:
-    joints: [0.0, 0.471, 0.436, 0.035, 6.283]
-    description: "Prep pose - ready for work. Matches legacy SAFE_JOINTS / safe_height from joy_arm_control.py."
+    joints: [0.0, 0.471, 0.436, 0.035, 0.0]
+    description: "Prep pose - ready for work. Legacy SAFE_JOINTS used joint5 = 6.283 (one full wrist turn, same orientation); on hardware J5 stopped at ~5.97 rad and then ignored every later command (2026-11-29/30), so joint5 is 0."
 
   over_pot:
     joints: [1.867, 1.553, 1.431, -1.414, 0.0]

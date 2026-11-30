@@ -32,11 +32,11 @@ LAYER2_STATES = (
 LAYER2_TOOLTIPS = {
     "BOOT": "ROS2 nodes are starting.",
     "WAITING_MANUAL_INIT": "Waiting for manual alignment to mechanical zero markers.",
-    "CALIBRATING": "Zeroing motor encoders.",
+    "CALIBRATING": "Confirming the home pose; after drive feedback loss this also re-zeroes and re-enables the drives (keep the arm still).",
     "STOWED": "Arm is at home; READY substates are disabled.",
     "MOVING_TO_HOME": "Moving the arm home before stowing.",
     "READY": "Working state; the READY substate machine is active.",
-    "EMERGENCY_STOP": "Emergency stop is latched; reset requires recalibration.",
+    "EMERGENCY_STOP": "Emergency stop is latched. Reset moves home if the drives kept their calibration; after drive feedback loss it returns to manual init at the home markers.",
 }
 LAYER2_LABELS = {
     "BOOT": "BOOT",
@@ -330,8 +330,11 @@ class EmergencyStopPanel(QFrame):
         self.reset_button = QPushButton("Reset from ESTOP")
         self.emergency_button.clicked.connect(state_backend.request_estop)
         self.reset_button.clicked.connect(state_backend.reset_from_estop)
+        self.reason_label = QLabel("")
+        self.reason_label.setWordWrap(True)
+        self.reason_label.setStyleSheet("color:#ffb4a9;")
         layout.addWidget(self.indicator)
-        layout.addStretch(1)
+        layout.addWidget(self.reason_label, 1)
         layout.addWidget(self.emergency_button)
         layout.addWidget(self.reset_button)
         state_backend.subscribe_state(self.update_state)
@@ -339,6 +342,22 @@ class EmergencyStopPanel(QFrame):
     def update_state(self, snapshot: SystemStateSnapshot) -> None:
         active = snapshot.layer2_state == "EMERGENCY_STOP" or snapshot.emergency_stop
         self.indicator.setText("EMERGENCY STOP ACTIVE" if active else "ESTOP CLEAR")
+        self.indicator.setToolTip(snapshot.estop_reason if active else "")
+        self.reason_label.setText(snapshot.estop_reason if active else "")
+        if active and snapshot.calibration_valid and not snapshot.drive_reinit_required:
+            self.reset_button.setText("Reset (arm moves home)")
+            self.reset_button.setToolTip(
+                "Drives kept their calibration: reset plans the arm back home via MoveIt."
+            )
+        elif active:
+            self.reset_button.setText("Reset (re-init at home markers)")
+            self.reset_button.setToolTip(
+                "Drive calibration is lost: after reset, rest the arm at the home "
+                "markers and press Initialize to re-zero and re-enable the drives."
+            )
+        else:
+            self.reset_button.setText("Reset from ESTOP")
+            self.reset_button.setToolTip("")
         self.indicator.setStyleSheet(
             "background:#c62828;color:white;border-radius:6px;padding:7px;font-weight:800;"
             if active

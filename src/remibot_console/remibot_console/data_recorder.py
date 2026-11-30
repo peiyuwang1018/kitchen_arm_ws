@@ -31,6 +31,15 @@ JOINT_STATE_TOPIC = "/joint_states"
 TARGET_TOPIC = "/arm/joint_targets"
 JOY_TOPIC = "/joy"
 MOTORS_READY_TOPIC = "/arm/motors_ready"
+# Logs and state needed to explain an incident afterwards (2026-11-30: a stir
+# planning failure could not be diagnosed because none of these were recorded).
+EXTRA_RECORDED_TOPICS = {
+    "/rosout",
+    "/remibot/system_state",
+    "/remibot/transition_cmd",
+    "/remibot/transition_result",
+    "/arm/feedback_status",
+}
 JOY_IDLE_SEC = 2.0
 ACTIVE_GOAL_STATUSES = {
     GoalStatus.STATUS_ACCEPTED,
@@ -145,7 +154,9 @@ class DataRecorder(Node):
 
     def _discover_md_topics(self) -> None:
         for topic_name, topic_types in self.get_topic_names_and_types():
-            if not topic_name.startswith("/md/") or topic_name in self.dynamic_subscriptions:
+            if topic_name in self.dynamic_subscriptions:
+                continue
+            if not (topic_name.startswith("/md/") or topic_name in EXTRA_RECORDED_TOPICS):
                 continue
             if not topic_types:
                 continue
@@ -166,14 +177,14 @@ class DataRecorder(Node):
                 )
             except (AttributeError, ModuleNotFoundError, RuntimeError, ValueError) as exc:
                 self.get_logger().warning(
-                    f"Cannot subscribe to discovered motor topic {topic_name} "
+                    f"Cannot subscribe to discovered topic {topic_name} "
                     f"({type_name}): {exc}"
                 )
                 continue
             self.dynamic_subscriptions[topic_name] = subscription
             self.dynamic_topic_types[topic_name] = type_name
             self.get_logger().info(
-                f"Discovered motor topic for recording: {topic_name} ({type_name})"
+                f"Discovered topic for recording: {topic_name} ({type_name})"
             )
 
     def _action_status_callback(self, msg: GoalStatusArray) -> None:

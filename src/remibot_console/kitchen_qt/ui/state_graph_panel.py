@@ -28,6 +28,7 @@ LAYER2_EDGES = (
     ("READY", "MOVING_TO_HOME"),
     ("MOVING_TO_HOME", "STOWED"),
     ("EMERGENCY_STOP", "BOOT"),
+    ("EMERGENCY_STOP", "MOVING_TO_HOME"),
 ) + tuple(
     (state, "EMERGENCY_STOP")
     for state in LAYER2_POSITIONS

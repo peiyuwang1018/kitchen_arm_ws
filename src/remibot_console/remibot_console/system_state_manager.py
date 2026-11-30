@@ -7,6 +7,18 @@ The five-axis baseline has no lift column.  Layer 2 is therefore:
 STOWED means the arm is at the URDF home pose with Layer 3 disabled.  READY
 enables the Layer 3 demo states.  Leaving READY routes through
 MOVING_TO_HOME so the arm is back at home before Layer 3 is disabled.
+
+ESTOP recovery depends on whether the drive calibration survived:
+
+* drives kept answering (planning failure, joystick ESTOP, ...): resetting
+  ESTOP plans the arm back home through MOVING_TO_HOME -> STOWED;
+* drive feedback was lost (power cut, CAN dropout, drive reboot): the encoder
+  zero is gone, so reset returns to BOOT -> WAITING_MANUAL_INIT and the
+  operator aligns the arm to the home markers; CALIBRATING then disables,
+  re-zeroes, holds and re-enables the drives before STOWED.
+
+In MANUAL mode the sticks jog the joints directly through /arm/joint_targets
+while the arm rests in a stable Layer 3 pose.
 """
 
 from __future__ import annotations
@@ -153,6 +165,11 @@ class DemoStateMachine:
         self._stir_stop_requested = False
         self._stir_direction = "CW"
         self._stow_after_stir = False
+        # True once a calibration completed and no drive feedback was lost since.
+        self.calibration_valid = False
+        # True after drive feedback loss: the drives rebooted or dropped off the
+        # bus, so CALIBRATING must re-zero and re-enable them.
+        self.drive_reinit_required = False
 
     def snapshot(self) -> dict[str, Any]:
         return {
@@ -163,6 +180,8 @@ class DemoStateMachine:
             "next_action": self.next_action,
             "estop_latched": self.layer2_state == "EMERGENCY_STOP",
             "estop_reason": self.estop_reason,
+            "calibration_valid": self.calibration_valid,
+            "drive_reinit_required": self.drive_reinit_required,
             "limited_demo": True,
         }
 
@@ -276,7 +295,14 @@ class DemoStateMachine:
     def _start_layer2_action(self, action: str) -> TransitionResult:
         if action == "CALIBRATE":
             self._set_layer2("CALIBRATING")
-            return self._accept("calibration started", Effect("START_CALIBRATION"))
+            if self.drive_reinit_required:
+                return self._accept(
+                    "calibration started: re-zeroing and re-enabling the drives at home",
+                    Effect("START_CALIBRATION", {"reinit": True}),
+                )
+            return self._accept(
+                "calibration started", Effect("START_CALIBRATION", {"reinit": False})
+            )
         if action == "ENTER_WORKING":
             # STOWED is only entered with the arm at home (manual init at the
             # URDF zero pose, or a completed MOVING_TO_HOME), so no motion.
@@ -292,11 +318,14 @@ class DemoStateMachine:
             )
         return self._reject(f"unimplemented Layer 2 action: {action}")
 
-    def on_calibration_complete(self, success: bool) -> TransitionResult:
+    def on_calibration_complete(self, success: bool, detail: str = "") -> TransitionResult:
         if self.layer2_state != "CALIBRATING":
             return self._reject("calibration completion ignored outside CALIBRATING")
         if not success:
-            return self.request_estop("encoder calibration failed")
+            reason = "encoder calibration failed"
+            return self.request_estop(f"{reason}: {detail}" if detail else reason)
+        self.calibration_valid = True
+        self.drive_reinit_required = False
         self.next_action = ""
         self._set_layer2("STOWED")
         return self._accept("encoders zeroed at home; entered STOWED")
@@ -351,6 +380,23 @@ class DemoStateMachine:
         self.layer3_state = "OVER_POT"
         return self._accept("stirring stopped at completed rotation boundary")
 
+    def on_drive_feedback_lost(self, detail: str) -> TransitionResult:
+        """Drives stopped answering: their encoder zero can no longer be trusted."""
+        if self.layer2_state == "BOOT":
+            return self._reject("drive feedback loss ignored during BOOT")
+        self.calibration_valid = False
+        self.drive_reinit_required = True
+        if self.layer2_state == "EMERGENCY_STOP":
+            return self._accept(
+                f"drive feedback lost while ESTOP is latched ({detail}); "
+                "reset will require re-initialisation at the home markers"
+            )
+        if self.layer2_state == "WAITING_MANUAL_INIT":
+            return self._accept(
+                f"drive feedback lost ({detail}); CALIBRATING will re-initialise the drives"
+            )
+        return self.request_estop(f"drive feedback lost: {detail}")
+
     def toggle_mode(self) -> TransitionResult:
         if self._pending_layer3_target is not None:
             return self._reject("operation mode cannot change during a pose motion")
@@ -380,9 +426,18 @@ class DemoStateMachine:
         if self.layer2_state != "EMERGENCY_STOP":
             return self._reject("ESTOP reset is valid only while ESTOP is latched")
         self.estop_reason = ""
-        self.next_action = ""
         self.mode = "AUTO"
         self._stow_after_stir = False
+        if self.calibration_valid and not self.drive_reinit_required:
+            # The drives never lost power or feedback, so their zero is still
+            # valid: plan back home and continue from STOWED.
+            self.next_action = "TO_STOWED"
+            self._set_layer2("MOVING_TO_HOME")
+            return self._accept(
+                "ESTOP reset; drives are still calibrated, moving home",
+                Effect("MOVE_JOINT_POSE", {"pose": "home"}),
+            )
+        self.next_action = ""
         self._set_layer2("BOOT")
         return self._accept("ESTOP reset; returning to BOOT", Effect("RECHECK_MOTORS"))
 
@@ -502,6 +557,196 @@ class JoystickHeartbeat:
         if self.last_message_at is not None and self.last_message_at >= self.active_since:
             reference = self.last_message_at
         return now - reference > self.timeout_sec
+
+
+DEFAULT_DRIVE_IDS = (11, 12, 13, 14, 15)
+DRIVE_FEEDBACK_TIMEOUT_SEC = 0.3
+
+
+def drive_id_from_name(name: Any) -> Optional[int]:
+    digits = "".join(character for character in str(name) if character.isdigit())
+    return int(digits) if digits else None
+
+
+class DriveFeedbackMonitor:
+    """Track which drives still answer on /md/joint_states.
+
+    md_node reports a drive that did not answer either as an exact all-zero
+    frame or by leaving it out of the message; both count as silence.  A drive
+    is lost once it has been silent for longer than ``timeout_sec``.
+    """
+
+    def __init__(
+        self,
+        drive_ids: Sequence[int] = DEFAULT_DRIVE_IDS,
+        timeout_sec: float = DRIVE_FEEDBACK_TIMEOUT_SEC,
+        now: float = 0.0,
+    ) -> None:
+        self.drive_ids = tuple(int(value) for value in drive_ids)
+        self.timeout_sec = float(timeout_sec)
+        self.started_at = float(now)
+        self.last_good: dict[int, float] = {}
+        self.positions: dict[int, float] = {}
+
+    def observe(
+        self,
+        names: Sequence[Any],
+        positions: Sequence[float],
+        velocities: Sequence[float],
+        efforts: Sequence[float],
+        now: float,
+    ) -> None:
+        for index, name in enumerate(names):
+            drive_id = drive_id_from_name(name)
+            if drive_id is None or index >= len(positions):
+                continue
+            position = float(positions[index])
+            velocity = float(velocities[index]) if index < len(velocities) else 0.0
+            effort = float(efforts[index]) if index < len(efforts) else 0.0
+            if position == 0.0 and velocity == 0.0 and effort == 0.0:
+                continue
+            if not all(math.isfinite(value) for value in (position, velocity, effort)):
+                continue
+            self.last_good[drive_id] = float(now)
+            self.positions[drive_id] = position
+
+    def lost(self, now: float) -> tuple[int, ...]:
+        now = float(now)
+        return tuple(
+            drive_id
+            for drive_id in self.drive_ids
+            if now - self.last_good.get(drive_id, self.started_at) > self.timeout_sec
+        )
+
+    def fresh_positions(self, now: float, max_age_sec: float) -> Optional[tuple[float, ...]]:
+        """Actuator positions of every drive, or None if any is older than max_age_sec."""
+        now = float(now)
+        values = []
+        for drive_id in self.drive_ids:
+            seen = self.last_good.get(drive_id)
+            if seen is None or now - seen > max_age_sec:
+                return None
+            values.append(self.positions[drive_id])
+        return tuple(values)
+
+
+MANUAL_JOG_LIMITS = (
+    (-math.pi, math.pi),
+    (0.0, 2.618),
+    (0.0, 2.182),
+    (-1.833, 1.222),
+    (-2.0 * math.pi, 2.0 * math.pi),
+)
+MANUAL_JOG_SPEED = (0.3, 0.3, 0.3, 0.3, 0.6)  # rad/s at full stick
+MANUAL_JOG_DEADZONE = 0.15
+MANUAL_JOG_MAX_LEAD = 0.15  # rad the target may run ahead of the measured joint
+MANUAL_JOG_MAX_DT = 0.1
+MANUAL_JOG_SEED_TOLERANCE = 0.2
+MANUAL_JOG_JOY_TIMEOUT_SEC = 0.5
+MANUAL_JOG_LAYER3_STATES = {"IDLE", "PREP_POSE", "OVER_POT"}
+
+
+class ManualJog:
+    """Integrate stick deflection into joint-space targets for MANUAL mode.
+
+    Left stick: joint1 (left/right) and joint2 (up/down); right stick: joint5
+    (left/right) and joint3 (up/down); L2/R2 triggers: joint4.  The target is
+    clamped to the joint limits and may not run more than MANUAL_JOG_MAX_LEAD
+    ahead of the measured joint, so a blocked joint does not wind up a jump.
+    """
+
+    def __init__(self) -> None:
+        self.target: Optional[list[float]] = None
+        self.last_step_at: Optional[float] = None
+        self._trigger_seen_at_rest = [False, False]
+
+    def reset(self) -> None:
+        self.target = None
+        self.last_step_at = None
+
+    @staticmethod
+    def _deadzone(value: float) -> float:
+        value = max(-1.0, min(1.0, float(value)))
+        if abs(value) <= MANUAL_JOG_DEADZONE:
+            return 0.0
+        scaled = (abs(value) - MANUAL_JOG_DEADZONE) / (1.0 - MANUAL_JOG_DEADZONE)
+        return math.copysign(scaled, value)
+
+    def _trigger(self, axes: Sequence[float], slot: int, index: int) -> float:
+        if index >= len(axes):
+            return 0.0
+        value = float(axes[index])
+        # joy_node reports 0.0 for a trigger until it is first touched; only
+        # trust the trigger after it has been seen at its +1.0 rest position.
+        if value > 0.9:
+            self._trigger_seen_at_rest[slot] = True
+        if not self._trigger_seen_at_rest[slot]:
+            return 0.0
+        return max(0.0, min(1.0, (1.0 - value) / 2.0))
+
+    def stick_velocities(self, axes: Sequence[float]) -> tuple[float, ...]:
+        from kitchen_qt.joy_mapping import (
+            AXIS_L2,
+            AXIS_LEFT_LR,
+            AXIS_LEFT_UD,
+            AXIS_R2,
+            AXIS_RIGHT_LR,
+            AXIS_RIGHT_UD,
+        )
+
+        def axis(index: int) -> float:
+            return self._deadzone(axes[index]) if index < len(axes) else 0.0
+
+        trigger = self._deadzone(
+            self._trigger(axes, 0, AXIS_L2) - self._trigger(axes, 1, AXIS_R2)
+        )
+        deflection = (
+            axis(AXIS_LEFT_LR),
+            axis(AXIS_LEFT_UD),
+            axis(AXIS_RIGHT_UD),
+            trigger,
+            axis(AXIS_RIGHT_LR),
+        )
+        return tuple(value * speed for value, speed in zip(deflection, MANUAL_JOG_SPEED))
+
+    def step(
+        self,
+        axes: Sequence[float],
+        measured: Sequence[float],
+        now: float,
+        last_command: Optional[Sequence[float]] = None,
+    ) -> Optional[tuple[float, ...]]:
+        """Return the next joint target, or None while the sticks are centred."""
+        velocities = self.stick_velocities(axes)
+        if not any(velocities):
+            self.reset()
+            return None
+        measured = [float(value) for value in measured]
+        if self.target is None:
+            seed = measured
+            if last_command is not None and len(last_command) == len(measured) and all(
+                abs(float(command) - actual) <= MANUAL_JOG_SEED_TOLERANCE
+                for command, actual in zip(last_command, measured)
+            ):
+                # Continue from the held command so gravity sag does not
+                # become a downward step when jogging starts.
+                seed = [float(value) for value in last_command]
+            self.target = list(seed)
+            self.last_step_at = float(now)
+        dt = min(MANUAL_JOG_MAX_DT, max(0.0, float(now) - float(self.last_step_at)))
+        self.last_step_at = float(now)
+        for index, velocity in enumerate(velocities):
+            if velocity == 0.0:
+                continue
+            previous = self.target[index]
+            candidate = previous + velocity * dt
+            if velocity > 0.0:
+                candidate = min(candidate, max(previous, measured[index] + MANUAL_JOG_MAX_LEAD))
+            else:
+                candidate = max(candidate, min(previous, measured[index] - MANUAL_JOG_MAX_LEAD))
+            lower, upper = MANUAL_JOG_LIMITS[index]
+            self.target[index] = max(lower, min(upper, candidate))
+        return tuple(self.target)
 
 
 class TransitionReplayCache:
@@ -658,6 +903,7 @@ class SystemStateManager(Node):
         self.declare_parameter("joystick_timeout_sec", 3.0)
         self.declare_parameter("dependency_timeout_sec", 30.0)
         self.declare_parameter("calibration_settle_sec", 0.25)
+        self.declare_parameter("drive_ids", list(DEFAULT_DRIVE_IDS))
 
         poses_file = str(self.get_parameter("poses_file").value).strip()
         if not poses_file:
@@ -712,6 +958,18 @@ class SystemStateManager(Node):
         self._stir_request_joint_sequence = -1
         self._stir_retry_timer = None
         self._calibration_timer = None
+        self._drive_ids = tuple(int(value) for value in self.get_parameter("drive_ids").value)
+        self._drive_monitor = DriveFeedbackMonitor(self._drive_ids, now=time.monotonic())
+        self._drive_loss_reported = False
+        self._reinit: Optional[dict[str, Any]] = None
+        self._reinit_timer = None
+        self._md_clients: Optional[dict[str, Any]] = None
+        self._md_motion_pub = None
+        self._manual_jog = ManualJog()
+        self._latest_joy_axes: Sequence[float] = ()
+        self._latest_joy_at: Optional[float] = None
+        self._last_joint_target: Optional[tuple[float, ...]] = None
+        self._manual_jog_was_active = False
 
         transient_qos = QoSProfile(
             depth=1,
@@ -741,6 +999,13 @@ class SystemStateManager(Node):
             Bool, "/arm/motors_ready", self._on_motors_ready, transient_qos
         )
         self.joy_sub = self.create_subscription(Joy, "/joy", self._on_joy, 10)
+        self.md_state_sub = self.create_subscription(
+            JointState, "/md/joint_states", self._on_md_joint_state, 50
+        )
+        self.joint_target_sub = self.create_subscription(
+            JointState, "/arm/joint_targets", self._on_joint_target, 10
+        )
+        self.joint_target_pub = self.create_publisher(JointState, "/arm/joint_targets", 10)
 
         self.move_client = ActionClient(self, MoveGroup, "/move_action")
         self.trajectory_client = ActionClient(
@@ -754,6 +1019,8 @@ class SystemStateManager(Node):
         self.ik_client = self.create_client(GetPositionIK, "/compute_ik")
 
         self.heartbeat_timer = self.create_timer(0.1, self._check_joy_heartbeat)
+        self.drive_feedback_timer = self.create_timer(0.1, self._check_drive_feedback)
+        self.manual_jog_timer = self.create_timer(0.05, self._manual_jog_tick)
         self.effect_retry_timer = self.create_timer(0.25, self._retry_pending_effects)
         self.state_republish_timer = self.create_timer(0.5, self._publish_state)
         self._publish_state()
@@ -856,8 +1123,90 @@ class SystemStateManager(Node):
         self._motors_ready = bool(message.data)
         self._apply_result(self.machine.on_motors_ready(self._motors_ready), internal=True)
 
+    def _on_md_joint_state(self, message: JointState) -> None:
+        self._drive_monitor.observe(
+            message.name,
+            message.position,
+            message.velocity,
+            message.effort,
+            time.monotonic(),
+        )
+
+    def _on_joint_target(self, message: JointState) -> None:
+        indexes = {name: index for index, name in enumerate(message.name)}
+        if all(name in indexes and indexes[name] < len(message.position) for name in JOINT_NAMES):
+            self._last_joint_target = tuple(
+                float(message.position[indexes[name]]) for name in JOINT_NAMES
+            )
+
+    def _check_drive_feedback(self) -> None:
+        if self._reinit is not None:
+            return
+        lost = self._drive_monitor.lost(time.monotonic())
+        if not lost:
+            self._drive_loss_reported = False
+            return
+        if self._drive_loss_reported or self.machine.layer2_state == "BOOT":
+            return
+        self._drive_loss_reported = True
+        self._manual_jog.reset()
+        detail = (
+            f"drive IDs {list(lost)} silent for more than "
+            f"{DRIVE_FEEDBACK_TIMEOUT_SEC:.1f}s (power cut, CAN dropout or drive reboot)"
+        )
+        self.get_logger().error(f"Drive feedback lost: {detail}")
+        self._apply_result(self.machine.on_drive_feedback_lost(detail), internal=True)
+
+    def _manual_jog_allowed(self) -> bool:
+        snapshot = self.machine.snapshot()
+        return (
+            snapshot["mode"] == "MANUAL"
+            and snapshot["layer2_state"] == "READY"
+            and snapshot["layer3_state"] in MANUAL_JOG_LAYER3_STATES
+            and self.machine._pending_layer3_target is None
+            and self._active_move_goal is None
+            and self._active_stir_goal is None
+            and not self._drive_monitor.lost(time.monotonic())
+        )
+
+    def _manual_jog_tick(self) -> None:
+        now = time.monotonic()
+        joy_fresh = (
+            self._latest_joy_at is not None
+            and now - self._latest_joy_at <= MANUAL_JOG_JOY_TIMEOUT_SEC
+        )
+        if (
+            not joy_fresh
+            or not self._manual_jog_allowed()
+            or not joint_state_is_complete_and_fresh(
+                self._joint_state, self._joint_state_received_at, now
+            )
+        ):
+            self._manual_jog.reset()
+            self._manual_jog_was_active = False
+            return
+        measured = ordered_planning_joint_state(self._joint_state).position
+        target = self._manual_jog.step(
+            self._latest_joy_axes, measured, now, self._last_joint_target
+        )
+        if target is None:
+            if self._manual_jog_was_active:
+                self.get_logger().info("Manual jog stopped; drives hold the last target")
+            self._manual_jog_was_active = False
+            return
+        if not self._manual_jog_was_active:
+            self.get_logger().info("Manual jog started")
+        self._manual_jog_was_active = True
+        message = JointState()
+        message.header.stamp = self.get_clock().now().to_msg()
+        message.name = list(JOINT_NAMES)
+        message.position = [float(value) for value in target]
+        self.joint_target_pub.publish(message)
+
     def _on_joy(self, message: Joy) -> None:
         self._joy_heartbeat.observe(time.monotonic())
+        self._latest_joy_axes = tuple(float(value) for value in message.axes)
+        self._latest_joy_at = time.monotonic()
         command, dpad = self._joy_mapper.map(
             message.axes,
             message.buttons,
@@ -902,6 +1251,8 @@ class SystemStateManager(Node):
 
     def _execute_effect(self, effect: Effect) -> bool:
         if effect.name == "START_CALIBRATION":
+            if effect.data.get("reinit"):
+                return self._start_drive_reinit()
             if self._calibration_timer is not None:
                 self._calibration_timer.cancel()
             self._calibration_timer = self.create_timer(
@@ -924,6 +1275,8 @@ class SystemStateManager(Node):
             self._stir_start_ready = False
             self._clear_inter_rotation_wait()
             self._cartesian_request_in_flight = False
+            self._manual_jog.reset()
+            self._abort_drive_reinit()
             self._request_active_move_cancel("ESTOP")
             # A stirring FollowJointTrajectory rotation is intentionally not
             # cancelled mid-circle; ESTOP prevents the next rotation instead.
@@ -977,12 +1330,219 @@ class SystemStateManager(Node):
         # motor_init publishes motors_ready only after encoder initialization;
         # CALIBRATING records the operator acknowledgement of that completed work.
         self._apply_result(
-            self.machine.on_calibration_complete(self._motors_ready),
+            self.machine.on_calibration_complete(
+                self._motors_ready,
+                "" if self._motors_ready else "motor_init has not reported motors_ready",
+            ),
             internal=True,
         )
 
+    # ── drive re-initialisation (CALIBRATING after feedback loss) ──────────
+
+    REINIT_SETTLE_SEC = 2.0
+    REINIT_SETTLE_MOVE_LIMIT = 0.01
+    REINIT_SERVICE_TIMEOUT_SEC = 5.0
+    REINIT_VERIFY_SEC = 2.0
+    REINIT_VERIFY_TOLERANCE = 0.05
+
+    def _start_drive_reinit(self) -> bool:
+        if self._reinit is not None:
+            return True
+        try:
+            from candle_ros2.msg import MotionCmd
+            from candle_ros2.srv import Generic, SetMode
+        except ImportError as exc:
+            self._finish_drive_reinit(
+                False,
+                f"candle_ros2 is not importable ({exc}); start the state manager "
+                "with motor_test_ws sourced",
+            )
+            return True
+        if self._md_clients is None:
+            self._md_clients = {
+                "disable": self.create_client(Generic, "/md/disable"),
+                "zero": self.create_client(Generic, "/md/zero"),
+                "set_mode": self.create_client(SetMode, "/md/set_mode"),
+                "enable": self.create_client(Generic, "/md/enable"),
+                "Generic": Generic,
+                "SetMode": SetMode,
+            }
+            self._md_motion_pub = self.create_publisher(MotionCmd, "/md/motion_command", 10)
+            self._md_motion_type = MotionCmd
+        now = time.monotonic()
+        self._reinit = {
+            "stage": "SETTLE",
+            "stage_started": now,
+            "baseline": None,
+            "future": None,
+        }
+        self.get_logger().warning(
+            "Drive re-initialisation: keep the arm still at the home markers for "
+            f"{self.REINIT_SETTLE_SEC:.0f}s"
+        )
+        self._reinit_timer = self.create_timer(0.1, self._drive_reinit_tick)
+        return True
+
+    def _abort_drive_reinit(self) -> None:
+        if self._reinit_timer is not None:
+            self._reinit_timer.cancel()
+            self._reinit_timer = None
+        self._reinit = None
+
+    def _finish_drive_reinit(self, success: bool, detail: str = "") -> None:
+        self._abort_drive_reinit()
+        # Feedback paused during the sequence; start the loss detector afresh.
+        self._drive_monitor = DriveFeedbackMonitor(self._drive_ids, now=time.monotonic())
+        self._drive_loss_reported = False
+        if success:
+            self._last_joint_target = None
+            self.get_logger().info("Drive re-initialisation complete: zeroed at home and enabled")
+        else:
+            self.get_logger().error(f"Drive re-initialisation failed: {detail}")
+        self._apply_result(
+            self.machine.on_calibration_complete(success, detail),
+            internal=True,
+        )
+
+    def _reinit_enter(self, stage: str) -> None:
+        assert self._reinit is not None
+        self._reinit["stage"] = stage
+        self._reinit["stage_started"] = time.monotonic()
+        self._reinit["future"] = None
+        self.get_logger().info(f"Drive re-initialisation: {stage}")
+
+    def _reinit_call(self, name: str, request) -> Optional[bool]:
+        """Drive one service call; True/False when finished, None while pending."""
+        assert self._reinit is not None and self._md_clients is not None
+        elapsed = time.monotonic() - self._reinit["stage_started"]
+        future = self._reinit["future"]
+        if future is None:
+            client = self._md_clients[name]
+            if not client.service_is_ready():
+                if elapsed > self.REINIT_SERVICE_TIMEOUT_SEC:
+                    self._finish_drive_reinit(False, f"/md/{name} service not available")
+                    return False
+                return None
+            self._reinit["future"] = client.call_async(request)
+            return None
+        if not future.done():
+            if elapsed > self.REINIT_SERVICE_TIMEOUT_SEC:
+                self._finish_drive_reinit(False, f"/md/{name} did not answer")
+                return False
+            return None
+        try:
+            success = list(future.result().success)
+        except Exception as exc:  # noqa: BLE001 - report any service error
+            self._finish_drive_reinit(False, f"/md/{name} error: {exc}")
+            return False
+        if len(success) != len(self._drive_ids) or not all(success):
+            self._finish_drive_reinit(False, f"/md/{name} success={success}")
+            return False
+        return True
+
+    def _send_hold_zero(self) -> None:
+        message = self._md_motion_type()
+        message.device_ids = list(self._drive_ids)
+        message.target_position = [0.0] * len(self._drive_ids)
+        message.target_velocity = [0.0] * len(self._drive_ids)
+        message.target_torque = [0.0] * len(self._drive_ids)
+        self._md_motion_pub.publish(message)
+
+    def _drive_reinit_tick(self) -> None:
+        if self._reinit is None:
+            return
+        if self.machine.layer2_state != "CALIBRATING":
+            self._abort_drive_reinit()
+            return
+        now = time.monotonic()
+        stage = self._reinit["stage"]
+        elapsed = now - self._reinit["stage_started"]
+        clients = self._md_clients
+        assert clients is not None
+        ids = list(self._drive_ids)
+
+        if stage == "SETTLE":
+            positions = self._drive_monitor.fresh_positions(now, 0.3)
+            if positions is None:
+                if elapsed > self.REINIT_SETTLE_SEC + 3.0:
+                    lost = list(self._drive_monitor.lost(now))
+                    self._finish_drive_reinit(False, f"drives {lost} are not answering")
+                return
+            if self._reinit["baseline"] is None:
+                self._reinit["baseline"] = positions
+                self._reinit["stage_started"] = now
+                return
+            moved = [
+                (drive_id, abs(current - base))
+                for drive_id, current, base in zip(ids, positions, self._reinit["baseline"])
+                if abs(current - base) > self.REINIT_SETTLE_MOVE_LIMIT
+            ]
+            if moved:
+                drive_id, distance = moved[0]
+                self._finish_drive_reinit(
+                    False,
+                    f"drive {drive_id} moved {distance:.3f} rad during the settle check; "
+                    "rest the arm at the home markers and retry",
+                )
+                return
+            if elapsed >= self.REINIT_SETTLE_SEC:
+                self._reinit_enter("DISABLE")
+            return
+        if stage == "DISABLE":
+            done = self._reinit_call("disable", clients["Generic"].Request(device_ids=ids))
+            if done:
+                self._reinit_enter("ZERO")
+            return
+        if stage == "ZERO":
+            done = self._reinit_call("zero", clients["Generic"].Request(device_ids=ids))
+            if done:
+                self._reinit_enter("SET_MODE")
+            return
+        if stage == "SET_MODE":
+            request = clients["SetMode"].Request(
+                device_ids=ids, mode=["POSITION_PID"] * len(ids)
+            )
+            done = self._reinit_call("set_mode", request)
+            if done:
+                self._reinit_enter("HOLD")
+            return
+        if stage == "HOLD":
+            # After zeroing, the home pose is 0 on every drive: make 0 the
+            # target before enabling so no drive jumps to a stale target.
+            self._send_hold_zero()
+            if elapsed >= 0.3:
+                self._reinit_enter("ENABLE")
+            return
+        if stage == "ENABLE":
+            self._send_hold_zero()
+            done = self._reinit_call("enable", clients["Generic"].Request(device_ids=ids))
+            if done:
+                self._reinit_enter("VERIFY")
+            return
+        if stage == "VERIFY":
+            positions = self._drive_monitor.fresh_positions(now, 0.3)
+            if positions is not None and self._drive_monitor.last_good and min(
+                self._drive_monitor.last_good.get(drive_id, 0.0) for drive_id in ids
+            ) > self._reinit["stage_started"] and all(
+                abs(value) <= self.REINIT_VERIFY_TOLERANCE for value in positions
+            ):
+                self._finish_drive_reinit(True)
+                return
+            if elapsed > self.REINIT_VERIFY_SEC:
+                detail = (
+                    "no fresh feedback from every drive after enable"
+                    if positions is None
+                    else f"positions after zero are not near 0: {[round(v, 3) for v in positions]}"
+                )
+                self._finish_drive_reinit(False, detail)
+
     def _send_joint_pose_goal(self, pose_key: str) -> bool:
-        if not self.move_client.server_is_ready() or self._active_move_goal is not None:
+        if (
+            not self.move_client.server_is_ready()
+            or self._active_move_goal is not None
+            or self._active_stir_goal is not None
+        ):
+            # An atomic stir rotation is never cancelled; wait for it to end.
             return False
         positions = self.pose_config.poses.get(pose_key)
         if positions is None:
@@ -1510,6 +2070,7 @@ class SystemStateManager(Node):
         self._cancel_stir_retry_timer()
         self._cancel_stir_start_timer()
         self._cancel_stir_feedback_timer()
+        self._abort_drive_reinit()
         if rclpy.ok():
             if self._active_move_goal is not None:
                 self._active_move_goal.cancel_goal_async()

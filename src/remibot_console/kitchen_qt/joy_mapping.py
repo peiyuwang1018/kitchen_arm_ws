@@ -19,3 +19,5 @@ AXIS_LEFT_LR = 0  # Manual mode only
 AXIS_LEFT_UD = 1  # Manual mode only
 AXIS_RIGHT_LR = 3  # Manual mode only
 AXIS_RIGHT_UD = 4  # Manual mode only
+AXIS_L2 = 2  # Manual mode only: trigger, rests at +1.0, pressed -1.0
+AXIS_R2 = 5  # Manual mode only: trigger, rests at +1.0, pressed -1.0

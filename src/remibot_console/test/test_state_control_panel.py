@@ -224,3 +224,38 @@ class StateControlPanelTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EstopPanelReasonTest(unittest.TestCase):
+    def test_reason_and_reset_hint_follow_calibration_state(self):
+        from PySide6.QtWidgets import QApplication
+
+        from kitchen_qt.backend.base import SystemStateSnapshot
+        from kitchen_qt.ui import system_state_panels
+
+        QApplication.instance() or QApplication([])
+
+        class Backend:
+            def request_estop(self):
+                pass
+
+            def reset_from_estop(self):
+                pass
+
+            def subscribe_state(self, callback):
+                self.callback = callback
+
+        panel = system_state_panels.EmergencyStopPanel(Backend())
+        base = dict(layer2_state="EMERGENCY_STOP", layer3_state=None, current_tool=0,
+                    mode="AUTO", emergency_stop=True)
+        panel.update_state(SystemStateSnapshot(
+            **base, estop_reason="stirring trajectory failed", calibration_valid=True))
+        self.assertIn("stirring", panel.reason_label.text())
+        self.assertIn("moves home", panel.reset_button.text())
+        panel.update_state(SystemStateSnapshot(
+            **base, estop_reason="drive feedback lost", drive_reinit_required=True))
+        self.assertIn("re-init", panel.reset_button.text())
+        panel.update_state(SystemStateSnapshot(
+            layer2_state="READY", layer3_state="IDLE", current_tool=0, mode="AUTO",
+            emergency_stop=False))
+        self.assertEqual(panel.reason_label.text(), "")

@@ -284,6 +284,9 @@ class Ros2StateDriver(StateBackend):
             mode = payload["mode"]
             estop = payload["estop"]
             operation_phase = payload.get("stir_phase", "")
+            estop_reason = payload.get("estop_reason", "")
+            calibration_valid = payload.get("calibration_valid", False)
+            drive_reinit_required = payload.get("drive_reinit_required", False)
             if not isinstance(layer2, str) or not layer2:
                 raise ValueError("layer2_state must be a non-empty string")
             if layer3 is not None and not isinstance(layer3, str):
@@ -296,6 +299,12 @@ class Ros2StateDriver(StateBackend):
                 raise ValueError("estop must be boolean")
             if not isinstance(operation_phase, str):
                 raise ValueError("stir_phase must be a string")
+            if not isinstance(estop_reason, str):
+                raise ValueError("estop_reason must be a string")
+            if not isinstance(calibration_valid, bool) or not isinstance(
+                drive_reinit_required, bool
+            ):
+                raise ValueError("calibration flags must be boolean")
             snapshot = SystemStateSnapshot(
                 layer2_state=layer2,
                 layer3_state=layer3,
@@ -303,6 +312,9 @@ class Ros2StateDriver(StateBackend):
                 mode=mode,
                 emergency_stop=estop,
                 operation_phase=operation_phase,
+                estop_reason=estop_reason,
+                calibration_valid=calibration_valid,
+                drive_reinit_required=drive_reinit_required,
             )
         except (KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
             if self.node is not None:

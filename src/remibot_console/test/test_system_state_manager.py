@@ -6,6 +6,10 @@ import unittest
 from sensor_msgs.msg import JointState
 
 from remibot_console.system_state_manager import (
+    DRIVE_FEEDBACK_TIMEOUT_SEC,
+    MANUAL_JOG_MAX_LEAD,
+    DriveFeedbackMonitor,
+    ManualJog,
     LAYER2_STABLE_STATES,
     LAYER2_TRANSITIONAL_STATES,
     DemoStateMachine,
@@ -241,8 +245,8 @@ class DemoStateMachineTest(unittest.TestCase):
                 self.assertIn("stable state", result.reason)
                 self.assertEqual(machine.mode, "AUTO")
 
-    def test_estop_is_latched_and_reset_returns_to_boot(self):
-        self.reach_stowed()
+    def test_estop_before_calibration_resets_to_boot(self):
+        self.assertTrue(self.machine.on_motors_ready(True).accepted)
         result = self.machine.request_estop("test")
         self.assertEqual(self.machine.layer2_state, "EMERGENCY_STOP")
         self.assertEqual(result.effects[0].name, "STOP_ALL")
@@ -250,6 +254,81 @@ class DemoStateMachineTest(unittest.TestCase):
         result = self.machine.reset_estop()
         self.assertEqual(self.machine.layer2_state, "BOOT")
         self.assertEqual(result.effects[0].name, "RECHECK_MOTORS")
+
+    def test_estop_with_valid_calibration_resets_by_moving_home(self):
+        self.reach_stirring()
+        self.machine.on_stir_rotation_complete(False)  # planning failure
+        self.assertEqual(self.machine.layer2_state, "EMERGENCY_STOP")
+        self.assertTrue(self.machine.calibration_valid)
+        result = self.machine.reset_estop()
+        self.assertTrue(result.accepted)
+        self.assertEqual(self.machine.layer2_state, "MOVING_TO_HOME")
+        self.assertEqual(self.machine.mode, "AUTO")
+        self.assertEqual(
+            [(effect.name, dict(effect.data)) for effect in result.effects],
+            [("MOVE_JOINT_POSE", {"pose": "home"})],
+        )
+        self.assertTrue(self.machine.on_arm_motion_complete(True).accepted)
+        self.assertEqual(self.machine.layer2_state, "STOWED")
+
+    def test_failed_home_after_reset_latches_estop_again(self):
+        self.reach_ready()
+        self.machine.request_estop("test")
+        self.machine.reset_estop()
+        self.machine.on_arm_motion_complete(False)
+        self.assertEqual(self.machine.layer2_state, "EMERGENCY_STOP")
+
+    def test_drive_feedback_loss_requires_reinit_at_home_markers(self):
+        self.reach_ready()
+        result = self.machine.on_drive_feedback_lost("IDs [14, 15] silent")
+        self.assertTrue(result.accepted)
+        self.assertEqual(self.machine.layer2_state, "EMERGENCY_STOP")
+        self.assertIn("drive feedback lost", self.machine.estop_reason)
+        self.assertFalse(self.machine.calibration_valid)
+        self.assertTrue(self.machine.snapshot()["drive_reinit_required"])
+        result = self.machine.reset_estop()
+        self.assertEqual(self.machine.layer2_state, "BOOT")
+        self.assertEqual(result.effects[0].name, "RECHECK_MOTORS")
+        self.machine.on_motors_ready(True)
+        self.assertEqual(self.machine.layer2_state, "WAITING_MANUAL_INIT")
+        result = self.machine.request_transition("CALIBRATING")
+        self.assertEqual(result.effects[0].name, "START_CALIBRATION")
+        self.assertTrue(result.effects[0].data["reinit"])
+        self.machine.on_calibration_complete(True)
+        self.assertEqual(self.machine.layer2_state, "STOWED")
+        self.assertTrue(self.machine.calibration_valid)
+        self.assertFalse(self.machine.drive_reinit_required)
+
+    def test_power_cut_after_software_estop_still_requires_reinit(self):
+        # 2026-11-30: stir planning failed (ESTOP), then the supply was cut.
+        self.reach_stirring()
+        self.machine.on_stir_rotation_complete(False)
+        result = self.machine.on_drive_feedback_lost("all drives silent")
+        self.assertTrue(result.accepted)
+        self.assertEqual(result.effects, ())
+        self.assertEqual(self.machine.layer2_state, "EMERGENCY_STOP")
+        self.machine.reset_estop()
+        self.assertEqual(self.machine.layer2_state, "BOOT")
+
+    def test_first_calibration_does_not_reinit_drives(self):
+        self.machine.on_motors_ready(True)
+        result = self.machine.request_transition("CALIBRATING")
+        self.assertFalse(result.effects[0].data["reinit"])
+
+    def test_failed_reinit_reports_the_detail(self):
+        self.reach_ready()
+        self.machine.on_drive_feedback_lost("x")
+        self.machine.reset_estop()
+        self.machine.on_motors_ready(True)
+        self.machine.request_transition("CALIBRATING")
+        self.machine.on_calibration_complete(False, "/md/zero success=[False]")
+        self.assertEqual(self.machine.layer2_state, "EMERGENCY_STOP")
+        self.assertIn("/md/zero", self.machine.estop_reason)
+        self.assertTrue(self.machine.drive_reinit_required)
+
+    def test_drive_feedback_loss_is_ignored_during_boot(self):
+        self.assertFalse(self.machine.on_drive_feedback_lost("x").accepted)
+        self.assertFalse(self.machine.drive_reinit_required)
 
     def test_motors_lost_after_ready_latches_estop(self):
         self.reach_ready()
@@ -390,7 +469,7 @@ class HeartbeatAndConfigTest(unittest.TestCase):
         config = load_pose_configuration(POSES_FILE)
         self.assertEqual(set(config.poses), {"home", "prep", "over_pot"})
         self.assertEqual(config.poses["home"], (0.0, 0.0, 0.0, 0.0, 0.0))
-        self.assertEqual(config.poses["prep"], (0.0, 0.471, 0.436, 0.035, 6.283))
+        self.assertEqual(config.poses["prep"], (0.0, 0.471, 0.436, 0.035, 0.0))
         self.assertFalse(hasattr(config, "lift_up_position"))
 
     def test_pose_loader_rejects_missing_or_non_finite_pose(self):
@@ -489,3 +568,264 @@ class ApplyResultLoggingTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DriveFeedbackMonitorTest(unittest.TestCase):
+    IDS = (11, 12, 13, 14, 15)
+
+    def frame(self, monitor, now, silent=(), missing=()):
+        names, positions, velocities, efforts = [], [], [], []
+        for drive_id in self.IDS:
+            if drive_id in missing:
+                continue
+            names.append(f"Joint {drive_id}")
+            if drive_id in silent:
+                positions.append(0.0)
+                velocities.append(0.0)
+                efforts.append(0.0)
+            else:
+                positions.append(0.1 * drive_id)
+                velocities.append(0.001)
+                efforts.append(-0.002)
+        monitor.observe(names, positions, velocities, efforts, now)
+
+    def test_all_zero_frames_count_as_silence(self):
+        monitor = DriveFeedbackMonitor(self.IDS, now=0.0)
+        self.frame(monitor, 0.0)
+        t = 0.0
+        while t < 1.0:
+            t += 0.16
+            self.frame(monitor, t, silent=(14, 15))
+        self.assertEqual(monitor.lost(t), (14, 15))
+
+    def test_missing_names_count_as_silence(self):
+        monitor = DriveFeedbackMonitor(self.IDS, now=0.0)
+        self.frame(monitor, 0.0)
+        self.frame(monitor, 0.5, missing=(12,))
+        self.assertEqual(monitor.lost(0.5), (12,))
+
+    def test_single_dropped_frame_is_not_loss(self):
+        monitor = DriveFeedbackMonitor(self.IDS, now=0.0)
+        for step in range(100):
+            now = step * 0.009
+            self.frame(monitor, now, silent=(13,) if step == 50 else ())
+            self.assertEqual(monitor.lost(now), ())
+
+    def test_never_seen_drive_is_lost_after_timeout_from_start(self):
+        monitor = DriveFeedbackMonitor(self.IDS, now=10.0)
+        self.assertEqual(monitor.lost(10.0 + DRIVE_FEEDBACK_TIMEOUT_SEC / 2), ())
+        self.assertEqual(len(monitor.lost(10.0 + 2 * DRIVE_FEEDBACK_TIMEOUT_SEC)), 5)
+
+    def test_fresh_positions_requires_every_drive(self):
+        monitor = DriveFeedbackMonitor(self.IDS, now=0.0)
+        self.frame(monitor, 1.0)
+        self.assertEqual(len(monitor.fresh_positions(1.1, 0.3)), 5)
+        self.assertIsNone(monitor.fresh_positions(2.0, 0.3))
+
+
+class ManualJogTest(unittest.TestCase):
+    REST = [0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0]
+    HOME = (0.0, 0.5, 0.5, 0.0, 0.0)
+
+    def axes(self, **values):
+        axes = list(self.REST)
+        for index, value in values.items():
+            axes[int(index[1:])] = value
+        return axes
+
+    def test_centred_sticks_send_nothing(self):
+        jog = ManualJog()
+        self.assertIsNone(jog.step(self.REST, self.HOME, 0.0))
+
+    def test_left_stick_moves_joint1_at_limited_speed(self):
+        jog = ManualJog()
+        jog.step(self.REST, self.HOME, 0.0)
+        first = jog.step(self.axes(a0=1.0), self.HOME, 1.0)
+        self.assertEqual(first, self.HOME)  # seeding step does not move
+        second = jog.step(self.axes(a0=1.0), self.HOME, 1.05)
+        self.assertAlmostEqual(second[0], 0.3 * 0.05)
+        self.assertEqual(second[1:], self.HOME[1:])
+
+    def test_large_time_gap_is_clamped(self):
+        jog = ManualJog()
+        jog.step(self.axes(a0=1.0), self.HOME, 0.0)
+        target = jog.step(self.axes(a0=1.0), self.HOME, 5.0)
+        self.assertAlmostEqual(target[0], 0.3 * 0.1)
+
+    def test_target_cannot_run_ahead_of_a_blocked_joint(self):
+        jog = ManualJog()
+        jog.step(self.axes(a1=-1.0), self.HOME, 0.0)
+        target = None
+        for step in range(1, 100):
+            target = jog.step(self.axes(a1=-1.0), self.HOME, step * 0.05)
+        self.assertAlmostEqual(target[1], self.HOME[1] - MANUAL_JOG_MAX_LEAD)
+
+    def test_joint_limits_are_respected(self):
+        jog = ManualJog()
+        measured = (0.0, 0.01, 0.5, 0.0, 0.0)
+        jog.step(self.axes(a1=-1.0), measured, 0.0)
+        target = jog.step(self.axes(a1=-1.0), measured, 0.1)
+        self.assertEqual(target[1], 0.0)
+
+    def test_seed_from_last_command_only_when_close(self):
+        jog = ManualJog()
+        command = (0.0, 0.55, 0.5, 0.0, 0.0)
+        self.assertEqual(jog.step(self.axes(a0=1.0), self.HOME, 0.0, command), command)
+        jog = ManualJog()
+        stale = (1.7, 1.4, 1.4, 1.0, 0.0)
+        self.assertEqual(jog.step(self.axes(a0=1.0), self.HOME, 0.0, stale), self.HOME)
+
+    def test_untouched_trigger_reporting_zero_is_ignored(self):
+        jog = ManualJog()
+        untouched = [0.0] * 8
+        self.assertIsNone(jog.step(untouched, self.HOME, 0.0))
+        jog.step(self.REST, self.HOME, 0.1)
+        jog.step(self.axes(a2=-1.0), self.HOME, 0.2)
+        target = jog.step(self.axes(a2=-1.0), self.HOME, 0.25)
+        self.assertGreater(target[3], 0.0)
+
+
+class DriveReinitSequenceTest(unittest.TestCase):
+    """Drive the re-initialisation step machine with fake md services."""
+
+    class Future:
+        def __init__(self, success):
+            self._success = success
+
+        def done(self):
+            return True
+
+        def result(self):
+            class Response:
+                pass
+
+            response = Response()
+            response.success = self._success
+            return response
+
+    class Client:
+        def __init__(self, log, name, success):
+            self.log, self.name, self.success = log, name, success
+
+        def service_is_ready(self):
+            return True
+
+        def call_async(self, request):
+            self.log.append(self.name)
+            return DriveReinitSequenceTest.Future(self.success)
+
+    def make_adapter(self, fail=None):
+        test = self
+        log = []
+
+        class Request:
+            def __init__(self, **kwargs):
+                self.__dict__.update(kwargs)
+
+        class Srv:
+            pass
+
+        Srv.Request = Request
+
+        class Logger:
+            def info(self, *_):
+                pass
+
+            def warning(self, *_):
+                pass
+
+            def error(self, message):
+                log.append(f"ERROR {message}")
+
+        class Motion:
+            pass
+
+        class Pub:
+            def publish(self, message):
+                log.append(f"hold {message.target_position}")
+
+        class Adapter:
+            REINIT_SETTLE_SEC = SystemStateManager.REINIT_SETTLE_SEC
+            REINIT_SETTLE_MOVE_LIMIT = SystemStateManager.REINIT_SETTLE_MOVE_LIMIT
+            REINIT_SERVICE_TIMEOUT_SEC = SystemStateManager.REINIT_SERVICE_TIMEOUT_SEC
+            REINIT_VERIFY_SEC = SystemStateManager.REINIT_VERIFY_SEC
+            REINIT_VERIFY_TOLERANCE = SystemStateManager.REINIT_VERIFY_TOLERANCE
+            _drive_reinit_tick = SystemStateManager._drive_reinit_tick
+            _reinit_enter = SystemStateManager._reinit_enter
+            _reinit_call = SystemStateManager._reinit_call
+            _finish_drive_reinit = SystemStateManager._finish_drive_reinit
+            _abort_drive_reinit = SystemStateManager._abort_drive_reinit
+            _send_hold_zero = SystemStateManager._send_hold_zero
+
+            def get_logger(self):
+                return Logger()
+
+            def _apply_result(self, result, internal=False):
+                log.append(("result", result.accepted, result.reason))
+
+        adapter = Adapter()
+        adapter.machine = DemoStateMachine()
+        adapter.machine.on_motors_ready(True)
+        adapter.machine.drive_reinit_required = True
+        adapter.machine.request_transition("CALIBRATING")
+        adapter._drive_ids = (11, 12, 13, 14, 15)
+        adapter._md_clients = {
+            name: self.Client(log, name, [name != fail] * 5)
+            for name in ("disable", "zero", "set_mode", "enable")
+        }
+        adapter._md_clients["Generic"] = Srv
+        adapter._md_clients["SetMode"] = Srv
+        adapter._md_motion_type = Motion
+        adapter._md_motion_pub = Pub()
+        adapter._reinit_timer = None
+        adapter._drive_monitor = DriveFeedbackMonitor(adapter._drive_ids, now=time.monotonic())
+        adapter._drive_loss_reported = False
+        adapter._last_joint_target = (1.0,) * 5
+        adapter._reinit = {"stage": "SETTLE", "stage_started": time.monotonic(),
+                           "baseline": None, "future": None}
+        return adapter, log
+
+    def feed(self, adapter, positions):
+        adapter._drive_monitor.observe(
+            [f"Joint {i}" for i in adapter._drive_ids], positions, [1e-3] * 5, [1e-3] * 5,
+            time.monotonic(),
+        )
+
+    def run_sequence(self, adapter, positions_before, positions_after):
+        deadline = time.monotonic() + 8.0
+        while adapter._reinit is not None and time.monotonic() < deadline:
+            stage = adapter._reinit["stage"]
+            self.feed(adapter, positions_after if stage in ("VERIFY",) else positions_before)
+            adapter._drive_reinit_tick()
+            time.sleep(0.02)
+
+    def test_successful_sequence_order_and_result(self):
+        adapter, log = self.make_adapter()
+        self.run_sequence(adapter, [0.3, -0.07, 0.01, 0.15, 0.24], [1e-4] * 5)
+        calls = [entry for entry in log if entry in ("disable", "zero", "set_mode", "enable")]
+        self.assertEqual(calls, ["disable", "zero", "set_mode", "enable"])
+        first_hold = next(i for i, e in enumerate(log) if str(e).startswith("hold"))
+        self.assertLess(first_hold, log.index("enable"))
+        self.assertEqual(adapter.machine.layer2_state, "STOWED")
+        self.assertTrue(adapter.machine.calibration_valid)
+        self.assertIsNone(adapter._last_joint_target)
+
+    def test_service_failure_latches_estop_with_stage(self):
+        adapter, log = self.make_adapter(fail="zero")
+        self.run_sequence(adapter, [0.3] * 5, [1e-4] * 5)
+        self.assertNotIn("enable", log)
+        self.assertEqual(adapter.machine.layer2_state, "EMERGENCY_STOP")
+        self.assertIn("/md/zero", adapter.machine.estop_reason)
+
+    def test_moving_arm_aborts_before_zero(self):
+        adapter, log = self.make_adapter()
+        positions = [0.3] * 5
+        deadline = time.monotonic() + 4.0
+        while adapter._reinit is not None and time.monotonic() < deadline:
+            positions = [value + 0.005 for value in positions]
+            self.feed(adapter, positions)
+            adapter._drive_reinit_tick()
+            time.sleep(0.02)
+        self.assertNotIn("zero", log)
+        self.assertEqual(adapter.machine.layer2_state, "EMERGENCY_STOP")
+        self.assertIn("moved", adapter.machine.estop_reason)

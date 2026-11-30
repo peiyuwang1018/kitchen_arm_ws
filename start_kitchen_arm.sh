@@ -43,7 +43,9 @@ PANE_COUNT=0
 PANE_LABELS=()
 
 if [[ "${DRY_RUN}" != "true" ]]; then
-    tmux kill-session -t "${SESSION}" 2>/dev/null || true
+    # Kills the old session and leftover background ROS processes, which would
+    # otherwise hold the CANdle ("Resource busy") or duplicate publishers.
+    bash "${WS}/scripts/stop_kitchen_arm.sh" || true
 fi
 
 add_pane() {
@@ -133,7 +135,7 @@ fi
 
 if enabled start_state_manager; then
     add_pane "System state manager" \
-        "${KITCHEN_PREFIX} && sleep 15 && echo '启动 system_state_manager...' && ros2 run remibot_console system_state_manager --ros-args -p poses_file:=${WS}/src/remibot_bringup/config/poses.yaml"
+        "${MOTOR_PREFIX} && sleep 15 && echo '启动 system_state_manager...' && ros2 run remibot_console system_state_manager --ros-args -p poses_file:=${WS}/src/remibot_bringup/config/poses.yaml"
 fi
 
 if enabled start_kitchen_scene; then

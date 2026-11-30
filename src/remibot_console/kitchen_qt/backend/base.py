@@ -96,6 +96,9 @@ class SystemStateSnapshot:
     mode: str
     emergency_stop: bool
     operation_phase: str = ""
+    estop_reason: str = ""
+    calibration_valid: bool = False
+    drive_reinit_required: bool = False
 
 
 StateCallback = Callable[[SystemStateSnapshot], None]
