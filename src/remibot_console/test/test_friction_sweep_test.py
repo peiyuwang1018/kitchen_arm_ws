@@ -14,6 +14,7 @@ sys.path.insert(0, str(SCRIPTS))
 import friction_sweep_test as fs  # noqa: E402
 import gravity_hold_test as gh  # noqa: E402
 import gravity_model as gm  # noqa: E402
+import sweep_preview as sp  # noqa: E402
 
 
 class TrapezoidTest(unittest.TestCase):
@@ -140,6 +141,24 @@ class AnalysisTest(unittest.TestCase):
         self.assertIn("joint3", text)
         self.assertIn("F_c", text)
         self.assertIn("reversal travel", text)
+
+
+class PreviewPathTest(unittest.TestCase):
+    def test_path_is_continuous_covers_ranges_and_returns_home(self):
+        cfg = fs.load_config()
+        samples = sp.plan_samples(cfg, ["joint3", "joint4"])
+        self.assertEqual(samples[0][1], gh.HOME)
+        self.assertEqual(tuple(samples[-1][1]), gh.HOME)
+        steps = [max(abs(a - b) for a, b in zip(x[1], y[1])) for x, y in zip(samples, samples[1:])]
+        self.assertLess(max(steps), 0.03)
+        for name in ("joint3", "joint4"):
+            k = gh.JOINTS.index(name)
+            values = [q[k] for _, q, label in samples if label.startswith(name)]
+            self.assertAlmostEqual(min(values), cfg["ranges"][name][0], places=6)
+            self.assertAlmostEqual(max(values), cfg["ranges"][name][1], places=6)
+        checks = sp.states_to_check(samples)
+        self.assertLess(len(checks), len(samples))
+        self.assertEqual(checks[-1], samples[-1])
 
 
 if __name__ == "__main__":
