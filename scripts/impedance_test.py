@@ -429,8 +429,10 @@ def run_on_hardware(args, cfg: dict, model: gm.GravityModel, csv_path: Path) -> 
             print(f"\n=== stage B: drag teaching, K = 0, damping {drag['D']}, "
                   f"friction feedforward {drag['alpha']:.0%} of F_c")
             input("  Put one hand on the forearm, then press Enter. Press Enter again to stop. ")
+            anchor = tuple(node.q)  # joints with stiffness > 0 in drag stay sprung to this
             node.set_gains(drag["K"], drag["D"])
-            events.append("drag started")
+            events.append("drag started, free joints: "
+                          + ", ".join(j for j, k in zip(JOINTS, drag["K"]) if k == 0))
             caught = {"why": ""}
 
             def drag_step(t):
@@ -444,7 +446,8 @@ def run_on_hardware(args, cfg: dict, model: gm.GravityModel, csv_path: Path) -> 
                                      else f"speed {fast:.2f} rad/s above {drag['max_speed']}")
                     return None
                 ff = [a + b for a, b in zip(g_hat(q), friction_ff(node.dq, cfg["friction"], cfg["eps"], drag["alpha"]))]
-                return tuple(q), clamp(ff, cfg["max_torque"])
+                target = tuple(a if k == 0 else b for a, b, k in zip(q, anchor, drag["K"]))
+                return target, clamp(ff, cfg["max_torque"])
 
             loop(drag["seconds"], drag_step, "B drag", check_error=False)
             caught_at = tuple(node.q)

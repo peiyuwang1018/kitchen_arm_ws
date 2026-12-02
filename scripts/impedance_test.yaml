@@ -25,7 +25,9 @@ hold:                          # stage A: stiff spring, feedforward on / off / o
   ramp_seconds: 1.0
 
 drag:                          # stage B: no spring, gravity + part of the friction
-  stiffness: [0, 0, 0, 0, 0]
+  # 0 = free (follows the hand); > 0 = held by a spring at the angle where drag starts.
+  # First drag: only J2 and J3 free. Free all with [0, 0, 0, 0, 0] once that feels right.
+  stiffness: [20, 0, 0, 8, 4]
   damping: [1.0, 2.0, 1.2, 0.3, 0.1]   # terminal speed = (hand torque - leftover friction) / damping
   friction_fraction: 0.5       # start low; raise towards 0.8 if dragging feels sticky
   seconds: 60.0                # ends earlier with Enter
