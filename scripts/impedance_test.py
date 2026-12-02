@@ -10,9 +10,13 @@ Before starting: arm on the home markers, console stopped (bash scripts/stop_kit
 hand on the supply OUTPUT key. The script starts its own md_node.
 
 Sequence
-  0. Zero at home, POSITION_PID, move home -> prep -> J1 turned (the pose in
-     scripts/impedance_test.yaml), as in the friction sweep.
-  A. Enter: switch to IMPEDANCE with a stiff spring at the pose.
+  0. Zero at home, choose IMPEDANCE while still disabled, enable, then move
+     home -> prep -> J1 turned (the pose in scripts/impedance_test.yaml) with the
+     stiff spring and gravity feedforward. The mode is never changed again while
+     enabled: a mode change resets the drives' target to 0 (2 Dec, J1 swung back
+     from 1.85 rad), which is harmless only at home. Stiffness changes are gain
+     writes with the target at the current angle.
+  A. Enter: stiff spring at the pose.
      tau = K (q_t - q) - D v + tau_ff. Five seconds with tau_ff = g_hat(q), five with
      tau_ff ramped to 0, five with it back on. Without feedforward the spring sags by
      g/K; with it the remaining error times K is the model error in N·m.
@@ -20,10 +24,10 @@ Sequence
      some damping. The arm should float and follow the hand. Leaving the box around
      the pose or moving faster than max_speed catches the arm (stiff hold where it is).
      Enter (or the time limit) ends the stage.
-  End: POSITION_PID at the current angle, back to the pose, home, Enter to disable.
+  End: stiff spring, back to the pose, home, Enter to disable.
 
 Safety as in the bench tests: lost feedback, tracking error above --max-error for 1 s,
-or a stall above --abort-effort aborts; the arm is put back into POSITION_PID where it is.
+or a stall above --abort-effort aborts; the stiff spring then holds the arm where it is.
 """
 
 from __future__ import annotations
@@ -52,11 +56,12 @@ RATE_HZ = 100.0
 # 2 Dec, first hardware run: after /md/set_mode the drives' target position reset
 # to 0, and a target equal to the one sent before the switch was not applied
 # again. J2..J4 (dithering) recovered within 40 ms; J1 (constant target) swung
-# from 1.85 to 0 rad. Every command therefore alternates by this much, so no two
-# consecutive targets are equal, and each mode switch is made under a low torque
-# ceiling and watched before the normal limits return.
+# from 1.85 to 0 rad. The mode is therefore chosen once, at home and disabled.
+# As a second line of defence every command alternates by JITTER, so no two
+# consecutive targets are equal, and enabling happens under a low torque ceiling
+# that is raised only after the arm has held home for SWITCH_WATCH.
 JITTER = 2e-5                 # rad, actuator side, alternating sign
-SWITCH_MARGIN = 0.6           # N·m above |feedforward| allowed while switching
+SWITCH_MARGIN = 0.6           # N·m above |feedforward| allowed right after enabling
 SWITCH_WATCH = 0.5            # s
 SWITCH_TOL = 0.03             # rad a joint may move during the watch
 
@@ -212,10 +217,6 @@ def hold_summary(phases: list) -> list:
 
 
 # --- hardware -------------------------------------------------------------------
-
-
-class SwitchFailed(gh.Abort):
-    pass
 
 
 def run_on_hardware(args, cfg: dict, model: gm.GravityModel, csv_path: Path, original_max=None) -> tuple:
@@ -378,8 +379,9 @@ def run_on_hardware(args, cfg: dict, model: gm.GravityModel, csv_path: Path, ori
                 return
 
     def move(current, goal, label):
+        """Positioning move in IMPEDANCE: blended target plus gravity feedforward."""
         duration = gh.move_duration(current, goal, args.speed)
-        loop(duration, lambda t: (gh.blend(current, goal, t, duration), [0.0] * 5), label)
+        loop(duration, lambda t: (gh.blend(current, goal, t, duration), g_hat(node.q)), label)
         return tuple(goal)
 
     def set_mode(name):
@@ -387,30 +389,11 @@ def run_on_hardware(args, cfg: dict, model: gm.GravityModel, csv_path: Path, ori
         node.call("mode", SetMode.Request(device_ids=ids, mode=[name] * 5), f"set_mode {name}")
         mode = name
 
-    def switch_mode(name, hold, tau, K, D):
-        """Change mode while enabled: low torque ceiling, switch, watch, then normal limits."""
-        node.set_gains(K, D, switch_limits(tau, cfg["max_torque"]))
-        for _ in range(5):
-            node.send(hold, tau)
-            node.spin_for(0.01)
-        set_mode(name)
-        end = time.monotonic() + SWITCH_WATCH
-        while time.monotonic() < end:
-            node.send(hold, tau)
-            node.spin_for(0.01)
-            moved = [abs(a - b) for a, b in zip(node.q, hold)]
-            k = max(range(5), key=lambda i: moved[i])
-            if moved[k] > SWITCH_TOL:
-                raise SwitchFailed(f"{JOINTS[k]} moved {moved[k]:.3f} rad right after set_mode {name}; "
-                                   "the drive did not take the commanded target")
-        node.set_gains(K, D)
-        events.append(f"switched to {name}")
-
-    def back_to_position_pid():
-        """Hold the current angle in POSITION_PID (used at the end and after an abort)."""
+    def stiffen():
+        """Hold where the arm is with the stiff spring: a gain write and a target, no mode change."""
         held = tuple(node.q)
-        switch_mode("POSITION_PID", held, [0.0] * 5, cfg["hold"]["K"], cfg["hold"]["D"])
-        node.spin_for(0.3, hold=held)
+        node.set_gains(cfg["hold"]["K"], cfg["hold"]["D"])
+        node.spin_for(0.3, hold=held, tau=g_hat(held))
         return held
 
     try:
@@ -427,31 +410,47 @@ def run_on_hardware(args, cfg: dict, model: gm.GravityModel, csv_path: Path, ori
         if max(abs(a - b) for a, b in zip(node.q, baseline)) > gh.SETTLE_STILL_LIMIT:
             raise gh.Abort("the arm moved while it should rest; support it and retry")
         input("\n  The arm must rest on the HOME markers. Path clear, hand on the supply?\n"
-              "  Press Enter to zero at home and enable (Ctrl-C to cancel) ")
+              "  Press Enter to zero at home and enable in IMPEDANCE (Ctrl-C to cancel) ")
+        # The mode is chosen here, once, disabled and at home: a mode change resets the
+        # drives' target to 0, which at home is where the arm already is. No set_mode
+        # happens again until the drives are disabled.
         node.call("zero", Generic.Request(device_ids=ids), "zero at home")
-        set_mode("POSITION_PID")
-        for _ in range(30):
-            node.send(gh.HOME)
+        hold = cfg["hold"]
+        g_home = g_hat(gh.HOME)
+        node.set_gains(hold["K"], hold["D"], switch_limits(g_home, cfg["max_torque"]))
+        for _ in range(10):
+            node.send(gh.HOME, g_home)
+            node.spin_for(0.01)
+        set_mode("IMPEDANCE")
+        for _ in range(20):
+            node.send(gh.HOME, g_home)
             node.spin_for(0.01)
         node.call("enable", Generic.Request(device_ids=ids), "enable")
         enabled = True
         ever_enabled = True
-        node.spin_for(0.5, hold=gh.HOME)
-        if max(abs(v) for v in node.q) > 0.05:
-            raise gh.Abort(f"after zeroing the joints read {[round(v, 3) for v in node.q]}, not 0")
+        end = time.monotonic() + SWITCH_WATCH
+        while time.monotonic() < end:  # low torque ceiling until the drives clearly hold home
+            node.send(gh.HOME, g_home)
+            node.spin_for(0.01)
+            moved = max(abs(v) for v in node.q)
+            if moved > SWITCH_TOL:
+                raise gh.Abort(f"the arm moved {moved:.3f} rad right after enabling; "
+                               f"joints read {[round(v, 3) for v in node.q]}")
+        node.set_gains(hold["K"], hold["D"])
+        events.append("enabled in IMPEDANCE at home")
 
         pose = cfg["pose"]
+        print("  -> prep")
         current = move(gh.HOME, gh.PREP, "prep")
+        print("  -> prep_turned")
         current = move(current, gh.with_joint1(gh.PREP, pose[0]), "prep_turned")
         current = move(current, pose, "pose")
-        node.spin_for(1.0, hold=current)
+        node.spin_for(1.0, hold=current, tau=g_hat(current))
 
         # --- stage A ---------------------------------------------------------
-        hold = cfg["hold"]
         print(f"\n=== stage A: stiff spring K = {hold['K']} N·m/rad at the pose, feedforward on/off/on")
-        input("  Press Enter to switch to IMPEDANCE (Ctrl-C to skip to the return) ")
+        input("  Press Enter to start (Ctrl-C to skip to the return) ")
         target = tuple(node.q)
-        switch_mode("IMPEDANCE", target, g_hat(target), hold["K"], hold["D"])
         plan = [("ff on", 1.0, None), ("ramp off", None, False), ("ff off", 0.0, None),
                 ("ramp on", None, True), ("ff on 2", 1.0, None)]
         clock = {"t": 0.0}  # dither runs continuously across phases
@@ -503,9 +502,7 @@ def run_on_hardware(args, cfg: dict, model: gm.GravityModel, csv_path: Path, ori
                 return target, clamp(ff, cfg["max_torque"])
 
             loop(drag["seconds"], drag_step, "B drag", check_error=False)
-            caught_at = tuple(node.q)
-            node.set_gains(hold["K"], hold["D"])
-            node.spin_for(0.5, hold=caught_at, tau=g_hat(caught_at))
+            caught_at = stiffen()
             if caught["why"]:
                 print(f"  CAUGHT: {caught['why']}; holding with the stiff spring")
                 events.append(f"drag caught: {caught['why']}")
@@ -514,11 +511,11 @@ def run_on_hardware(args, cfg: dict, model: gm.GravityModel, csv_path: Path, ori
             moved = [b - a for a, b in zip(pose, caught_at)]
             print("  drag ended at offset " + " ".join(f"{v:+.2f}" for v in moved) + " rad from the pose")
 
-        held = back_to_position_pid()
-        current = move(held, pose, "back to pose")
+        current = move(tuple(node.q), pose, "back to pose")
         for step in gh.return_route(pose[0]):
             print(f"  -> {step.label}")
             current = move(current, step.target, step.label)
+        node.spin_for(0.5, hold=current, tau=g_hat(current))
     except KeyboardInterrupt:
         abort = "Ctrl-C"
     except gh.Abort as exc:
@@ -528,15 +525,8 @@ def run_on_hardware(args, cfg: dict, model: gm.GravityModel, csv_path: Path, ori
         print(f"\n  ABORT: {abort}")
         if node.fresh():
             try:
-                try:
-                    held = back_to_position_pid() if mode != "POSITION_PID" else tuple(node.q)
-                except SwitchFailed as exc:
-                    print(f"  {exc}\n  DISABLING NOW: the torque ceiling is low, support the arm")
-                    node.call("disable", Generic.Request(device_ids=ids), "disable", timeout=3.0)
-                    enabled = False
-                    raise KeyboardInterrupt from exc
-                node.spin_for(0.2, hold=held)
-                input("  The arm is held in POSITION_PID where it is. Press Enter to return home slowly,\n"
+                held = stiffen()
+                input("  The arm is held by the stiff spring where it is. Press Enter to return home slowly,\n"
                       "  or Ctrl-C to disable now (support the arm first!) ")
                 current = held
                 for step in [gh.Step("move", gh.with_joint1(gh.PREP, held[0]), "prep_turned")] + gh.return_route(held[0])[1:]:
