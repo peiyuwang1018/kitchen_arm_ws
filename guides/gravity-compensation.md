@@ -189,6 +189,8 @@ bash scripts/friction_sweep_test.sh                      # all joints, about 5 m
 2. The arm goes home → prep → J1 to 1.867 at prep (the `base_pose`). Each joint in `order` then moves to the low end of its range and sweeps up and down once per speed (0.05 → 0.3 rad/s), pausing 1 s at each end, while the others hold. Ranges and speeds are in `scripts/friction_sweep.yaml`.
 3. Back along the same route to home; press Enter to disable. Aborts behave as in 5.0.
 
+**Preview in MoveIt first** when ranges change. With the arm not driven (`bash scripts/stop_kitchen_arm.sh`), start `ros2 launch kitchen_arm_moveit_config demo.launch.py`, optionally `python3 scripts/kitchen_scene.py`, then `bash scripts/sweep_preview.sh --joints joint3,joint4`. It asks MoveIt to validate every 0.01 rad of the path and animates it in RViz at 4 × speed; it refuses to run while md_node, the mapper or the trajectory bridge are up. Without ROS, `python3 scripts/sweep_collision_check.py` gives the minimum distance per link pair from the same meshes and SRDF. With the 2 Dec ranges the closest pair is link2–link4 at 34 mm (J3 = 0.20); cables and the gripper are not in the URDF and still need a look.
+
 **Reading the report** (`~/joint_tests/<time>_friction_sweep.txt`), per joint:
 
 | Line | Meaning |

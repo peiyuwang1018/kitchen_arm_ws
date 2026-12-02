@@ -189,6 +189,8 @@ bash scripts/friction_sweep_test.sh                      # 全部关节，约 5 
 2. 机械臂走 home → prep → 在 prep 把 J1 转到 1.867（即 `base_pose`）。然后按 `order` 依次测每个关节：先到范围下端，每个速度（0.05 → 0.3 rad/s）上下各扫一趟，两端各停 1 秒，其余关节保持不动。范围和速度在 `scripts/friction_sweep.yaml` 里。
 3. 沿原路回到 home，按回车失能。中止时的处理和 5.0 相同。
 
+**改了范围先在 MoveIt 里预演。** 机械臂不驱动（`bash scripts/stop_kitchen_arm.sh`），启动 `ros2 launch kitchen_arm_moveit_config demo.launch.py`，可选再运行 `python3 scripts/kitchen_scene.py`，然后 `bash scripts/sweep_preview.sh --joints joint3,joint4`。它让 MoveIt 对路径上每 0.01 rad 做一次碰撞检查，并在 RViz 里以 4 倍速播放；md_node、映射器或轨迹桥在运行时会拒绝执行。没有 ROS 时，`python3 scripts/sweep_collision_check.py` 用同样的网格和 SRDF 给出每对连杆的最小距离。按 12 月 2 日的范围，最近的是 link2–link4，34 mm（J3 = 0.20）；线缆和夹爪不在 URDF 里，仍需目视确认。
+
 **怎么看报告**（`~/joint_tests/<时间>_friction_sweep.txt`），每个关节：
 
 | 行 | 含义 |
