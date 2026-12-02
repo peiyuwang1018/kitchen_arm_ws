@@ -101,7 +101,13 @@ def load_config(path: Path = CONFIG_FILE) -> dict:
                    "alpha": float(drag["friction_fraction"]), "seconds": float(drag["seconds"]),
                    "range": [(float(lo), float(hi)) for lo, hi in drag["range"]],
                    "max_speed": float(drag["max_speed"]),
-                   "wall": float(drag.get("wall_stiffness", 0.0)), "margin": float(drag.get("wall_margin", 0.0))}
+                   "wall": float(drag.get("wall_stiffness", 0.0)), "margin": float(drag.get("wall_margin", 0.0)),
+                   "dither": five(drag.get("dither_torque", [0.0] * 5), "drag.dither_torque"),
+                   "dither_hz": float(drag.get("dither_hz", 25.0))}
+    if max(out["drag"]["dither"]) > 0.5:
+        raise ValueError("drag.dither_torque above 0.5 N·m is not a dither any more")
+    if out["drag"]["dither_hz"] * 2 > RATE_HZ:
+        raise ValueError(f"dither_hz must stay below {RATE_HZ / 2} Hz (command rate {RATE_HZ} Hz)")
     if len(out["drag"]["range"]) != 5:
         raise ValueError("drag.range needs five [low, high] pairs")
     for k, (lo, hi) in enumerate(out["drag"]["range"]):
@@ -530,7 +536,10 @@ def run_on_hardware(args, cfg: dict, model: gm.GravityModel, csv_path: Path, ori
                                      else f"speed {fast:.2f} rad/s above {drag['max_speed']}")
                     return None
                 wall = [w if k == 0 else 0.0 for w, k in zip(wall_torque(q, drag["range"], drag["wall"]), drag["K"])]
-                ff = [a + b + c for a, b, c in zip(g_hat(q), friction_ff(node.dq, cfg["friction"], cfg["eps"], drag["alpha"], cfg["deadband"]), wall)]
+                buzz = math.sin(2 * math.pi * drag["dither_hz"] * t)
+                ff = [a + b + c + d * buzz for a, b, c, d in
+                      zip(g_hat(q), friction_ff(node.dq, cfg["friction"], cfg["eps"], drag["alpha"], cfg["deadband"]),
+                          wall, drag["dither"])]
                 target = tuple(a if k == 0 else b for a, b, k in zip(q, anchor, drag["K"]))
                 return target, clamp(ff, cfg["max_torque"])
 

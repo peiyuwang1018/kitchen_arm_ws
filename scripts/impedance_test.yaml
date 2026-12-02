@@ -45,6 +45,11 @@ drag:                          # stage B: no spring, gravity + part of the frict
   # 2.0 after the 2 Dec drag felt heavy on J2 (0.40 rad/s up, 0.23 down).
   damping: [1.0, 1.5, 1.2, 0.3, 0.1]
   friction_fraction: 0.7       # was 0.5; J2 kept 0.46 N·m of its 0.91 N·m friction
+  # Optional torque dither against breakaway friction: a small alternating torque
+  # (N·m, per joint) that keeps the gearbox micro-moving. 0 = off. Try J2 0.15–0.25
+  # if starting a push still sticks; stop if it buzzes or the arm creeps.
+  dither_torque: [0.0, 0.0, 0.0, 0.0, 0.0]
+  dither_hz: 25.0
   seconds: 60.0                # ends earlier with Enter
   # Joint ranges while dragging (rad). Past an end a soft wall pushes back; past
   # end + wall_margin the arm is caught. J3's wall starts at 0.20 and the catch
