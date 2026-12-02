@@ -670,6 +670,17 @@
     {
       "date": "2026-12-02",
       "title": [
+        "First impedance run: J1 swung back to 0 at the mode switch",
+        "第一次阻抗测试：切换模式时 J1 甩回 0"
+      ],
+      "note": [
+        "scripts/impedance_test.sh --hold-only: right after set_mode IMPEDANCE at the turned prep pose, J1 swung from 1.85 to 0 rad in about 0.5 s and the script aborted on tracking error. The CSV shows every drive pulled towards actuator position 0 at the switch (J2 −4.4 N·m, dropping 0.08 rad); J2–J4, whose dithered targets changed every cycle, recovered within 40 ms, while J1, whose target stayed constant, kept 0. Root cause: after a mode change the drive's target resets to 0, and a target equal to the previous write is not applied again. The same would have hit the switch back to POSITION_PID. Fix (b17d20f): targets alternate by 2e-5 rad, each switch runs under a torque ceiling of |feedforward| + 0.6 N·m and is watched for 0.5 s (abort above 0.03 rad; a failed switch back disables the drives), and maxTorque, which ImpedanceCmd overwrites, is read before and restored after. Reproduced in simulation with that drive behaviour; the fix keeps J1 at 1.867. The drives keep the maxTorque written by this run until they are power-cycled.",
+        "scripts/impedance_test.sh --hold-only：在转过 J1 的 prep 处执行 set_mode IMPEDANCE 后，J1 在约 0.5 秒内从 1.85 甩到 0 rad，脚本因跟踪误差中止。CSV 显示切换瞬间所有驱动都被拉向执行器位置 0（J2 −4.4 N·m，下沉 0.08 rad）；J2–J4 的目标因往复每个周期都在变，40 ms 内恢复，而 J1 的目标恒定，停在了 0。根本原因：模式切换后驱动的目标复位为 0，而与上一次写入相同的目标不会被再次应用。切回 POSITION_PID 时也会出同样的问题。修复（b17d20f）：目标交替偏移 2e-5 rad；每次切换都在 |前馈| + 0.6 N·m 的力矩上限下进行并观察 0.5 秒（超过 0.03 rad 即中止；切回失败则直接失能）；ImpedanceCmd 会覆盖 maxTorque，运行前读取、结束后恢复。在带这种驱动行为的模拟中复现了问题，修复后 J1 保持在 1.867。本次运行写入的 maxTorque 会保留到驱动断电重启。"
+      ]
+    },
+    {
+      "date": "2026-12-02",
+      "title": [
         "Impedance test written: feedforward check and drag teaching",
         "阻抗测试脚本完成：前馈检查与拖动示教"
       ],
