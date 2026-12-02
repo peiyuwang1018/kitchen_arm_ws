@@ -8,10 +8,12 @@ pose: [1.867, 0.471, 0.436, 0.035, 0.0]   # prep with J1 turned, same as the fri
 payloads:
   - [link3, 0.4, [0.04, 0.0, 0.0]]
 
-# Empirical correction on top of that model: measured/model in the three stage-A
-# runs of 2 Dec (J2 1.05, 1.18, 1.08; J3 1.17, 1.04, 1.12). Without it the forearm
-# sinks slightly when pushed down and needs a little more force going up.
-gravity_scale: [1.0, 1.10, 1.11, 1.0, 1.0]
+# Empirical correction on top of that model, from the stage-A runs of 2 Dec
+# (measured / URDF+payload): J2 1.05, 1.18, 1.08, 1.06, 1.11, 1.13, 1.09 -> 1.10;
+# J3 1.17, 1.04, 1.12 unscaled, then 1.04, 1.08, 1.02 with 1.11 -> 1.05 from the
+# last three, which also matched the operator: lifting the forearm felt a touch
+# easier than pushing it down while J3 was scaled 1.11.
+gravity_scale: [1.0, 1.10, 1.05, 1.0, 1.0]
 
 # Coulomb friction from the 2 Dec sweeps; J5 not measured yet.
 friction: [0.51, 0.91, 0.41, 0.08, 0.0]
@@ -55,7 +57,7 @@ drag:                          # stage B: no spring, gravity + part of the frict
     - [-2.60, 2.60]            # J1: ±160° is clear at prep (operator, 2 Dec); ±149° here
     - [0.25, 0.85]
     - [0.20, 0.90]
-    - [-0.30, 0.40]
+    - [-0.50, 0.90]            # J4: below -0.6 with J3 near 0.20 the wrist nears the upper arm (21 mm at -0.6, 1 mm at -1.2)
     - [-1.0, 1.0]
   max_speed: 0.8               # above this the arm is caught and held
   wall_stiffness: 10.0         # N·m/rad: soft wall that pushes back beyond a range end
