@@ -670,6 +670,17 @@
     {
       "date": "2026-12-02",
       "title": [
+        "Second drag run: up and down feel different by the gravity model error",
+        "第二次拖动：上下手感差异来自重力模型误差"
+      ],
+      "note": [
+        "Run 2026-12-02T18-16-37: stage A gave J2 1.08 and J3 1.12 × the model (three runs now average 1.10 and 1.11). The operator again lifted only the forearm and was caught at J3's upper end (0.90). He found lifting slightly smoother than pushing down. In the previous run's CSV, with gravity at 1.12 × model, the hand supplied about 0.62 N·m lifting at 0.43 rad/s and 0.29 N·m pushing down at 0.33 rad/s, against 0.52 and 0.39 N·m of damping: the model shortfall of about 0.1 N·m resists lifting and pulls downward. Changes (a630b3b): feedforward scaled by 1.10 (J2) and 1.11 (J3); a soft wall of 10 N·m/rad past each range end, with the hard catch 0.06 rad further out. In simulation a steady 0.6 N·m push stops at the wall without a catch.",
+        "运行 2026-12-02T18-16-37：阶段 A 得到 J2 为模型的 1.08 倍、J3 为 1.12 倍（三次平均 1.10 和 1.11）。操作员仍只推了小臂，在 J3 上限（0.90）处被接住。他觉得往上抬比往下推稍微顺一点。用上一次运行的 CSV、按重力为模型 1.12 倍计算：以 0.43 rad/s 抬起时手需提供约 0.62 N·m，以 0.33 rad/s 下推时约 0.29 N·m，对应的阻尼分别为 0.52 和 0.39 N·m：模型少算的约 0.1 N·m 在上抬时形成阻力，在下推时往下拉。改动（a630b3b）：前馈乘以 1.10（J2）和 1.11（J3）；每个范围端点之外加 10 N·m/rad 的软墙，硬接住再往外 0.06 rad。模拟中持续 0.6 N·m 的推力会停在软墙处，不会触发接住。"
+      ]
+    },
+    {
+      "date": "2026-12-02",
+      "title": [
         "First drag teaching: the forearm floats and stays where it is released",
         "第一次拖动示教：小臂浮起，松手即停"
       ],
