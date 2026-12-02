@@ -49,6 +49,16 @@ import gravity_model as gm  # noqa: E402
 CONFIG_FILE = SCRIPTS / "impedance_test.yaml"
 JOINTS = gh.JOINTS
 RATE_HZ = 100.0
+# 2 Dec, first hardware run: after /md/set_mode the drives' target position reset
+# to 0, and a target equal to the one sent before the switch was not applied
+# again. J2..J4 (dithering) recovered within 40 ms; J1 (constant target) swung
+# from 1.85 to 0 rad. Every command therefore alternates by this much, so no two
+# consecutive targets are equal, and each mode switch is made under a low torque
+# ceiling and watched before the normal limits return.
+JITTER = 2e-5                 # rad, actuator side, alternating sign
+SWITCH_MARGIN = 0.6           # N·m above |feedforward| allowed while switching
+SWITCH_WATCH = 0.5            # s
+SWITCH_TOL = 0.03             # rad a joint may move during the watch
 
 
 # --- pure helpers (tested offline) --------------------------------------------
@@ -105,6 +115,32 @@ def to_actuator(motors: list, q=None, tau=None) -> list:
     if q is not None:
         return [m["d"] * v / m["g"] for m, v in zip(motors, q)]
     return [m["d"] * m["g"] * v for m, v in zip(motors, tau)]
+
+
+def switch_limits(tau_ff, max_torque, margin: float = SWITCH_MARGIN) -> list:
+    """Torque ceiling during a mode switch: the feedforward plus a margin, never above max."""
+    return [min(m, abs(t) + margin) for t, m in zip(tau_ff, max_torque)]
+
+
+def read_max_torque(ids) -> list:
+    """maxTorque register of each drive (actuator side), None where unreadable. Run before md_node."""
+    values = []
+    for motor_id in ids:
+        value = None
+        for _ in range(3):
+            out = subprocess.run(["candletool", "md", "-i", str(motor_id), "register", "read", "maxTorque"],
+                                 capture_output=True, text=True, check=False)
+            for line in (out.stdout + out.stderr).splitlines():
+                if "has a value of" in line:
+                    try:
+                        value = float(line.split("has a value of")[-1])
+                    except ValueError:
+                        pass
+            if value is not None:
+                break
+            time.sleep(0.5)
+        values.append(value)
+    return values
 
 
 def friction_ff(v, friction, eps: float, alpha: float) -> list:
@@ -178,7 +214,11 @@ def hold_summary(phases: list) -> list:
 # --- hardware -------------------------------------------------------------------
 
 
-def run_on_hardware(args, cfg: dict, model: gm.GravityModel, csv_path: Path) -> tuple:
+class SwitchFailed(gh.Abort):
+    pass
+
+
+def run_on_hardware(args, cfg: dict, model: gm.GravityModel, csv_path: Path, original_max=None) -> tuple:
     import rclpy
     from rclpy.node import Node
     from sensor_msgs.msg import JointState
@@ -196,6 +236,7 @@ def run_on_hardware(args, cfg: dict, model: gm.GravityModel, csv_path: Path) -> 
             self.dq = [0.0] * 5
             self.tau = [math.nan] * 5
             self.seen = [0.0] * 5
+            self.flip = 1.0
             self.create_subscription(JointState, "/md/joint_states", self.on_state, 50)
             self.pub = self.create_publisher(MotionCmd, "/md/motion_command", 10)
             self.gains_pub = self.create_publisher(ImpedanceCmd, "/md/impedance_command", 10)
@@ -255,13 +296,14 @@ def run_on_hardware(args, cfg: dict, model: gm.GravityModel, csv_path: Path) -> 
         def send(self, q_joint, tau_joint=None):
             cmd = MotionCmd()
             cmd.device_ids = list(ids)
-            cmd.target_position = [float(v) for v in to_actuator(motors, q=q_joint)]
+            self.flip = -self.flip  # never repeat a target, see JITTER
+            cmd.target_position = [float(v + self.flip * JITTER) for v in to_actuator(motors, q=q_joint)]
             cmd.target_velocity = [0.0] * 5
             cmd.target_torque = [float(v) for v in to_actuator(motors, tau=tau_joint or [0.0] * 5)]
             self.pub.publish(cmd)
 
-        def set_gains(self, K, D):
-            kp, kd, limit = actuator_gains(motors, K, D, cfg["max_torque"])
+        def set_gains(self, K, D, max_torque=None):
+            kp, kd, limit = actuator_gains(motors, K, D, max_torque or cfg["max_torque"])
             msg = ImpedanceCmd()
             msg.device_ids = list(ids)
             msg.kp, msg.kd, msg.max_output = [float(v) for v in kp], [float(v) for v in kd], [float(v) for v in limit]
@@ -286,6 +328,7 @@ def run_on_hardware(args, cfg: dict, model: gm.GravityModel, csv_path: Path) -> 
     phases: list = []
     events: list = []
     enabled = False
+    ever_enabled = False
     mode = "IDLE"
     abort = ""
     t0 = time.monotonic()
@@ -344,13 +387,29 @@ def run_on_hardware(args, cfg: dict, model: gm.GravityModel, csv_path: Path) -> 
         node.call("mode", SetMode.Request(device_ids=ids, mode=[name] * 5), f"set_mode {name}")
         mode = name
 
+    def switch_mode(name, hold, tau, K, D):
+        """Change mode while enabled: low torque ceiling, switch, watch, then normal limits."""
+        node.set_gains(K, D, switch_limits(tau, cfg["max_torque"]))
+        for _ in range(5):
+            node.send(hold, tau)
+            node.spin_for(0.01)
+        set_mode(name)
+        end = time.monotonic() + SWITCH_WATCH
+        while time.monotonic() < end:
+            node.send(hold, tau)
+            node.spin_for(0.01)
+            moved = [abs(a - b) for a, b in zip(node.q, hold)]
+            k = max(range(5), key=lambda i: moved[i])
+            if moved[k] > SWITCH_TOL:
+                raise SwitchFailed(f"{JOINTS[k]} moved {moved[k]:.3f} rad right after set_mode {name}; "
+                                   "the drive did not take the commanded target")
+        node.set_gains(K, D)
+        events.append(f"switched to {name}")
+
     def back_to_position_pid():
         """Hold the current angle in POSITION_PID (used at the end and after an abort)."""
         held = tuple(node.q)
-        for _ in range(5):
-            node.send(held)
-            node.spin_for(0.01)
-        set_mode("POSITION_PID")
+        switch_mode("POSITION_PID", held, [0.0] * 5, cfg["hold"]["K"], cfg["hold"]["D"])
         node.spin_for(0.3, hold=held)
         return held
 
@@ -376,6 +435,7 @@ def run_on_hardware(args, cfg: dict, model: gm.GravityModel, csv_path: Path) -> 
             node.spin_for(0.01)
         node.call("enable", Generic.Request(device_ids=ids), "enable")
         enabled = True
+        ever_enabled = True
         node.spin_for(0.5, hold=gh.HOME)
         if max(abs(v) for v in node.q) > 0.05:
             raise gh.Abort(f"after zeroing the joints read {[round(v, 3) for v in node.q]}, not 0")
@@ -390,15 +450,8 @@ def run_on_hardware(args, cfg: dict, model: gm.GravityModel, csv_path: Path) -> 
         hold = cfg["hold"]
         print(f"\n=== stage A: stiff spring K = {hold['K']} N·m/rad at the pose, feedforward on/off/on")
         input("  Press Enter to switch to IMPEDANCE (Ctrl-C to skip to the return) ")
-        node.set_gains(hold["K"], hold["D"])
         target = tuple(node.q)
-        g0 = g_hat(target)
-        for _ in range(5):
-            node.send(target, g0)
-            node.spin_for(0.01)
-        set_mode("IMPEDANCE")
-        node.set_gains(hold["K"], hold["D"])
-        events.append("switched to IMPEDANCE")
+        switch_mode("IMPEDANCE", target, g_hat(target), hold["K"], hold["D"])
         plan = [("ff on", 1.0, None), ("ramp off", None, False), ("ff off", 0.0, None),
                 ("ramp on", None, True), ("ff on 2", 1.0, None)]
         clock = {"t": 0.0}  # dither runs continuously across phases
@@ -475,7 +528,13 @@ def run_on_hardware(args, cfg: dict, model: gm.GravityModel, csv_path: Path) -> 
         print(f"\n  ABORT: {abort}")
         if node.fresh():
             try:
-                held = back_to_position_pid() if mode != "POSITION_PID" else tuple(node.q)
+                try:
+                    held = back_to_position_pid() if mode != "POSITION_PID" else tuple(node.q)
+                except SwitchFailed as exc:
+                    print(f"  {exc}\n  DISABLING NOW: the torque ceiling is low, support the arm")
+                    node.call("disable", Generic.Request(device_ids=ids), "disable", timeout=3.0)
+                    enabled = False
+                    raise KeyboardInterrupt from exc
                 node.spin_for(0.2, hold=held)
                 input("  The arm is held in POSITION_PID where it is. Press Enter to return home slowly,\n"
                       "  or Ctrl-C to disable now (support the arm first!) ")
@@ -485,6 +544,13 @@ def run_on_hardware(args, cfg: dict, model: gm.GravityModel, csv_path: Path) -> 
                     current = move(current, step.target, step.label)
             except (KeyboardInterrupt, gh.Abort) as exc:
                 print(f"  not returning ({exc or 'Ctrl-C'})")
+    if enabled and original_max and all(v is not None for v in original_max):
+        # ImpedanceCmd wrote maxTorque, which persists in the drives until a power cycle
+        limits = [v / m["g"] for v, m in zip(original_max, motors)]
+        node.set_gains(cfg["hold"]["K"], cfg["hold"]["D"], limits)
+        print("  restored the drives' maxTorque to " + ", ".join(f"{v:g}" for v in original_max) + " N·m")
+    elif enabled:
+        print("  could not read the original maxTorque; power-cycle the drives before normal use")
     if enabled:
         try:
             input("\n  Press Enter to disable the drives (the arm may settle slightly) ")
@@ -494,7 +560,7 @@ def run_on_hardware(args, cfg: dict, model: gm.GravityModel, csv_path: Path) -> 
             node.call("disable", Generic.Request(device_ids=ids), "disable", timeout=3.0)
         except Exception as exc:
             print(f"  disable failed ({exc}); stopping md_node")
-    elif abort:
+    elif abort and not ever_enabled:
         print(f"\n  STOPPED before enabling: {abort}")
 
     with csv_path.open("w", newline="", encoding="utf-8") as handle:
@@ -550,10 +616,12 @@ def main(argv=None) -> int:
     for m in motors:
         subprocess.run(["candletool", "md", "-i", str(m["id"]), "clear"], check=False,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    original_max = read_max_torque([m["id"] for m in motors])
+    print("=== drive maxTorque now: " + ", ".join("?" if v is None else f"{v:g}" for v in original_max) + " N·m")
     print("=== starting md_node")
     proc = gh.start_md_node(log_path)
     try:
-        phases, events, abort = run_on_hardware(args, cfg, model, csv_path)
+        phases, events, abort = run_on_hardware(args, cfg, model, csv_path, original_max)
     finally:
         gh.stop_md_node(proc)
         gh.kill_leftovers()

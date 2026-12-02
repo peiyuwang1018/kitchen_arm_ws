@@ -90,5 +90,17 @@ class SummaryTest(unittest.TestCase):
         self.assertIn("joint4: gravity +0.07 N·m, too small", text)
 
 
+class SwitchTest(unittest.TestCase):
+    def test_switch_ceiling_covers_feedforward_plus_margin_only(self):
+        for got, want in zip(it.switch_limits([0.0, 1.04, -0.9, 0.07, 0.0], [4, 6, 4, 2, 1.5]),
+                             [0.6, 1.64, 1.5, 0.67, 0.6]):
+            self.assertAlmostEqual(got, want)
+        self.assertEqual(it.switch_limits([5.0], [4.0]), [4.0])
+
+    def test_targets_are_never_repeated(self):
+        self.assertGreater(it.JITTER, 0)
+        self.assertLess(it.JITTER, 1e-3)
+
+
 if __name__ == "__main__":
     unittest.main()
