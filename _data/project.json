@@ -670,6 +670,17 @@
     {
       "date": "2026-12-02",
       "title": [
+        "Impedance stage A on the arm: 98 % (J2) and 95 % (J3) of gravity compensated",
+        "阻抗阶段 A 实机：J2 补偿 98%，J3 补偿 95%"
+      ],
+      "note": [
+        "Before the run, candletool showed the drives back at their defaults after a power cycle (maxTorque 24/24/24/7/4.1 N·m, impedance kp 0.75, kd 0.02) and the firmware position limits intact, so md_node writes only RAM. scripts/impedance_test.sh --hold-only (run 2026-12-02T18-03-36) then selected IMPEDANCE once at home, moved to the turned prep pose and back without any jump, and restored maxTorque. With feedforward off the spring carried J2 1.26 N·m and J3 1.06 N·m; the model (URDF + 0.4 kg on link3) predicts 1.20 and 0.90 (ratios 1.05 and 1.17). With feedforward on only −0.02 and +0.06 N·m were left for the spring. The two feedforward-on phases differ by about 0.1 N·m on J2, the remaining friction effect over one dither period. Next: stage B (drag teaching) with J2 and J3 free.",
+        "运行前用 candletool 确认：驱动断电后恢复默认（maxTorque 24/24/24/7/4.1 N·m，阻抗 kp 0.75、kd 0.02），固件位置限位完好，说明 md_node 只写 RAM。随后 scripts/impedance_test.sh --hold-only（运行 2026-12-02T18-03-36）在 home 一次性选定 IMPEDANCE，移动到转过 J1 的 prep 再返回，全程没有跳变，结束时恢复了 maxTorque。前馈关闭时弹簧承担 J2 1.26 N·m、J3 1.06 N·m；模型（URDF + link3 上 0.4 kg）预测 1.20 和 0.90（比例 1.05 和 1.17）。前馈打开时弹簧只剩 −0.02 和 +0.06 N·m。两个前馈开启阶段在 J2 上相差约 0.1 N·m，是一个往复周期内残余的摩擦影响。下一步：阶段 B（拖动示教），只放开 J2 和 J3。"
+      ]
+    },
+    {
+      "date": "2026-12-02",
+      "title": [
         "Impedance test redesigned: the mode is chosen once, at home",
         "阻抗测试改为只在 home 选定一次模式"
       ],
