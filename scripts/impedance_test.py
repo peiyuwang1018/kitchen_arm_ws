@@ -617,7 +617,7 @@ def main(argv=None) -> int:
         gh.kill_leftovers()
 
     report = [f"impedance test {stamp}", f"config: {args.config}", f"abort: {abort or 'none'}",
-              "events: " + ("; ".join(events) or "none"), "", "stage A (mean over the last 3 s of each phase)"]
+              "events: " + ("; ".join(events) or "none"), "", "stage A (mean over the last 4 s of each phase, one dither period)"]
     report += hold_summary(phases) if phases else ["  not reached"]
     report += ["", f"csv: {csv_path}", f"md_node log: {log_path}"]
     report_path.write_text("\n".join(report) + "\n", encoding="utf-8")
