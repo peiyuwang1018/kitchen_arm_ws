@@ -199,7 +199,7 @@ bash scripts/friction_sweep_test.sh                      # all joints, about 5 m
 | `gravity over the sweep` | measured (up + down)/2 against the model, a second check of the missing mass |
 | `reversal travel` | motor angle after a reversal until friction has swung 75 %; about 0.01 rad for a stiff joint, more on J1 because of the belt |
 
-J1 is measured with the belt untensioned, so its values are provisional; repeat the J1 sweep after tensioning and compare the reversal travel.
+The J1 belt was re-tensioned on 2 Dec. The remaining reversal travel on every joint is mostly the actuator gearbox backlash plus compliance; the 0.1 rad left out after each reversal (`skip_travel`) is well above that.
 
 ### 5.3 Manual holding test (fallback)
 
