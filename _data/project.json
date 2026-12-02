@@ -333,8 +333,8 @@
       "branch": "feat/impedance-control",
       "status": "active",
       "detail": [
-        "One command: scripts/impedance_test.sh on feat/impedance-control (settings in scripts/impedance_test.yaml). Stage A holds the turned prep pose in IMPEDANCE with a stiff spring and a slow ±0.05 rad dither, gravity feedforward on, off, on; the mean spring torque gives the true gravity and the remaining model error with friction averaged out. Stage B is drag teaching: K = 0, feedforward = model gravity (URDF + 0.4 kg on link3) + 50 % of the Coulomb friction, damping 1–2 N·m·s/rad; leaving a box around the pose or exceeding 0.8 rad/s catches the arm. Ends with an hw-… tag.",
-        "一键：feat/impedance-control 上的 scripts/impedance_test.sh（设置在 scripts/impedance_test.yaml）。阶段 A：在转过 J1 的 prep 处以 IMPEDANCE 模式加硬弹簧和 ±0.05 rad 的慢速往复，重力前馈依次开、关、开；弹簧力矩的平均值给出真实重力和剩余模型误差，摩擦被平均掉。阶段 B 为拖动示教：K = 0，前馈 = 模型重力（URDF + link3 上 0.4 kg）+ 50% 库仑摩擦，阻尼 1–2 N·m·s/rad；离开姿态附近的范围或速度超过 0.8 rad/s 时机械臂被接住。以 hw-… 标签结束。"
+        "One command: scripts/impedance_test.sh on feat/impedance-control (settings in scripts/impedance_test.yaml). Stage A holds the turned prep pose in IMPEDANCE with a stiff spring and a slow ±0.05 rad dither, gravity feedforward on, off, on; the mean spring torque gives the true gravity and the remaining model error with friction averaged out. Stage B is drag teaching: K = 0, feedforward = model gravity (URDF + 0.4 kg on link3) + 50 % of the Coulomb friction, damping 1–2 N·m·s/rad; leaving a box around the pose or exceeding 0.8 rad/s catches the arm. Ends with an hw-… tag. J5 stays held; its identification moves to the six-axis arm.",
+        "一键：feat/impedance-control 上的 scripts/impedance_test.sh（设置在 scripts/impedance_test.yaml）。阶段 A：在转过 J1 的 prep 处以 IMPEDANCE 模式加硬弹簧和 ±0.05 rad 的慢速往复，重力前馈依次开、关、开；弹簧力矩的平均值给出真实重力和剩余模型误差，摩擦被平均掉。阶段 B 为拖动示教：K = 0，前馈 = 模型重力（URDF + link3 上 0.4 kg）+ 50% 库仑摩擦，阻尼 1–2 N·m·s/rad；离开姿态附近的范围或速度超过 0.8 rad/s 时机械臂被接住。以 hw-… 标签结束。J5 保持固定，其辨识移到六轴阶段。"
       ]
     },
     {
@@ -399,8 +399,8 @@
       "branch": null,
       "status": "planned",
       "detail": [
-        "After v1.0-5dof, on main: match joint order, limits and calibration to the six-axis hardware, then verify the recordings.",
-        "v1.0-5dof 之后在 main 上进行：按六轴硬件核对关节顺序、限位和标定，再检查录制结果。"
+        "After v1.0-5dof, on main: match joint order, limits and calibration to the six-axis hardware, then verify the recordings. J5 (and the six-axis wrist): friction sweep and drag teaching deferred until something is mounted on the output; on the five-axis arm J5 stays held by a spring during drag (decided 2 Dec).",
+        "v1.0-5dof 之后在 main 上进行：按六轴硬件核对关节顺序、限位和标定，再检查录制结果。 J5（以及六轴的腕部）：摩擦扫描和拖动示教推迟到输出端装上东西之后；五轴上拖动时 J5 一直由弹簧固定（12 月 2 日决定）。"
       ]
     },
     {
