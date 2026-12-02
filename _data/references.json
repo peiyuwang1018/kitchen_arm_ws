@@ -161,5 +161,26 @@
     "category": "research",
     "logo": "/assets/references/flexitac.svg",
     "artwork_source": "https://github.com/FlexiTac/FlexiTac.github.io/blob/main/static/images/favicon.svg"
+  },
+  {
+    "id": "policyik",
+    "title": "PolicyIK",
+    "credit": "Yuhan Liu et al. · NYU, NYU Abu Dhabi",
+    "abbr": "PIK",
+    "en": "A goal-conditioned RL policy for high-precision inverse kinematics, trained in Isaac Lab and fine-tuned on a physical OpenArm. Reviewed on 2 Dec 2026 and deferred: it targets full six-dimensional poses, and our current error comes from drive tracking and calibration rather than the IK solution. Revisit once the six-axis arm, gravity feedforward and an external pose measurement are in place.",
+    "cn": "一个以目标为条件的强化学习策略，用于高精度逆运动学，在 Isaac Lab 中训练，并在实体 OpenArm 上微调。2026 年 12 月 2 日评估后暂缓：它面向完整的六维位姿，而我们目前的误差主要来自驱动跟踪和标定，不在逆解本身。等六轴、重力前馈和外部位姿测量就绪后再考虑。",
+    "links": [
+      [
+        "Code · GitHub",
+        "代码 · GitHub",
+        "https://github.com/Tinaliu0123/PolicyIK"
+      ],
+      [
+        "Paper · arXiv",
+        "论文 · arXiv",
+        "https://arxiv.org/abs/2611.05372"
+      ]
+    ],
+    "category": "research"
   }
 ]
