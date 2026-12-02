@@ -648,6 +648,17 @@
     {
       "date": "2026-12-02",
       "title": [
+        "Friction sweep of J3, J4, J1: Coulomb friction only",
+        "J3、J4、J1 摩擦扫描：只有库仑摩擦"
+      ],
+      "note": [
+        "After a MoveIt preview of the J3/J4 paths (no self-collision, closest 34 mm), scripts/friction_sweep_test.sh --joints joint3,joint4,joint1 ran without abort. Coulomb friction: J1 0.51, J2 0.91 (earlier run), J3 0.41, J4 0.08 N·m; no viscous term above ±0.05 N·m·s/rad between 0.05 and 0.3 rad/s. J3 gravity is 1.31 × the model, matching the holding test. J1's 0.65 N·m hold is consistent with static friction. The reversal-travel metric read zero on J1 and J3, so it does not work on real data yet; the earlier interpretation for J2 is withdrawn until the CSV has been checked.",
+        "在 MoveIt 中预演 J3/J4 路径（无自碰撞，最近 34 mm）之后，scripts/friction_sweep_test.sh --joints joint3,joint4,joint1 完整运行，没有中止。库仑摩擦：J1 0.51、J2 0.91（上一次运行）、J3 0.41、J4 0.08 N·m；在 0.05–0.3 rad/s 之间黏滞项都不超过 ±0.05 N·m·s/rad。J3 的重力是模型的 1.31 倍，与保持测试一致。J1 在保持测试中的 0.65 N·m 与静摩擦相符。反向行程指标在 J1 和 J3 上读数为零，说明它在实测数据上还不起作用；之前对 J2 的解释在检查 CSV 之前撤回。"
+      ]
+    },
+    {
+      "date": "2026-12-02",
+      "title": [
         "First friction sweep on J2: Coulomb friction of about 0.9 N·m",
         "J2 第一次摩擦扫描：库仑摩擦约 0.9 N·m"
       ],

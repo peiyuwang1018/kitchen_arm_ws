@@ -172,10 +172,29 @@ Run `2026-12-02T16-47-16`, J2 from 0.25 to 0.75 rad, no abort.
 1. **J2 friction is almost pure Coulomb friction, F_c ≈ 0.9 N·m.** It does not grow with speed between 0.05 and 0.3 rad/s (fitted F_v 0.05 N·m·s/rad). The low R² (0.02) only says the line is flat, not that the fit is bad. The value agrees with the 0.6–1.35 N·m band from the holding test.
 2. **Gravity along the sweep was 1.86 × the model.** The holding-test fit (measured ≈ 1.45 × model + 0.22 N·m) predicts 1.82 for this range, so the two tests agree. The ratio grows where the model torque gets small, which points to an offset of about 0.2 N·m besides the scale.
 3. **The per-direction values (1.44 up, 0.47 down) are not real asymmetry.** They subtract the URDF gravity, which is too small here; they become meaningful once the model is corrected.
-4. **Reversal travel 0.001 rad.** Gravity on J2 is larger than its friction, so the gear teeth stay pressed on one flank through the reversal and the gearbox backlash is never crossed. J1, which carries no gravity, is where backlash will show.
+4. **Reversal travel 0.001 rad, not trustworthy yet.** J1, which carries no gravity, also gave 0.000 rad in the next run, so the metric itself does not work on real data (see 7.2); it says nothing about backlash yet.
 5. At 0.3 rad/s only 3 angle bins overlapped. A wider J2 range would give more points if the cables allow it.
 
 The run for all joints right after it stopped before enabling: `add_mds` missed two of five drives three times in a row, a different pair each time. Registration now asks again only for the missing drives, up to 10 times (commit c457d1a).
+
+### 7.2 J3, J4 and J1 (2 Dec, 17:18)
+{: #sweep-all}
+
+Run `2026-12-02T17-18-25`, after a MoveIt preview of the J3/J4 paths (no self-collision; closest link2–link4 at 34 mm). No abort; registration needed two attempts.
+
+| Joint | Friction at 0.05 / 0.1 / 0.2 / 0.3 rad/s (N·m) | F_c (N·m) | F_v (N·m·s/rad) | Gravity, measured / model |
+| --- | --- | --- | --- | --- |
+| J1 | 0.53 / 0.49 / 0.50 / 0.53 | 0.51 | ≈ 0 | no load |
+| J2 (7.1) | 0.96 / 0.86 / 0.90 / 0.94 | 0.91 | ≈ 0 | 1.86 (≈ 1.45 × model + 0.22) |
+| J3 | 0.43 / 0.38 / 0.39 / 0.40 | 0.41 | ≈ 0 | 1.31 |
+| J4 | 0.08 / 0.08 / 0.07 / 0.08 | 0.08 | ≈ 0 | load < 0.3 N·m |
+
+1. **All four joints have Coulomb friction only** in 0.05–0.3 rad/s; no fitted viscous term exceeds ±0.05 N·m·s/rad. The friction feedforward reduces to one constant per joint: `tau_f = F_c · tanh(v / v_ε)`.
+2. **J3 gravity is 1.31 × the model**, the same as in the holding test (about 1.3). Two independent tests now give the same scale for J3.
+3. **J1's 0.65 N·m hold from the holding test is most likely static friction.** It is a little above J1's Coulomb friction of 0.51 N·m, as static friction usually is, so a cable is no longer needed to explain it.
+4. **Reversal travel reads 0.000 rad on J1 and J3.** J1 has no gravity load and visible play before tensioning, so a value of zero means the metric is not measuring what it should; the CSV is needed to see how torque and motor angle behave at the reversals. Until then there is no backlash number.
+5. The per-direction values (J3 0.65 up, 0.16 down) again come from the too-small URDF gravity, not from asymmetric friction.
+6. J5 has not been swept yet.
 
 ## 8. Plan: compensation and impedance control
 {: #compensation}
