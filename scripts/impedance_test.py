@@ -100,7 +100,8 @@ def load_config(path: Path = CONFIG_FILE) -> dict:
     out["drag"] = {"K": five(drag["stiffness"], "drag.stiffness"), "D": five(drag["damping"], "drag.damping"),
                    "alpha": float(drag["friction_fraction"]), "seconds": float(drag["seconds"]),
                    "range": [(float(lo), float(hi)) for lo, hi in drag["range"]],
-                   "max_speed": float(drag["max_speed"]),
+                   "max_speed": (five(drag["max_speed"], "drag.max_speed", 0.05)
+                                 if isinstance(drag["max_speed"], list) else [float(drag["max_speed"])] * 5),
                    "wall": float(drag.get("wall_stiffness", 0.0)), "margin": float(drag.get("wall_margin", 0.0)),
                    "dither": five(drag.get("dither_torque", [0.0] * 5), "drag.dither_torque"),
                    "dither_hz": float(drag.get("dither_hz", 25.0))}
@@ -529,11 +530,12 @@ def run_on_hardware(args, cfg: dict, model: gm.GravityModel, csv_path: Path, ori
                     return None
                 q = list(node.q)
                 k = outside_range(q, widen(drag["range"], drag["margin"]))
-                fast = max(abs(v) for v in node.dq)
-                if k >= 0 or fast > drag["max_speed"]:
+                over = [abs(v) - m for v, m in zip(node.dq, drag["max_speed"])]
+                f = max(range(5), key=lambda i: over[i])
+                if k >= 0 or over[f] > 0:
                     caught["why"] = (f"{JOINTS[k]} went {drag['margin']} rad past its range {drag['range'][k]}"
                                      f" (at {q[k]:+.3f} rad)" if k >= 0
-                                     else f"speed {fast:.2f} rad/s above {drag['max_speed']}")
+                                     else f"{JOINTS[f]} speed {abs(node.dq[f]):.2f} rad/s above {drag['max_speed'][f]}")
                     return None
                 wall = [w if k == 0 else 0.0 for w, k in zip(wall_torque(q, drag["range"], drag["wall"]), drag["K"])]
                 buzz = math.sin(2 * math.pi * drag["dither_hz"] * t)

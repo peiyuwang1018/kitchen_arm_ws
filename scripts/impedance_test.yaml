@@ -64,6 +64,9 @@ drag:                          # stage B: no spring, gravity + part of the frict
     - [0.20, 0.90]
     - [-0.50, 0.90]            # J4: below -0.6 with J3 near 0.20 the wrist nears the upper arm (21 mm at -0.6, 1 mm at -1.2)
     - [-1.0, 1.0]
-  max_speed: 0.8               # above this the arm is caught and held
+  # Per joint, rad/s; above it the arm is caught and held. J4 is light (0.08 N·m
+  # friction, damping 0.3) and its measured speed is noisy, so a flick of the
+  # wrist reached 0.83 rad/s on 2 Dec; it gets 1.5.
+  max_speed: [0.8, 0.8, 0.8, 1.5, 1.5]
   wall_stiffness: 10.0         # N·m/rad: soft wall that pushes back beyond a range end
   wall_margin: 0.06            # rad past a range end where the arm is caught
