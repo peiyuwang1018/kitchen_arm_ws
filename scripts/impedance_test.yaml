@@ -8,6 +8,11 @@ pose: [1.867, 0.471, 0.436, 0.035, 0.0]   # prep with J1 turned, same as the fri
 payloads:
   - [link3, 0.4, [0.04, 0.0, 0.0]]
 
+# Empirical correction on top of that model: measured/model in the three stage-A
+# runs of 2 Dec (J2 1.05, 1.18, 1.08; J3 1.17, 1.04, 1.12). Without it the forearm
+# sinks slightly when pushed down and needs a little more force going up.
+gravity_scale: [1.0, 1.10, 1.11, 1.0, 1.0]
+
 # Coulomb friction from the 2 Dec sweeps; J5 not measured yet.
 friction: [0.51, 0.91, 0.41, 0.08, 0.0]
 friction_eps: 0.05            # rad/s; tanh(v / eps) replaces sign(v)
@@ -31,9 +36,10 @@ drag:                          # stage B: no spring, gravity + part of the frict
   damping: [1.0, 2.0, 1.2, 0.3, 0.1]   # terminal speed = (hand torque - leftover friction) / damping
   friction_fraction: 0.5       # start low; raise towards 0.8 if dragging feels sticky
   seconds: 60.0                # ends earlier with Enter
-  # Allowed joint ranges while dragging (rad); leaving one catches the arm.
-  # J3 must stay >= 0.20: below that the forearm approaches the upper arm
-  # (URDF meshes: 34 mm at 0.20, 10 mm at 0.05, 1 mm at 0). Same J1 range as the
+  # Joint ranges while dragging (rad). Past an end a soft wall pushes back; past
+  # end + wall_margin the arm is caught. J3's wall starts at 0.20 and the catch
+  # is at 0.14: the forearm approaches the upper arm below that (URDF meshes:
+  # 34 mm at 0.20, 25 mm at 0.15, 10 mm at 0.05, 1 mm at 0). Same J1 range as the
   # friction sweep. Widen only after checking with sweep_collision_check.py.
   range:
     - [1.567, 2.167]
@@ -42,3 +48,5 @@ drag:                          # stage B: no spring, gravity + part of the frict
     - [-0.30, 0.40]
     - [-1.0, 1.0]
   max_speed: 0.8               # above this the arm is caught and held
+  wall_stiffness: 10.0         # N·m/rad: soft wall that pushes back beyond a range end
+  wall_margin: 0.06            # rad past a range end where the arm is caught

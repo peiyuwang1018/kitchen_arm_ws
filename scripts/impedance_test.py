@@ -85,6 +85,7 @@ def load_config(path: Path = CONFIG_FILE) -> dict:
         "pose": pose,
         "payloads": [(str(p[0]), float(p[1]), tuple(float(v) for v in p[2])) for p in cfg.get("payloads") or []],
         "friction": five(cfg["friction"], "friction"),
+        "gravity_scale": five(cfg.get("gravity_scale", [1.0] * 5), "gravity_scale", 0.5),
         "eps": float(cfg["friction_eps"]),
         "max_torque": five(cfg["max_torque"], "max_torque", 0.1),
     }
@@ -98,7 +99,8 @@ def load_config(path: Path = CONFIG_FILE) -> dict:
     out["drag"] = {"K": five(drag["stiffness"], "drag.stiffness"), "D": five(drag["damping"], "drag.damping"),
                    "alpha": float(drag["friction_fraction"]), "seconds": float(drag["seconds"]),
                    "range": [(float(lo), float(hi)) for lo, hi in drag["range"]],
-                   "max_speed": float(drag["max_speed"])}
+                   "max_speed": float(drag["max_speed"]),
+                   "wall": float(drag.get("wall_stiffness", 0.0)), "margin": float(drag.get("wall_margin", 0.0))}
     if len(out["drag"]["range"]) != 5:
         raise ValueError("drag.range needs five [low, high] pairs")
     for k, (lo, hi) in enumerate(out["drag"]["range"]):
@@ -161,6 +163,18 @@ def friction_ff(v, friction, eps: float, alpha: float) -> list:
 
 def clamp(values, limits) -> list:
     return [max(-l, min(l, v)) for v, l in zip(values, limits)]
+
+
+def wall_torque(q, ranges, stiffness: float) -> list:
+    """Soft virtual wall: pushes a joint back towards its range once it is past an end."""
+    out = []
+    for a, (lo, hi) in zip(q, ranges):
+        out.append(stiffness * (lo - a) if a < lo else stiffness * (hi - a) if a > hi else 0.0)
+    return out
+
+
+def widen(ranges, margin: float) -> list:
+    return [(lo - margin, hi + margin) for lo, hi in ranges]
 
 
 def outside_range(q, ranges) -> int:
@@ -344,7 +358,7 @@ def run_on_hardware(args, cfg: dict, model: gm.GravityModel, csv_path: Path, ori
 
     def g_hat(q) -> list:
         torques = model.holding_torque_from_lists(list(JOINTS), list(q))
-        return clamp([torques[j] for j in JOINTS], cfg["max_torque"])
+        return clamp([s * torques[j] for s, j in zip(cfg["gravity_scale"], JOINTS)], cfg["max_torque"])
 
     def guard(target, label, check_error=True):
         if not node.fresh():
@@ -498,13 +512,15 @@ def run_on_hardware(args, cfg: dict, model: gm.GravityModel, csv_path: Path, ori
                 if enter_pressed():
                     return None
                 q = list(node.q)
-                k = outside_range(q, drag["range"])
+                k = outside_range(q, widen(drag["range"], drag["margin"]))
                 fast = max(abs(v) for v in node.dq)
                 if k >= 0 or fast > drag["max_speed"]:
-                    caught["why"] = (f"{JOINTS[k]} left its range {drag['range'][k]} at {q[k]:+.3f} rad" if k >= 0
+                    caught["why"] = (f"{JOINTS[k]} went {drag['margin']} rad past its range {drag['range'][k]}"
+                                     f" (at {q[k]:+.3f} rad)" if k >= 0
                                      else f"speed {fast:.2f} rad/s above {drag['max_speed']}")
                     return None
-                ff = [a + b for a, b in zip(g_hat(q), friction_ff(node.dq, cfg["friction"], cfg["eps"], drag["alpha"]))]
+                wall = [w if k == 0 else 0.0 for w, k in zip(wall_torque(q, drag["range"], drag["wall"]), drag["K"])]
+                ff = [a + b + c for a, b, c in zip(g_hat(q), friction_ff(node.dq, cfg["friction"], cfg["eps"], drag["alpha"]), wall)]
                 target = tuple(a if k == 0 else b for a, b, k in zip(q, anchor, drag["K"]))
                 return target, clamp(ff, cfg["max_torque"])
 
@@ -585,11 +601,12 @@ def main(argv=None) -> int:
     model = gm.GravityModel.from_urdf(payloads=cfg["payloads"])
     plain = gm.GravityModel.from_urdf()
     motors = gh.load_motors()
-    g_pose = model.holding_torque_from_lists(list(JOINTS), list(cfg["pose"]))
+    g_pose = {j: s * v for (j, v), s in zip(model.holding_torque_from_lists(list(JOINTS), list(cfg["pose"])).items(),
+                                            cfg["gravity_scale"])}
     g_plain = plain.holding_torque_from_lists(list(JOINTS), list(cfg["pose"]))
     print("=== impedance test plan (joint side)")
     print("  pose      " + " ".join(f"{v:+7.3f}" for v in cfg["pose"]))
-    print("  g_hat     " + " ".join(f"{g_pose[j]:+7.2f}" for j in JOINTS) + "  N·m (with payloads)")
+    print("  g_hat     " + " ".join(f"{g_pose[j]:+7.2f}" for j in JOINTS) + "  N·m (with payloads and gravity_scale)")
     print("  URDF only " + " ".join(f"{g_plain[j]:+7.2f}" for j in JOINTS) + "  N·m")
     print(f"  stage A: target swings ±{cfg['hold']['dither']} rad at {cfg['hold']['hz']} Hz around the pose")
     print("  sag at K  " + " ".join(f"{1000 * g_pose[j] / k if k else 0:+7.1f}" for j, k in zip(JOINTS, cfg["hold"]["K"]))
@@ -601,7 +618,8 @@ def main(argv=None) -> int:
     print(f"  drag: free joints {[j for j, k in zip(JOINTS, cfg['drag']['K']) if k == 0]}, damping {cfg['drag']['D']}, "
           f"friction {cfg['drag']['alpha']:.0%} of {cfg['friction']}")
     print("  drag ranges " + "  ".join(f"{j} {lo:+.2f}..{hi:+.2f}" for j, (lo, hi) in zip(JOINTS, cfg["drag"]["range"]))
-          + f", max speed {cfg['drag']['max_speed']} rad/s")
+          + f", soft wall {cfg['drag']['wall']:g} N·m/rad, caught {cfg['drag']['margin']:g} rad past an end"
+          + f" or above {cfg['drag']['max_speed']} rad/s")
     if args.dry_run:
         return 0
 

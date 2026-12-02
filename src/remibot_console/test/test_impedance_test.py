@@ -72,7 +72,16 @@ class HelperTest(unittest.TestCase):
         self.assertEqual(it.outside_range((0, -0.3, 0, 0, 0), ranges), 1)
 
     def test_default_drag_range_keeps_the_forearm_clear_of_the_upper_arm(self):
-        self.assertGreaterEqual(it.load_config()["drag"]["range"][2][0], 0.2)
+        drag = it.load_config()["drag"]
+        self.assertGreaterEqual(drag["range"][2][0] - drag["margin"], 0.14)
+
+    def test_wall_pushes_back_only_past_an_end(self):
+        ranges = [(0.2, 0.9)] * 3
+        self.assertEqual(it.wall_torque([0.5, 0.95, 0.1], ranges, 10.0)[0], 0.0)
+        self.assertAlmostEqual(it.wall_torque([0.5, 0.95, 0.1], ranges, 10.0)[1], -0.5)
+        self.assertAlmostEqual(it.wall_torque([0.5, 0.95, 0.1], ranges, 10.0)[2], 1.0)
+        self.assertEqual(it.outside_range([0.95], it.widen([(0.2, 0.9)], 0.06)), -1)
+        self.assertEqual(it.outside_range([0.97], it.widen([(0.2, 0.9)], 0.06)), 0)
         self.assertEqual(it.clamp([5, -5, 1], [2, 2, 2]), [2, -2, 1])
 
     def test_dither_returns_to_pose_after_whole_periods(self):
