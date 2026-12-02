@@ -33,8 +33,10 @@ drag:                          # stage B: no spring, gravity + part of the frict
   # 0 = free (follows the hand); > 0 = held by a spring at the angle where drag starts.
   # First drag: only J2 and J3 free. Free all with [0, 0, 0, 0, 0] once that feels right.
   stiffness: [20, 0, 0, 8, 4]
-  damping: [1.0, 2.0, 1.2, 0.3, 0.1]   # terminal speed = (hand torque - leftover friction) / damping
-  friction_fraction: 0.5       # start low; raise towards 0.8 if dragging feels sticky
+  # terminal speed = (hand torque - leftover friction) / damping. J2 lowered from
+  # 2.0 after the 2 Dec drag felt heavy on J2 (0.40 rad/s up, 0.23 down).
+  damping: [1.0, 1.5, 1.2, 0.3, 0.1]
+  friction_fraction: 0.7       # was 0.5; J2 kept 0.46 N·m of its 0.91 N·m friction
   seconds: 60.0                # ends earlier with Enter
   # Joint ranges while dragging (rad). Past an end a soft wall pushes back; past
   # end + wall_margin the arm is caught. J3's wall starts at 0.20 and the catch

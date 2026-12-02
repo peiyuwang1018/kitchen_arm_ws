@@ -23,7 +23,8 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(cfg["payloads"][0][0], "link3")
 
     def test_friction_fraction_above_one_is_rejected(self):
-        text = it.CONFIG_FILE.read_text().replace("friction_fraction: 0.5", "friction_fraction: 1.2")
+        import re
+        text = re.sub(r"friction_fraction: [0-9.]+", "friction_fraction: 1.2", it.CONFIG_FILE.read_text())
         with tempfile.NamedTemporaryFile("w", suffix=".yaml", delete=False) as handle:
             handle.write(text)
         with self.assertRaises(ValueError):
