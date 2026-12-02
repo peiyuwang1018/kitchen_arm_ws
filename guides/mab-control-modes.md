@@ -43,6 +43,21 @@ Set the position reference to the measured angle and the speed reference to zero
 
 MAB documents position and velocity targets for the cascaded position mode. Its impedance law explicitly adds the supplied torque. The presence of a `target_torque` field in a shared ROS message does not establish that every mode uses the field. Raw torque can also carry a model estimate, but then the host must provide posture feedback. On Remibot, retaining the drive’s local PD loop lets us test the PC’s gravity model separately. [Manufacturer’s controller equations and inputs](https://mabrobotics.github.io/MD80-x-CANdle-Documentation/MD/motion.html)
 
+## 3.1 Switching modes safely
+{: #switching}
+
+Mode, impedance gains and torque limit are drive registers. `/md/set_mode` calls `setMotionMode`; `/md/impedance_command` writes `motorImpPidKp`, `motorImpPidKd` and `maxTorque`. md_node only writes them to RAM, so they last until the drives are power-cycled; only agreed safety settings such as the position limits are saved to flash.
+
+**Observed on 2 Dec:** after `set_mode` on an enabled arm the drives' target position resets to 0, and a target equal to the previous write is not applied again (the md_node log had no failed writes). At the turned prep pose J1, whose target was constant, swung from 1.85 rad back to 0; J2–J4, whose targets changed every cycle, dipped and recovered within 40 ms.
+
+Rules that follow:
+
+1. **Choose the mode once, at home, while disabled.** After zeroing, the reset target 0 is where the arm already is. Enable afterwards.
+2. **Never call `set_mode` while the arm is enabled and away from home.** Change stiffness by writing gains with the target at the current angle; return home before disabling or choosing another mode.
+3. **Enable under a low torque ceiling** (feedforward + 0.6 N·m) and raise it only after the arm has held home for 0.5 s.
+4. **Never send the same target twice in a row**; the bench scripts alternate it by 2e-5 rad.
+5. **Restore `maxTorque`** after a test (the impedance test reads it before and writes it back), or power-cycle the drives.
+
 ## 4. J4 command mapping
 {: #remibot}
 

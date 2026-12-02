@@ -670,6 +670,17 @@
     {
       "date": "2026-12-02",
       "title": [
+        "Impedance test redesigned: the mode is chosen once, at home",
+        "阻抗测试改为只在 home 选定一次模式"
+      ],
+      "note": [
+        "The md_node log of the J1 swing had no failed writes, so the commands reached the drives and the reset target was simply not re-applied. Mode switching on a loaded, enabled arm is therefore unsafe in principle, not only in this script. scripts/impedance_test.py (e66a394) now zeroes, selects IMPEDANCE while disabled, enables under a low torque ceiling, and performs every later change (moves, stiff hold, drag, catch, abort) as a target or gain write; set_mode is called once per run. The rules are in Actuator control modes, section 3.1. In simulation the run passes with and without the target jitter.",
+        "J1 甩动那次的 md_node 日志中没有写入失败，说明指令已经到达驱动，只是复位后的目标没有被重新应用。因此在带负载、已使能的机械臂上切换模式原则上就不安全，不只是这个脚本的问题。scripts/impedance_test.py（e66a394）现在先置零，在失能状态下选定 IMPEDANCE，在低力矩上限下使能，之后的所有变化（移动、硬弹簧保持、拖动、接住、中止）都只写目标或增益；每次运行只调用一次 set_mode。规则写在“执行器控制模式”第 3.1 节。在模拟中，有没有目标微小偏移都能通过。"
+      ]
+    },
+    {
+      "date": "2026-12-02",
+      "title": [
         "First impedance run: J1 swung back to 0 at the mode switch",
         "第一次阻抗测试：切换模式时 J1 甩回 0"
       ],
