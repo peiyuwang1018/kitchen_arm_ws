@@ -1,0 +1,22 @@
+# Settings for scripts/friction_sweep_test.sh (joint side, rad and rad/s).
+#
+# The arm goes home -> prep -> turns J1 at prep -> base_pose, the same way as the
+# holding test. Each joint in `order` is then swept alone between its two range
+# ends, up and back down, once per speed, while the other joints hold base_pose.
+# Ranges stay close to prep, where the arm moves freely; check them with --dry-run.
+
+base_pose: [1.867, 0.471, 0.436, 0.035, 0.0]   # prep with J1 turned to the pot side
+
+order: [joint2, joint3, joint4, joint1]
+
+ranges:
+  joint1: [1.567, 2.167]       # J1 turns only at prep; its belt has visible backlash
+  joint2: [0.25, 0.75]
+  joint3: [0.20, 0.70]
+  joint4: [-0.30, 0.40]
+
+speeds: [0.05, 0.1, 0.2, 0.3]  # constant sweep speeds
+acceleration: 1.0              # rad/s^2 for the trapezoid ramps
+pause: 1.0                     # s at each range end before reversing
+skip_travel: 0.1               # rad after each reversal left out of the fit: the torque is
+                               # still swinging between friction sides (compliance, J1 backlash)
