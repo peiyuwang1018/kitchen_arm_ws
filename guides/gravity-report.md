@@ -128,6 +128,8 @@ Three observations, all in the same run:
 2. **It explains the earlier puzzle.** On 29 Nov J2 held 2.1–2.4 N·m at prep after the move up from home, which is an approach from below. That was gravity plus static friction, not 3.6 × gravity.
 3. **J1 holds torque without gravity load.** J1 turned from 0 to 1.867 and then held a constant +0.65 N·m while the other joints moved. Its axis is vertical, so either the position loop kept the friction from that rotation, or a cable pulls. Approaching 1.867 from the other side separates them: only friction changes sign.
 
+**J1 also has visible backlash** (reported by the operator on 2 Dec): its timing belt is not tensioned well enough. The motor encoder cannot see it, because the drives have no output encoder. Backlash itself transmits no torque, so the constant 0.65 N·m is more likely bearing or belt friction, or a cable. J1 is the joint most exposed to backlash, since no gravity load presses its gears to one side; 1° of play is about 9 mm at 0.5 m radius. It can be measured without extra sensors: hold J1 enabled, move the arm by hand and measure the play at a known radius, or reverse J1 during the friction sweep and read the motor angle over which the torque stays near zero. The belt is tensioned before friction identification, otherwise the J1 parameters would include the slack.
+
 The bands (J2 0.6–1.35 N·m, J3 about 0.45 N·m, J4 about 0.05 N·m) are as large as the gravity torques. Gravity compensation alone will therefore not make the arm feel light.
 
 ## 7. Plan: friction identification
@@ -190,6 +192,7 @@ Gravity changes slowly with q, so 100 Hz updates are enough. Friction feedforwar
 | Repeat today's run twice | Lab PC | Means and bands agree within about 0.1 N·m |
 | J1 torque | Lab PC | Approach 1.867 from the other side; sign flips → friction, otherwise cable |
 | Missing mass | Weighing or known-mass test | Confirmed or rejected; URDF or payload updated |
+| Tension the J1 timing belt | Lab, mechanical | Play at the arm tip no longer visible; measure it with J1 held |
 | Friction sweep script | Mac, `feat/gravity-compensation` | Offline tests and a simulated run pass |
 | Friction identification | Lab PC | `F_c`, `F_v` per joint and direction, recorded in this handbook |
 | Impedance with feedforward | New branch `feat/impedance-control` | Drag teaching on J2, then all joints; tag `hw-…` |

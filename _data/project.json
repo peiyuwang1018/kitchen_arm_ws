@@ -273,6 +273,26 @@
       ]
     },
     {
+      "id": "j1belt",
+      "lane": 1,
+      "phase": 0,
+      "title": [
+        "Tension the J1 timing belt",
+        "张紧 J1 同步带"
+      ],
+      "owners": [
+        "P"
+      ],
+      "depends": [],
+      "dates": null,
+      "branch": null,
+      "status": "planned",
+      "detail": [
+        "J1 has visible backlash from a loose timing belt (2 Dec). Tension it before friction identification, then measure the remaining play at a known radius with J1 held.",
+        "J1 因同步带松弛有肉眼可见的间隙（12 月 2 日）。在摩擦辨识之前张紧，之后在 J1 保持时于已知半径处测量剩余间隙。"
+      ]
+    },
+    {
       "id": "friction5",
       "lane": 3,
       "phase": 0,
@@ -284,7 +304,8 @@
         "P"
       ],
       "depends": [
-        "gravity5"
+        "gravity5",
+        "j1belt"
       ],
       "dates": null,
       "branch": null,
