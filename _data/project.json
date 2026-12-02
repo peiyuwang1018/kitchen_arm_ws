@@ -670,6 +670,17 @@
     {
       "date": "2026-12-02",
       "title": [
+        "First drag teaching: the forearm floats and stays where it is released",
+        "第一次拖动示教：小臂浮起，松手即停"
+      ],
+      "note": [
+        "Run 2026-12-02T18-07-10, J2 and J3 free (K = 0), gravity feedforward plus 50 % Coulomb friction, damping 2.0 / 1.2 N·m·s/rad. For the first 8 s untouched, J2 and J3 stayed within 1 mrad: no drift. The operator then lifted the forearm (J3 0.42 → 0.79 rad at about 0.45 rad/s), released it (held at 0.79), pushed it down (to 0.40, held) and lifted it again. While moving, the drive supplied 0.4–0.7 N·m against a 1.1 N·m feedforward, so the hand only had to overcome the damping (about 0.5 N·m at 0.45 rad/s) and the remaining friction. The second lift reached the J3 range limit (pose + 0.4 = 0.84 rad); the stiff spring caught the arm as designed, which the operator felt as \"suddenly cannot be pushed\". Stage A of this run gave gravity ratios 1.18 (J2) and 1.04 (J3), against 1.05 and 1.17 in the previous run: the dither method repeats to about ±0.15 N·m. The symmetric range would have let J3 fold to 0.04 rad (7 mm from the upper arm), so the ranges are now absolute with J3 ≥ 0.20 (66134f6).",
+        "运行 2026-12-02T18-07-10，只放开 J2 和 J3（K = 0），前馈为重力加 50% 库仑摩擦，阻尼 2.0 / 1.2 N·m·s/rad。前 8 秒不碰，J2、J3 的变化在 1 mrad 以内，没有漂移。随后操作员抬起小臂（J3 从 0.42 到 0.79 rad，约 0.45 rad/s），松手后停在 0.79；再往下推到 0.40，同样停住；然后又抬起。运动时驱动输出 0.4–0.7 N·m，前馈为 1.1 N·m，所以手只需克服阻尼（0.45 rad/s 时约 0.5 N·m）和剩余摩擦。第二次抬起碰到了 J3 的范围上限（姿态 + 0.4 = 0.84 rad），硬弹簧按设计接住了机械臂，操作员的感觉是\"突然推不动了\"。本次阶段 A 的重力比例为 J2 1.18、J3 1.04，上一次为 1.05 和 1.17：往复测法的重复性约 ±0.15 N·m。原来的对称范围会让 J3 折到 0.04 rad（离大臂 7 mm），所以现在改为绝对范围，J3 ≥ 0.20（66134f6）。"
+      ]
+    },
+    {
+      "date": "2026-12-02",
+      "title": [
         "Impedance stage A on the arm: 98 % (J2) and 95 % (J3) of gravity compensated",
         "阻抗阶段 A 实机：J2 补偿 98%，J3 补偿 95%"
       ],
