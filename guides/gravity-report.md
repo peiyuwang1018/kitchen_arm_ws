@@ -128,7 +128,7 @@ Three observations, all in the same run:
 2. **It explains the earlier puzzle.** On 29 Nov J2 held 2.1–2.4 N·m at prep after the move up from home, which is an approach from below. That was gravity plus static friction, not 3.6 × gravity.
 3. **J1 holds torque without gravity load.** J1 turned from 0 to 1.867 and then held a constant +0.65 N·m while the other joints moved. Its axis is vertical, so either the position loop kept the friction from that rotation, or a cable pulls. Approaching 1.867 from the other side separates them: only friction changes sign.
 
-**J1 also has visible backlash** (reported by the operator on 2 Dec): its timing belt is not tensioned well enough. The motor encoder cannot see it, because the drives have no output encoder. Backlash itself transmits no torque, so the constant 0.65 N·m is more likely bearing or belt friction, or a cable. J1 is the joint most exposed to backlash, since no gravity load presses its gears to one side; 1° of play is about 9 mm at 0.5 m radius. It can be measured without extra sensors: hold J1 enabled, move the arm by hand and measure the play at a known radius, or reverse J1 during the friction sweep and read the motor angle over which the torque stays near zero. The belt is tensioned before friction identification, otherwise the J1 parameters would include the slack.
+**J1 also has visible backlash** (reported by the operator on 2 Dec): its timing belt is not tensioned well enough. The motor encoder cannot see it, because the drives have no output encoder. Backlash itself transmits no torque, so the constant 0.65 N·m is more likely bearing or belt friction, or a cable. J1 is the joint most exposed to backlash, since no gravity load presses its gears to one side; 1° of play is about 9 mm at 0.5 m radius. It can be measured without extra sensors: hold J1 enabled, move the arm by hand and measure the play at a known radius, or reverse J1 during the friction sweep and read the motor angle over which the torque stays near zero. Tensioning is not easy to change right now, so the first friction sweep runs with the belt as it is. The J1 parameters are therefore provisional; the sweep also measures J1's reversal travel, which becomes the baseline to compare after tensioning.
 
 The bands (J2 0.6–1.35 N·m, J3 about 0.45 N·m, J4 about 0.05 N·m) are as large as the gravity torques. Gravity compensation alone will therefore not make the arm feel light.
 
@@ -146,8 +146,8 @@ tau_f(v) = F_c · tanh(v / v_ε) + F_v · v  [+ (F_s − F_c) · exp(−(v / v_s
 **Experiment (one joint at a time, others held)**
 
 1. Hold all joints at prep turned.
-2. Move the tested joint at a constant speed across its range, for example J2 from 0.4 to 1.4 rad, up and back down, at 0.05, 0.1, 0.2 and 0.3 rad/s.
-3. Keep only the constant-speed middle of each pass and record q, q̇ and torque at about 100 Hz.
+2. Move the tested joint at a constant speed across a range around prep (J2 0.25–0.75, J3 0.20–0.70, J4 −0.30–0.40, J1 1.567–2.167 rad), up and back down, at 0.05, 0.1, 0.2 and 0.3 rad/s.
+3. Keep only the constant-speed middle of each pass and record q, q̇ and torque at 100 Hz. The first 0.1 rad after each reversal is also left out: there the torque is still swinging from one friction side to the other (compliance, and on J1 the belt backlash).
 
 **Analysis without trusting the model.** At the same angle q and speed v, the up and down passes see the same gravity and opposite friction:
 
@@ -158,7 +158,7 @@ tau_f(v) ≈ (tau_up(q) − tau_down(q)) / 2
 
 The first line gives a dense gravity curve along the sweep, a second check of the model and of the mass correction. The second line gives friction against speed, from which `F_c` and `F_v` (and `F_s`) are fitted by least squares. Inertia drops out because the speed is constant.
 
-This becomes a second one-command script, `scripts/friction_sweep_test.sh`, built like the holding test. Its report contains the fitted parameters per joint and direction, and the gravity curve.
+**Script:** `scripts/friction_sweep_test.sh` on `feat/gravity-compensation`, built like the holding test; settings in `scripts/friction_sweep.yaml`, run time about 5 min. Per joint the report gives friction at each speed, the fit `F_c + F_v·v` for the mean and (using the URDF model) for each direction, the gravity scale over the sweep, and the **reversal travel**: the motor angle after a reversal until the friction has swung 75 % of the way. A stiff joint shows about 0.01 rad; J1's backlash adds to it. Offline tests and a simulated run with known friction (J2 F_c 0.9, F_v 2.0, gravity × 1.3; J1 with 0.06 rad take-up) recovered the values within 0.03 N·m and 0.1 N·m·s/rad. How to run it: [gravity guide, 5.2](../gravity-compensation/#friction-sweep).
 
 ## 8. Plan: compensation and impedance control
 {: #compensation}
@@ -192,8 +192,8 @@ Gravity changes slowly with q, so 100 Hz updates are enough. Friction feedforwar
 | Repeat today's run twice | Lab PC | Means and bands agree within about 0.1 N·m |
 | J1 torque | Lab PC | Approach 1.867 from the other side; sign flips → friction, otherwise cable |
 | Missing mass | Weighing or known-mass test | Confirmed or rejected; URDF or payload updated |
-| Tension the J1 timing belt | Lab, mechanical | Play at the arm tip no longer visible; measure it with J1 held |
-| Friction sweep script | Mac, `feat/gravity-compensation` | Offline tests and a simulated run pass |
+| Tension the J1 timing belt (deferred; run the sweep first) | Lab, mechanical | Play at the arm tip no longer visible; measure it with J1 held |
+| Friction sweep script | Mac, `feat/gravity-compensation` | Done: 13 offline tests and a simulated run pass (2 Dec) |
 | Friction identification | Lab PC | `F_c`, `F_v` per joint and direction, recorded in this handbook |
 | Impedance with feedforward | New branch `feat/impedance-control` | Drag teaching on J2, then all joints; tag `hw-…` |
 

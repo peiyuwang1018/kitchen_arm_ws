@@ -288,8 +288,8 @@
       "branch": null,
       "status": "planned",
       "detail": [
-        "J1 has visible backlash from a loose timing belt (2 Dec). Tension it before friction identification, then measure the remaining play at a known radius with J1 held.",
-        "J1 因同步带松弛有肉眼可见的间隙（12 月 2 日）。在摩擦辨识之前张紧，之后在 J1 保持时于已知半径处测量剩余间隙。"
+        "J1 has visible backlash from a loose timing belt (2 Dec). Tensioning is not easy to change now, so it is deferred: the first friction sweep runs with the belt as it is and records J1's reversal travel as a baseline. After tensioning, sweep J1 again and measure the remaining play at a known radius with J1 held.",
+        "J1 因同步带松弛有肉眼可见的间隙（12 月 2 日）。目前张紧不好改，先推迟：第一次摩擦扫描在皮带现状下进行，并记录 J1 的反向行程作为基线。张紧之后再扫一次 J1，并在 J1 保持时于已知半径处测量剩余间隙。"
       ]
     },
     {
@@ -304,15 +304,14 @@
         "P"
       ],
       "depends": [
-        "gravity5",
-        "j1belt"
+        "gravity5"
       ],
       "dates": null,
-      "branch": null,
-      "status": "planned",
+      "branch": "feat/gravity-compensation",
+      "status": "active",
       "detail": [
-        "Sweep each joint slowly in both directions at several constant speeds, subtract the model gravity torque from the measured torque and fit Coulomb plus viscous friction (and a low-speed Stribeck term if needed), separately per direction. Smooth the sign at zero speed (tanh) before using it as feedforward.",
-        "让每个关节以几种恒定低速正反向匀速转动，用实测力矩减去模型重力力矩，按方向分别拟合库仑摩擦加黏滞摩擦（必要时加低速 Stribeck 项）。作为前馈使用前，零速附近的符号函数要平滑处理（tanh）。"
+        "One command: scripts/friction_sweep_test.sh (settings in scripts/friction_sweep.yaml). Each joint sweeps up and down around the turned prep pose at 0.05–0.3 rad/s; (up − down)/2 gives friction without the model, fitted as F_c + F_v·v for the mean and per direction; the first 0.1 rad after each reversal is left out, and the travel there is reported as compliance plus backlash. J1 values are provisional until the belt is tensioned. Smooth the sign at zero speed (tanh) before using it as feedforward.",
+        "一键：scripts/friction_sweep_test.sh（设置在 scripts/friction_sweep.yaml）。每个关节在转过 J1 的 prep 附近以 0.05–0.3 rad/s 上下扫描；(上行 − 下行)/2 不依赖模型地给出摩擦，按 F_c + F_v·v 对平均值和每个方向拟合；每次反向后的前 0.1 rad 不参与拟合，这段行程作为柔性加间隙报告。皮带张紧之前 J1 的参数只算临时值。作为前馈使用前，零速附近的符号函数要平滑处理（tanh）。"
       ]
     },
     {
@@ -646,6 +645,17 @@
     }
   ],
   "log": [
+    {
+      "date": "2026-12-02",
+      "title": [
+        "Friction sweep script ready; J1 tensioning deferred",
+        "摩擦扫描脚本完成；J1 张紧推迟"
+      ],
+      "note": [
+        "Because the J1 belt cannot easily be tensioned now, friction identification goes first. scripts/friction_sweep_test.sh (commit e4ad148 on feat/gravity-compensation) reuses the holding test's startup, route and aborts. Each joint sweeps a range around prep at four speeds in both directions; the report gives friction per speed, a Coulomb + viscous fit, the gravity scale along the sweep and the reversal travel. Thirteen offline tests and a simulated run with known friction (J2 F_c 0.9 N·m, F_v 2.0 N·m·s/rad, gravity 1.3 × model; J1 with 0.06 rad take-up) recovered the parameters within 0.03 N·m and 0.1 N·m·s/rad and flagged J1's longer reversal travel. A first version mixed the reversal swing into the fit and underestimated J1's Coulomb term (0.49 instead of 0.65); leaving out the first 0.1 rad after each reversal fixed it. Next: run it on the arm, J2 alone first.",
+        "因为 J1 皮带目前不好张紧，先做摩擦辨识。scripts/friction_sweep_test.sh（feat/gravity-compensation 上的 e4ad148）沿用保持测试的启动、路线和中止逻辑。每个关节在 prep 附近以四种速度双向扫描；报告给出各速度的摩擦、库仑 + 黏滞拟合、扫描范围内的重力比例和反向行程。13 个离线测试和一次已知摩擦的模拟运行（J2 F_c 0.9 N·m、F_v 2.0 N·m·s/rad、重力为模型 1.3 倍；J1 有 0.06 rad 松弛）都能恢复参数，误差在 0.03 N·m 和 0.1 N·m·s/rad 以内，并识别出 J1 更长的反向行程。第一版把反向时的力矩摆动混进了拟合，J1 的库仑项被低估（0.49 而非 0.65）；去掉每次反向后的前 0.1 rad 后解决。下一步：上机运行，先只测 J2。"
+      ]
+    },
     {
       "date": "2026-12-02",
       "title": [

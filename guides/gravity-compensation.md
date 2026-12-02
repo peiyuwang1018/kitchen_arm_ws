@@ -172,6 +172,37 @@ Conclusions:
 4. **Missing mass is the likely cause of the scale.** An extra point mass of about 0.4 kg on `link3` (0.04 m along its x axis) brings the RMS error over J2–J4 from 0.24 to 0.07 N·m. This is a hypothesis to confirm by weighing the forearm assembly or with the known-mass test (section 6), not a correction to apply yet.
 5. **J1 held a constant +0.65 N·m** at J1 = 1.867 although it carries no gravity load. Either the position loop keeps the static friction from the J1 rotation, or a cable pulls on J1. Turning to 1.867 from the other side tells them apart (the sign flips only for friction).
 
+### 5.2 Friction sweep (one command)
+{: #friction-sweep}
+
+`scripts/friction_sweep_test.sh` measures friction with constant-speed sweeps; the principle is in the [report, section 7](../gravity-report/#friction-plan). Same preparation as 5.0: console stopped, arm on the home markers, hand on the supply.
+
+```bash
+cd ~/kitchen_arm_ws
+git pull --ff-only                                       # on feat/gravity-compensation
+bash scripts/friction_sweep_test.sh --dry-run            # ranges, speeds, duration; no hardware
+bash scripts/friction_sweep_test.sh --joints joint2      # first run: one joint, about 1.5 min
+bash scripts/friction_sweep_test.sh                      # all joints, about 5 min
+```
+
+1. Startup is the same as the holding test: register the drives, check the arm is still, press Enter, zero at home, enable.
+2. The arm goes home → prep → J1 to 1.867 at prep (the `base_pose`). Each joint in `order` then moves to the low end of its range and sweeps up and down once per speed (0.05 → 0.3 rad/s), pausing 1 s at each end, while the others hold. Ranges and speeds are in `scripts/friction_sweep.yaml`.
+3. Back along the same route to home; press Enter to disable. Aborts behave as in 5.0.
+
+**Reading the report** (`~/joint_tests/<time>_friction_sweep.txt`), per joint:
+
+| Line | Meaning |
+| --- | --- |
+| `f mean` per speed | (up − down)/2 over all angle bins; does not use the model |
+| `f up`, `f down` | each direction against the URDF gravity; only as good as the model (J2/J3 are ~1.3 × the model) |
+| `fit … F_c, F_v, R²` | Coulomb and viscous coefficients; R² near 1 means the linear model fits |
+| `gravity over the sweep` | measured (up + down)/2 against the model, a second check of the missing mass |
+| `reversal travel` | motor angle after a reversal until friction has swung 75 %; about 0.01 rad for a stiff joint, more on J1 because of the belt |
+
+J1 is measured with the belt untensioned, so its values are provisional; repeat the J1 sweep after tensioning and compare the reversal travel.
+
+### 5.3 Manual holding test (fallback)
+
 No control code or parameter changes: `motor_init.py` stays in `POSITION_PID` and the mapper keeps `target_torque` at 0. The operator checks the physical emergency stop and the assembly (URDF, end effector and payload, base orientation, axis count) and sets reachable, collision-free poses and amplitudes.
 
 **Suggested poses (to be confirmed on site).** J1 = J4 = J5 = 0, J3 = 0.785. J2 takes the values below. The model torque crosses zero between 0.6 and 1.2, which tests scale and sign at the same time:

@@ -172,6 +172,37 @@ bash scripts/gravity_hold_test.sh             # 正式运行，约 3 分钟
 4. **比例偏大很可能是模型少了质量。** 在 `link3` 上（沿其 x 轴 0.04 m 处）加一个约 0.4 kg 的质点，J2–J4 的均方根误差从 0.24 降到 0.07 N·m。这是待验证的假设：先称一下小臂组件，或用第 6 节的已知砝码测试确认，暂不直接改模型。
 5. **J1 在 1.867 处一直保持 +0.65 N·m**，但它不承受重力。可能是位置环保留了 J1 转动时的静摩擦，也可能是线缆在拉 J1。从另一侧转到 1.867 就能区分：只有摩擦会让符号反过来。
 
+### 5.2 摩擦扫描（一键）
+{: #friction-sweep}
+
+`scripts/friction_sweep_test.sh` 用匀速扫描测摩擦，原理见[报告第 7 节](../gravity-report_CN/#friction-plan)。准备和 5.0 一样：关掉控制台，机械臂放在 home 标记上，手放在电源旁。
+
+```bash
+cd ~/kitchen_arm_ws
+git pull --ff-only                                       # 在 feat/gravity-compensation 上
+bash scripts/friction_sweep_test.sh --dry-run            # 只打印范围、速度和时长，不动硬件
+bash scripts/friction_sweep_test.sh --joints joint2      # 第一次：只测一个关节，约 1.5 分钟
+bash scripts/friction_sweep_test.sh                      # 全部关节，约 5 分钟
+```
+
+1. 启动和保持测试相同：注册驱动、确认静止、按回车、在 home 置零并使能。
+2. 机械臂走 home → prep → 在 prep 把 J1 转到 1.867（即 `base_pose`）。然后按 `order` 依次测每个关节：先到范围下端，每个速度（0.05 → 0.3 rad/s）上下各扫一趟，两端各停 1 秒，其余关节保持不动。范围和速度在 `scripts/friction_sweep.yaml` 里。
+3. 沿原路回到 home，按回车失能。中止时的处理和 5.0 相同。
+
+**怎么看报告**（`~/joint_tests/<时间>_friction_sweep.txt`），每个关节：
+
+| 行 | 含义 |
+| --- | --- |
+| 各速度的 `f mean` | 所有角度区间上的 (上行 − 下行)/2，不依赖模型 |
+| `f up`、`f down` | 两个方向分别减去 URDF 重力；准确度取决于模型（J2/J3 约为模型的 1.3 倍） |
+| `fit … F_c, F_v, R²` | 库仑和黏滞系数；R² 接近 1 说明线性模型合适 |
+| `gravity over the sweep` | 实测 (上行 + 下行)/2 与模型之比，可以再次检验缺失质量 |
+| `reversal travel` | 反向后摩擦摆过 75% 所需的电机转角；刚性好的关节约 0.01 rad，J1 因为皮带会更大 |
+
+J1 是在皮带未张紧的情况下测的，参数只算临时值；张紧之后再扫一次 J1，对比反向行程。
+
+### 5.3 手动保持测试（备用）
+
 这一步不改任何控制代码和参数：`motor_init.py` 仍是 `POSITION_PID`，映射器仍把 `target_torque` 填 0。由现场操作员核实实体急停、装配状态（URDF、末端与载荷、底座朝向、轴数），并确定可达且无碰撞的姿态与幅度。
 
 **建议的姿态（由现场确认后再用）。** J1 = J4 = J5 = 0，J3 = 0.785。J2 取以下值，模型力矩会在 0.6 与 1.2 之间过零，可以同时检验尺度和符号：
