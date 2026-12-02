@@ -670,6 +670,17 @@
     {
       "date": "2026-12-02",
       "title": [
+        "Fifth drag run: J1 freed; friction compensation was jittering at rest",
+        "第五次拖动：放开 J1；静止时摩擦补偿在抖动"
+      ],
+      "note": [
+        "Run 2026-12-02T18-50-30 with J1–J4 free (J5 held): stage A 99 % (J2) and 92 % (J3). The operator found J2 nearly usable and J3 still a touch easier upwards (the scaled J3 model is now about 3–6 % high, within the method's repeatability). J1 turned once, at up to 0.6 rad/s, and was caught 0.06 rad past its ±0.3 rad range. The CSV showed that at rest the velocity noise (std 0.007, peaks 0.02 rad/s) passed through tanh(v / 0.03) and flipped the friction compensation by ±0.35 N·m on J2, ±0.2 on J3 and ±0.2 on J1. Changes: a 0.02 rad/s deadband in the compensation; J1 drag range ±2.60 rad, since the operator cleared ±160° at prep; after dragging the arm retracts J2–J5 to prep at the current J1 and turns J1 only at prep. J4 not tried yet.",
+        "运行 2026-12-02T18-50-30，放开 J1–J4（J5 固定）：阶段 A 补偿率 J2 99%、J3 92%。操作员觉得 J2 差不多可以用了，J3 仍然往上稍微更顺（乘系数后的 J3 模型现在约高 3–6%，在测量重复性以内）。J1 只转了一次，最快 0.6 rad/s，在超出 ±0.3 rad 范围 0.06 rad 时被接住。CSV 显示：静止时的速度噪声（标准差 0.007、峰值 0.02 rad/s）经过 tanh(v / 0.03) 后，使摩擦补偿在 J2 上跳动 ±0.35 N·m，J3 ±0.2，J1 ±0.2。改动：补偿加 0.02 rad/s 死区；操作员确认 prep 下 J1 ±160° 安全，所以 J1 拖动范围改为 ±2.60 rad；拖动结束后先在当前 J1 角度把 J2–J5 收回 prep，只在 prep 转动 J1。J4 还没试。"
+      ]
+    },
+    {
+      "date": "2026-12-02",
+      "title": [
         "Fourth drag run: J3 ideal, J2 good apart from breakaway",
         "第四次拖动：J3 理想，J2 除起步外良好"
       ],
