@@ -261,9 +261,12 @@
       "depends": [
         "console"
       ],
-      "dates": null,
-      "branch": null,
-      "status": "planned",
+      "dates": [
+        "2026-12-02",
+        "2026-12-12"
+      ],
+      "branch": "feat/gravity-compensation",
+      "status": "active",
       "detail": [
         "On feat/gravity-compensation: explain the measured holding torque with the model (J2 held 2.1–2.4 N·m at prep against 0.61 N·m before the phase-wire repair; measure again), then add gravity feedforward. Ends with an hw-… tag.",
         "在 feat/gravity-compensation 上进行：用模型解释实测保持力矩（相线修复前 J2 在 prep 保持 2.1–2.4 N·m，模型 0.61 N·m，需要重测），再加入重力前馈。以 hw-… 标签结束。"
@@ -622,6 +625,19 @@
     }
   ],
   "log": [
+    {
+      "date": "2026-12-02",
+      "title": [
+        "First holding-torque run: model shape right, about 1.3–1.45× scale, large friction",
+        "第一次保持力矩测试：模型形状正确，比例约 1.3–1.45 倍，摩擦很大"
+      ],
+      "note": [
+        "scripts/gravity_hold_test.sh ran on the arm through four poses from prep to over_pot, each approached from above and below. Conclusions: the J2 mean follows the model through its sign change (measured ≈ 1.45 × model + 0.22 N·m, residual < 0.03 N·m); J3 is about 1.3 × model. The earlier 3.6× J2 reading at prep was static friction from a single approach direction. Friction bands are 0.6–1.35 N·m on J2 and about 0.45 N·m on J3, as large as gravity. A missing mass of about 0.4 kg on link3 would explain the scale (RMS 0.24 → 0.07 N·m); to confirm by weighing or the known-mass test. J1 held a constant 0.65 N·m (friction retained after its rotation, or cable tension). The first attempt was stopped with Ctrl-C over a cable concern; rclpy then shut down and the hold command could not be sent. Fixed in c8dd1f8 together with registration retries. Before this run, discover missed random IDs in about 16 % of queries while md_node streaming lost no frames, so discover is not used as a bus check.",
+        "scripts/gravity_hold_test.sh 在实机上完成了从 prep 到 over_pot 的四个姿态，每个姿态都从上方和下方各接近一次。结论：J2 的平均值跟着模型一起过零变号（实测 ≈ 1.45 × 模型 + 0.22 N·m，残差 < 0.03 N·m）；J3 约为模型的 1.3 倍。之前在 prep 测得 J2 为模型 3.6 倍，是单方向接近带来的静摩擦。摩擦 band：J2 为 0.6–1.35 N·m，J3 约 0.45 N·m，和重力一样大。link3 上缺约 0.4 kg 质量可以解释这个比例（均方根误差 0.24 → 0.07 N·m），待称重或已知砝码测试确认。J1 一直保持 0.65 N·m（转动后保留的摩擦，或线缆拉力）。第一次尝试因担心线缆缠绕按 Ctrl-C 停止，rclpy 随即关闭，保持指令发不出去；已在 c8dd1f8 修复，同时加入注册重试。测试前，discover 每次查询约 16% 会随机漏掉某个 ID，而 md_node 数据流一帧不丢，所以不再用 discover 判断总线。"
+      ],
+      "branch": "feat/gravity-compensation",
+      "url": "/commit/c8dd1f8"
+    },
     {
       "date": "2026-12-02",
       "title": [

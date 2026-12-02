@@ -19,7 +19,7 @@ For an introduction to drive modes, gains and feedback torque, read [Actuator co
 | Offline tests | Passed in a cloud workspace (Python 3.13, no ROS): 27 new, plus the existing `test_recording_table` (3) and `test_arm_joint_mapper_filtered` (2). **Rerun on the lab PC** |
 | Segment replay | Done for `f826956e` (2026-08-09) and `6f09b688` (2026-08-11); two runs on the same input give identical SHA-256 |
 | Hardware | **Not verified.** Drive feedforward is **not implemented**; this branch sends no torque |
-| One-command holding test (2026-12-02) | `scripts/gravity_hold_test.sh` on branch `feat/gravity-compensation` automates section 5. Offline tests (11) and a simulated run pass; **not run on hardware yet** |
+| One-command holding test (2026-12-02) | `scripts/gravity_hold_test.sh` on branch `feat/gravity-compensation` automates section 5. **First full hardware run on 2026-12-02**, results in [5.1](#first-result) |
 
 The branch adds two offline tools, `scripts/gravity_model.py` and `scripts/gravity_replay.py`. Neither opens CAN or publishes topics.
 
@@ -149,6 +149,26 @@ On lost feedback, a tracking error above 0.3 rad for 1 s or a stall above 10 N·
 | J4 and J5 "scale not judged" | Their gravity load stays below 0.3 N·m on this route | Expected |
 
 The manual procedure below does the same by hand and remains the fallback.
+
+### 5.1 First result (2026-12-02)
+{: #first-result}
+
+Run `2026-12-02T16-16-57` on the lab PC, all four poses, no abort. Mean of the two approach directions (N·m):
+
+| Pose | J2 model | J2 measured | J3 model | J3 measured | J2 band | J3 band |
+| --- | --- | --- | --- | --- | --- | --- |
+| prep_turned | +0.61 | +1.11 | +0.75 | +0.91 | 1.35 | 0.41 |
+| reach_33 | −0.06 | +0.13 | +0.75 | +0.94 | 0.58 | 0.52 |
+| reach_67 | −0.79 | −0.95 | +0.73 | +0.99 | 0.60 | 0.46 |
+| over_pot | −1.50 | −1.94 | +0.70 | +0.96 | 0.80 | 0.44 |
+
+Conclusions:
+
+1. **The model has the right shape.** The J2 mean follows the model through its sign change; a straight-line fit gives measured ≈ 1.45 × model + 0.22 N·m with residuals below 0.03 N·m. J3 is about 1.3 × model at every pose.
+2. **The earlier "J2 holds 3.6 × the model at prep" was static friction**, not a model error: approaching prep from below gives +2.46 N·m (the earlier single-direction reading was 2.1–2.4), from above −0.24 N·m.
+3. **Friction is as large as gravity**: band about 0.6–1.35 N·m on J2 and 0.45 N·m on J3. Friction identification is required before impedance control.
+4. **Missing mass is the likely cause of the scale.** An extra point mass of about 0.4 kg on `link3` (0.04 m along its x axis) brings the RMS error over J2–J4 from 0.24 to 0.07 N·m. This is a hypothesis to confirm by weighing the forearm assembly or with the known-mass test (section 6), not a correction to apply yet.
+5. **J1 held a constant +0.65 N·m** at J1 = 1.867 although it carries no gravity load. Either the position loop keeps the static friction from the J1 rotation, or a cable pulls on J1. Turning to 1.867 from the other side tells them apart (the sign flips only for friction).
 
 No control code or parameter changes: `motor_init.py` stays in `POSITION_PID` and the mapper keeps `target_torque` at 0. The operator checks the physical emergency stop and the assembly (URDF, end effector and payload, base orientation, axis count) and sets reachable, collision-free poses and amplitudes.
 
