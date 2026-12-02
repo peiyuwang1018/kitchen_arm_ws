@@ -270,6 +270,25 @@ def stop_md_node(proc: subprocess.Popen) -> None:
 # --- ROS part -------------------------------------------------------------------
 
 
+def register_drives(add, ids, attempts: int = 10, pause=lambda: None) -> int:
+    """Register drives with md_node, asking again only for the ones that failed.
+
+    `add(device_ids)` returns one success flag per id. Registration is a one-shot
+    query with a short timeout, so single drives miss it at random; requesting all
+    five again until they succeed together fails far more often than collecting
+    them. Returns the number of attempts used.
+    """
+    missing = list(ids)
+    for attempt in range(1, attempts + 1):
+        success = list(add(missing))
+        missing = [i for i, ok in zip(missing, success) if not ok]
+        print(f"  add_mds attempt {attempt}: " + ("all registered" if not missing else f"missing {missing}"))
+        if not missing:
+            return attempt
+        pause()
+    raise Abort(f"drives {missing} not registered after {attempts} attempts; check them with can_watch.sh")
+
+
 class Abort(RuntimeError):
     pass
 
@@ -320,6 +339,16 @@ def run_on_hardware(args, motors: list, plan: list, route_joint1: float, csv_pat
         def fresh(self) -> bool:
             now = time.monotonic()
             return all(now - seen <= FEEDBACK_TIMEOUT for seen in self.seen)
+
+        def add(self, request, timeout=15.0):
+            client = self.clients_["add"]
+            if not client.wait_for_service(timeout_sec=timeout):
+                raise Abort("add_mds: service not available")
+            future = client.call_async(request)
+            rclpy.spin_until_future_complete(self, future, timeout_sec=timeout)
+            if not future.done() or future.result() is None:
+                return [False] * len(request.device_ids)
+            return list(getattr(future.result(), "success", [True] * len(request.device_ids)))
 
         def call(self, name, request, label, timeout=15.0):
             client = self.clients_[name]
@@ -413,15 +442,8 @@ def run_on_hardware(args, motors: list, plan: list, route_joint1: float, csv_pat
               + "  ".join(f"{j[-1]}:{t:+5.2f}" for j, t in zip(JOINTS, tau)) + "  N·m")
 
     try:
-        for attempt in range(1, 4):  # one-shot registration can miss a late reply
-            try:
-                node.call("add", AddDevices.Request(device_ids=ids), f"add_mds (attempt {attempt})")
-                break
-            except Abort as exc:
-                if attempt == 3:
-                    raise
-                print(f"  {exc}; retrying in 1 s")
-                node.spin_for(1.0)
+        register_drives(lambda wanted: node.add(AddDevices.Request(device_ids=wanted)), ids,
+                        pause=lambda: node.spin_for(0.5))
         deadline = time.monotonic() + 5.0
         while not node.fresh() and time.monotonic() < deadline:
             rclpy.spin_once(node, timeout_sec=0.05)

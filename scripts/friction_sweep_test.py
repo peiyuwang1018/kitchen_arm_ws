@@ -381,6 +381,16 @@ def run_on_hardware(args, cfg: dict, joints: list, csv_path: Path) -> tuple:
             now = time.monotonic()
             return all(now - seen <= gh.FEEDBACK_TIMEOUT for seen in self.seen)
 
+        def add(self, request, timeout=15.0):
+            client = self.clients_["add"]
+            if not client.wait_for_service(timeout_sec=timeout):
+                raise gh.Abort("add_mds: service not available")
+            future = client.call_async(request)
+            rclpy.spin_until_future_complete(self, future, timeout_sec=timeout)
+            if not future.done() or future.result() is None:
+                return [False] * len(request.device_ids)
+            return list(getattr(future.result(), "success", [True] * len(request.device_ids)))
+
         def call(self, name, request, label, timeout=15.0):
             client = self.clients_[name]
             if not client.wait_for_service(timeout_sec=timeout):
@@ -481,15 +491,8 @@ def run_on_hardware(args, cfg: dict, joints: list, csv_path: Path) -> tuple:
         return end
 
     try:
-        for attempt in range(1, 4):
-            try:
-                node.call("add", AddDevices.Request(device_ids=ids), f"add_mds (attempt {attempt})")
-                break
-            except gh.Abort as exc:
-                if attempt == 3:
-                    raise
-                print(f"  {exc}; retrying in 1 s")
-                node.spin_for(1.0)
+        gh.register_drives(lambda wanted: node.add(AddDevices.Request(device_ids=wanted)), ids,
+                           pause=lambda: node.spin_for(0.5))
         deadline = time.monotonic() + 5.0
         while not node.fresh() and time.monotonic() < deadline:
             rclpy.spin_once(node, timeout_sec=0.05)

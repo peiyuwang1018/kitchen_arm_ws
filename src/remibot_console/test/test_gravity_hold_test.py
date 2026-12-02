@@ -125,5 +125,25 @@ class DryRunTest(unittest.TestCase):
         self.assertNotIn("rclpy", sys.modules)
 
 
+class RegisterTest(unittest.TestCase):
+    def test_asks_again_only_for_missing_drives(self):
+        asked = []
+        answers = iter([[True, True, False, True, False], [False, True], [True]])
+
+        def add(ids):
+            asked.append(list(ids))
+            return next(answers)
+
+        with redirect_stdout(io.StringIO()):
+            used = gh.register_drives(add, [1, 2, 3, 4, 5])
+        self.assertEqual(used, 3)
+        self.assertEqual(asked, [[1, 2, 3, 4, 5], [3, 5], [3]])
+
+    def test_gives_up_after_the_attempt_limit(self):
+        with redirect_stdout(io.StringIO()), self.assertRaises(gh.Abort) as ctx:
+            gh.register_drives(lambda ids: [i != 4 for i in ids], [1, 2, 3, 4, 5], attempts=4)
+        self.assertIn("[4]", str(ctx.exception))
+
+
 if __name__ == "__main__":
     unittest.main()
