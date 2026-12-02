@@ -31,5 +31,14 @@ drag:                          # stage B: no spring, gravity + part of the frict
   damping: [1.0, 2.0, 1.2, 0.3, 0.1]   # terminal speed = (hand torque - leftover friction) / damping
   friction_fraction: 0.5       # start low; raise towards 0.8 if dragging feels sticky
   seconds: 60.0                # ends earlier with Enter
-  box: [0.3, 0.4, 0.4, 0.5, 1.0]   # allowed distance from pose per joint
+  # Allowed joint ranges while dragging (rad); leaving one catches the arm.
+  # J3 must stay >= 0.20: below that the forearm approaches the upper arm
+  # (URDF meshes: 34 mm at 0.20, 10 mm at 0.05, 1 mm at 0). Same J1 range as the
+  # friction sweep. Widen only after checking with sweep_collision_check.py.
+  range:
+    - [1.567, 2.167]
+    - [0.25, 0.85]
+    - [0.20, 0.90]
+    - [-0.30, 0.40]
+    - [-1.0, 1.0]
   max_speed: 0.8               # above this the arm is caught and held

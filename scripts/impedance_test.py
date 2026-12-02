@@ -97,7 +97,14 @@ def load_config(path: Path = CONFIG_FILE) -> dict:
         raise ValueError("phase_seconds must be at least 4 s and the last 4 s whole dither periods")
     out["drag"] = {"K": five(drag["stiffness"], "drag.stiffness"), "D": five(drag["damping"], "drag.damping"),
                    "alpha": float(drag["friction_fraction"]), "seconds": float(drag["seconds"]),
-                   "box": five(drag["box"], "drag.box"), "max_speed": float(drag["max_speed"])}
+                   "range": [(float(lo), float(hi)) for lo, hi in drag["range"]],
+                   "max_speed": float(drag["max_speed"])}
+    if len(out["drag"]["range"]) != 5:
+        raise ValueError("drag.range needs five [low, high] pairs")
+    for k, (lo, hi) in enumerate(out["drag"]["range"]):
+        limit_lo, limit_hi = gh.LIMITS[k]
+        if not (limit_lo <= lo < hi <= limit_hi and lo <= pose[k] <= hi):
+            raise ValueError(f"drag.range of {JOINTS[k]} must contain the pose and lie inside {gh.LIMITS[k]}")
     if not 0.0 <= out["drag"]["alpha"] <= 1.0:
         raise ValueError("friction_fraction must lie in 0..1; above 1 the arm accelerates by itself")
     if out["eps"] <= 0:
@@ -156,10 +163,10 @@ def clamp(values, limits) -> list:
     return [max(-l, min(l, v)) for v, l in zip(values, limits)]
 
 
-def outside_box(q, pose, box) -> int:
-    """Index of the first joint farther than its box from the pose, or -1."""
-    for k, (a, b, w) in enumerate(zip(q, pose, box)):
-        if abs(a - b) > w:
+def outside_range(q, ranges) -> int:
+    """Index of the first joint outside its [low, high] range, or -1."""
+    for k, (a, (lo, hi)) in enumerate(zip(q, ranges)):
+        if not lo <= a <= hi:
             return k
     return -1
 
@@ -491,10 +498,10 @@ def run_on_hardware(args, cfg: dict, model: gm.GravityModel, csv_path: Path, ori
                 if enter_pressed():
                     return None
                 q = list(node.q)
-                k = outside_box(q, pose, drag["box"])
+                k = outside_range(q, drag["range"])
                 fast = max(abs(v) for v in node.dq)
                 if k >= 0 or fast > drag["max_speed"]:
-                    caught["why"] = (f"{JOINTS[k]} left its box ({q[k] - pose[k]:+.2f} rad)" if k >= 0
+                    caught["why"] = (f"{JOINTS[k]} left its range {drag['range'][k]} at {q[k]:+.3f} rad" if k >= 0
                                      else f"speed {fast:.2f} rad/s above {drag['max_speed']}")
                     return None
                 ff = [a + b for a, b in zip(g_hat(q), friction_ff(node.dq, cfg["friction"], cfg["eps"], drag["alpha"]))]
@@ -591,8 +598,10 @@ def main(argv=None) -> int:
     print("  drive kp  " + " ".join(f"{v:7.2f}" for v in kp) + "  (actuator side, hold)")
     print("  drive kd  " + " ".join(f"{v:7.2f}" for v in kd))
     print("  max out   " + " ".join(f"{v:7.2f}" for v in limit))
-    print(f"  drag: damping {cfg['drag']['D']}, friction {cfg['drag']['alpha']:.0%} of {cfg['friction']}, "
-          f"box {cfg['drag']['box']} rad, max speed {cfg['drag']['max_speed']} rad/s")
+    print(f"  drag: free joints {[j for j, k in zip(JOINTS, cfg['drag']['K']) if k == 0]}, damping {cfg['drag']['D']}, "
+          f"friction {cfg['drag']['alpha']:.0%} of {cfg['friction']}")
+    print("  drag ranges " + "  ".join(f"{j} {lo:+.2f}..{hi:+.2f}" for j, (lo, hi) in zip(JOINTS, cfg["drag"]["range"]))
+          + f", max speed {cfg['drag']['max_speed']} rad/s")
     if args.dry_run:
         return 0
 

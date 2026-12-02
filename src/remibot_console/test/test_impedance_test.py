@@ -65,10 +65,14 @@ class HelperTest(unittest.TestCase):
         self.assertAlmostEqual(ff[2], 0.5, places=6)
         self.assertAlmostEqual(ff[3], -0.5, places=6)
 
-    def test_box_and_clamp(self):
-        pose = (0, 0, 0, 0, 0)
-        self.assertEqual(it.outside_box((0.1, 0, 0, 0, 0), pose, [0.2] * 5), -1)
-        self.assertEqual(it.outside_box((0, 0, 0.3, 0, 0), pose, [0.2] * 5), 2)
+    def test_range_and_clamp(self):
+        ranges = [(-0.2, 0.2)] * 5
+        self.assertEqual(it.outside_range((0.1, 0, 0, 0, 0), ranges), -1)
+        self.assertEqual(it.outside_range((0, 0, 0.3, 0, 0), ranges), 2)
+        self.assertEqual(it.outside_range((0, -0.3, 0, 0, 0), ranges), 1)
+
+    def test_default_drag_range_keeps_the_forearm_clear_of_the_upper_arm(self):
+        self.assertGreaterEqual(it.load_config()["drag"]["range"][2][0], 0.2)
         self.assertEqual(it.clamp([5, -5, 1], [2, 2, 2]), [2, -2, 1])
 
     def test_dither_returns_to_pose_after_whole_periods(self):
