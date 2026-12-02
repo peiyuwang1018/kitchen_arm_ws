@@ -266,7 +266,7 @@
         "2026-12-12"
       ],
       "branch": "feat/gravity-compensation",
-      "status": "active",
+      "status": "done",
       "detail": [
         "On feat/gravity-compensation: explain the measured holding torque with the model (J2 held 2.1–2.4 N·m at prep against 0.61 N·m before the phase-wire repair; measure again), then add gravity feedforward. Ends with an hw-… tag.",
         "在 feat/gravity-compensation 上进行：用模型解释实测保持力矩（相线修复前 J2 在 prep 保持 2.1–2.4 N·m，模型 0.61 N·m，需要重测），再加入重力前馈。以 hw-… 标签结束。"
@@ -308,7 +308,7 @@
       ],
       "dates": null,
       "branch": "feat/gravity-compensation",
-      "status": "active",
+      "status": "done",
       "detail": [
         "One command: scripts/friction_sweep_test.sh (settings in scripts/friction_sweep.yaml). Each joint sweeps up and down around the turned prep pose at 0.05–0.3 rad/s; (up − down)/2 gives friction without the model, fitted as F_c + F_v·v for the mean and per direction; the first 0.1 rad after each reversal is left out, and the travel there is reported as compliance plus backlash. Smooth the sign at zero speed (tanh) before using it as feedforward.",
         "一键：scripts/friction_sweep_test.sh（设置在 scripts/friction_sweep.yaml）。每个关节在转过 J1 的 prep 附近以 0.05–0.3 rad/s 上下扫描；(上行 − 下行)/2 不依赖模型地给出摩擦，按 F_c + F_v·v 对平均值和每个方向拟合；每次反向后的前 0.1 rad 不参与拟合，这段行程作为柔性加间隙报告。作为前馈使用前，零速附近的符号函数要平滑处理（tanh）。"
@@ -330,11 +330,11 @@
         "friction5"
       ],
       "dates": null,
-      "branch": null,
-      "status": "planned",
+      "branch": "feat/impedance-control",
+      "status": "active",
       "detail": [
-        "On feat/impedance-control: MD IMPEDANCE mode with gravity and friction torque as feedforward. Hardware checks: drag teaching with zero stiffness (the arm floats and moves freely by hand), then a compliant pose hold. Cross-check the gravity torque against Pinocchio. Ends with an hw-… tag.",
-        "在 feat/impedance-control 上进行：MD 驱动的 IMPEDANCE 模式，以重力和摩擦力矩作为前馈。实机检查：先在零刚度下做拖动示教（机械臂悬停、可以用手自由拖动），再做柔顺的姿态保持。用 Pinocchio 交叉核对重力力矩。以 hw-… 标签结束。"
+        "One command: scripts/impedance_test.sh on feat/impedance-control (settings in scripts/impedance_test.yaml). Stage A holds the turned prep pose in IMPEDANCE with a stiff spring and a slow ±0.05 rad dither, gravity feedforward on, off, on; the mean spring torque gives the true gravity and the remaining model error with friction averaged out. Stage B is drag teaching: K = 0, feedforward = model gravity (URDF + 0.4 kg on link3) + 50 % of the Coulomb friction, damping 1–2 N·m·s/rad; leaving a box around the pose or exceeding 0.8 rad/s catches the arm. Ends with an hw-… tag.",
+        "一键：feat/impedance-control 上的 scripts/impedance_test.sh（设置在 scripts/impedance_test.yaml）。阶段 A：在转过 J1 的 prep 处以 IMPEDANCE 模式加硬弹簧和 ±0.05 rad 的慢速往复，重力前馈依次开、关、开；弹簧力矩的平均值给出真实重力和剩余模型误差，摩擦被平均掉。阶段 B 为拖动示教：K = 0，前馈 = 模型重力（URDF + link3 上 0.4 kg）+ 50% 库仑摩擦，阻尼 1–2 N·m·s/rad；离开姿态附近的范围或速度超过 0.8 rad/s 时机械臂被接住。以 hw-… 标签结束。"
       ]
     },
     {
@@ -401,6 +401,28 @@
       "detail": [
         "After v1.0-5dof, on main: match joint order, limits and calibration to the six-axis hardware, then verify the recordings.",
         "v1.0-5dof 之后在 main 上进行：按六轴硬件核对关节顺序、限位和标定，再检查录制结果。"
+      ]
+    },
+    {
+      "id": "calib-tool",
+      "lane": 3,
+      "phase": 1,
+      "title": [
+        "One calibration script for the six-axis arm",
+        "六轴统一标定脚本"
+      ],
+      "owners": [
+        "P"
+      ],
+      "depends": [
+        "six-sw"
+      ],
+      "dates": null,
+      "branch": null,
+      "status": "planned",
+      "detail": [
+        "Proposed by Peiyu on 2 Dec: merge today's bench tests (holding test, friction sweep, MoveIt preview, impedance check) into one tool with shared startup and safety, so it can be rerun after the gripper is mounted and after the six-axis rebuild. Deferred because the five-axis code will be replaced.",
+        "Peiyu 12 月 2 日提出：把今天的台架测试（保持测试、摩擦扫描、MoveIt 预演、阻抗检查）合并为一个工具，共用启动和安全逻辑，以便装上夹爪和改成六轴后重新运行。由于五轴代码将被替换，暂时推迟。"
       ]
     },
     {
@@ -645,6 +667,17 @@
     }
   ],
   "log": [
+    {
+      "date": "2026-12-02",
+      "title": [
+        "Impedance test written: feedforward check and drag teaching",
+        "阻抗测试脚本完成：前馈检查与拖动示教"
+      ],
+      "note": [
+        "Friction identification is complete for J1–J4, so work moved to feat/impedance-control. scripts/impedance_test.sh (f248e73) first checks the gravity feedforward with a stiff spring and a slow dither (feedforward on/off/on), then floats the arm for drag teaching with K = 0, gravity plus 50 % Coulomb friction and damping, catching it outside a box or above 0.8 rad/s. The gravity model uses the 0.4 kg link3 point mass, which predicts the holding test within about 0.1 N·m. A simulation with a heavier true payload (0.5 kg), stiction and the drive's impedance law recovered the 1.10 gravity ratio and showed 91–96 % compensation; the first drag damping (0.6) let a gentle push reach 0.8 rad/s, so it was raised to 1–2 N·m·s/rad. Peiyu proposed one unified calibration script; it is planned for the six-axis arm.",
+        "J1–J4 的摩擦辨识已完成，工作转到 feat/impedance-control。scripts/impedance_test.sh（f248e73）先用硬弹簧加慢速往复检查重力前馈（前馈开/关/开），再以 K = 0、重力加 50% 库仑摩擦前馈和阻尼让机械臂浮起进行拖动示教，离开范围或速度超过 0.8 rad/s 时接住。重力模型使用 link3 上 0.4 kg 的质点，它对保持测试的预测误差约 0.1 N·m。在真实负载更重（0.5 kg）、带静摩擦和驱动阻抗律的模拟中，恢复出 1.10 的重力比例，补偿率 91–96%；最初的拖动阻尼（0.6）让轻推就达到 0.8 rad/s，因此提高到 1–2 N·m·s/rad。Peiyu 提议做一个统一的标定脚本，计划在六轴上实现。"
+      ]
+    },
     {
       "date": "2026-12-02",
       "title": [
