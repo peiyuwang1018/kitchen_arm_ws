@@ -670,6 +670,17 @@
     {
       "date": "2026-12-02",
       "title": [
+        "Sixth drag run: J4 tried; J3 scale and J4 range adjusted",
+        "第六次拖动：试了 J4；调整 J3 系数和 J4 范围"
+      ],
+      "note": [
+        "Run 2026-12-02T19-02-06 with the friction deadband and J1–J4 free: stage A 99 % (J2) and 97 % (J3), no abort. The operator turned J4 and was caught at −0.36 rad, 0.06 rad past its −0.30 end. J3 has now read 0.94, 0.97 and 0.92 of the 1.11-scaled model three times in a row, matching the slightly easier lift, so J3's scale is 1.05. The URDF meshes keep the wrist 21 mm from the upper arm at J4 −0.6 with J3 at 0.20 (1 mm at −1.2), so the J4 drag range is −0.50 to 0.90.",
+        "运行 2026-12-02T19-02-06，加了摩擦死区、放开 J1–J4：阶段 A 补偿率 J2 99%、J3 97%，没有中止。操作员转了 J4，在 −0.36 rad（超出 −0.30 端点 0.06 rad）处被接住。J3 连续三次为乘 1.11 后模型的 0.94、0.97、0.92，与\"往上抬稍轻\"一致，因此 J3 系数改为 1.05。按 URDF 网格，J3 在 0.20 时 J4 为 −0.6 手腕离大臂 21 mm（−1.2 时 1 mm），所以 J4 拖动范围改为 −0.50 到 0.90。"
+      ]
+    },
+    {
+      "date": "2026-12-02",
+      "title": [
         "Fifth drag run: J1 freed; friction compensation was jittering at rest",
         "第五次拖动：放开 J1；静止时摩擦补偿在抖动"
       ],
