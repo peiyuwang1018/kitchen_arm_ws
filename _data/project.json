@@ -648,6 +648,17 @@
     {
       "date": "2026-12-02",
       "title": [
+        "First friction sweep on J2: Coulomb friction of about 0.9 N·m",
+        "J2 第一次摩擦扫描：库仑摩擦约 0.9 N·m"
+      ],
+      "note": [
+        "scripts/friction_sweep_test.sh --joints joint2 ran without abort. Mean friction was 0.86–0.96 N·m at 0.05–0.3 rad/s with no speed trend (F_c 0.91 N·m, F_v 0.05 N·m·s/rad), so J2 friction is Coulomb-dominated. Gravity along the sweep was 1.86 × the model, matching the 1.82 predicted by the holding-test fit (1.45 × model + 0.22 N·m). Reversal travel was 0.001 rad: gravity keeps J2's gear teeth on one flank, so its backlash is not crossed. The following all-joint run stopped before enabling because add_mds missed two drives in each of three attempts; registration now requests only the missing drives, up to 10 times (c457d1a).",
+        "scripts/friction_sweep_test.sh --joints joint2 完整运行，没有中止。0.05–0.3 rad/s 下平均摩擦为 0.86–0.96 N·m，不随速度变化（F_c 0.91 N·m，F_v 0.05 N·m·s/rad），所以 J2 以库仑摩擦为主。扫描范围内的重力为模型的 1.86 倍，与保持测试拟合（1.45 × 模型 + 0.22 N·m）推算的 1.82 一致。反向行程 0.001 rad：重力使 J2 的齿面始终压在一侧，不会穿过间隙。随后的全关节运行在使能前停止，因为 add_mds 三次尝试每次都漏掉两个驱动；现在注册只重新请求漏掉的驱动，最多 10 次（c457d1a）。"
+      ]
+    },
+    {
+      "date": "2026-12-02",
+      "title": [
         "Friction sweep script ready; J1 belt re-tensioned",
         "摩擦扫描脚本完成；J1 皮带重新张紧"
       ],

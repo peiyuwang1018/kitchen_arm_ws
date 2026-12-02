@@ -160,6 +160,23 @@ The first line gives a dense gravity curve along the sweep, a second check of th
 
 **Script:** `scripts/friction_sweep_test.sh` on `feat/gravity-compensation`, built like the holding test; settings in `scripts/friction_sweep.yaml`, run time about 5 min. Per joint the report gives friction at each speed, the fit `F_c + F_v·v` for the mean and (using the URDF model) for each direction, the gravity scale over the sweep, and the **reversal travel**: the motor angle after a reversal until the friction has swung 75 % of the way. A stiff joint shows about 0.01 rad; J1's backlash adds to it. Offline tests and a simulated run with known friction (J2 F_c 0.9, F_v 2.0, gravity × 1.3; J1 with 0.06 rad take-up) recovered the values within 0.03 N·m and 0.1 N·m·s/rad. How to run it: [gravity guide, 5.2](../gravity-compensation/#friction-sweep).
 
+### 7.1 First sweep: J2 (2 Dec, 16:47)
+{: #first-sweep}
+
+Run `2026-12-02T16-47-16`, J2 from 0.25 to 0.75 rad, no abort.
+
+| Speed (rad/s) | 0.05 | 0.10 | 0.20 | 0.30 |
+| --- | --- | --- | --- | --- |
+| Friction, mean of both directions (N·m) | 0.96 | 0.86 | 0.90 | 0.94 |
+
+1. **J2 friction is almost pure Coulomb friction, F_c ≈ 0.9 N·m.** It does not grow with speed between 0.05 and 0.3 rad/s (fitted F_v 0.05 N·m·s/rad). The low R² (0.02) only says the line is flat, not that the fit is bad. The value agrees with the 0.6–1.35 N·m band from the holding test.
+2. **Gravity along the sweep was 1.86 × the model.** The holding-test fit (measured ≈ 1.45 × model + 0.22 N·m) predicts 1.82 for this range, so the two tests agree. The ratio grows where the model torque gets small, which points to an offset of about 0.2 N·m besides the scale.
+3. **The per-direction values (1.44 up, 0.47 down) are not real asymmetry.** They subtract the URDF gravity, which is too small here; they become meaningful once the model is corrected.
+4. **Reversal travel 0.001 rad.** Gravity on J2 is larger than its friction, so the gear teeth stay pressed on one flank through the reversal and the gearbox backlash is never crossed. J1, which carries no gravity, is where backlash will show.
+5. At 0.3 rad/s only 3 angle bins overlapped. A wider J2 range would give more points if the cables allow it.
+
+The run for all joints right after it stopped before enabling: `add_mds` missed two of five drives three times in a row, a different pair each time. Registration now asks again only for the missing drives, up to 10 times (commit c457d1a).
+
 ## 8. Plan: compensation and impedance control
 {: #compensation}
 
