@@ -93,7 +93,7 @@ class SummaryTest(unittest.TestCase):
         self.assertGreater(load, 1.0)
         self.assertAlmostEqual(scale, 1.0, places=6)
         self.assertAlmostEqual(band, 0.4, places=6)
-        self.assertTrue(all(gh.judge(r.model, r.mean).startswith("ok") for r in rows))
+        self.assertTrue(all(gh.judge(r.model, r.mean).startswith(("ok", "no gravity load")) for r in rows))
 
     def test_heavier_arm_shows_scale_and_off_verdict(self):
         rows, per_joint = gh.summarize(self.fake_holds(2.0, 0.0), self.model)
@@ -113,6 +113,7 @@ class SummaryTest(unittest.TestCase):
         self.assertEqual(gh.judge(1.0, -0.9), "SIGN")
         self.assertEqual(gh.judge(0.05, 0.1), "ok (small)")
         self.assertEqual(gh.judge(1.0, 1.1), "ok")
+        self.assertEqual(gh.judge(0.0, 0.65), "no gravity load, torque held")
 
 
 class DryRunTest(unittest.TestCase):

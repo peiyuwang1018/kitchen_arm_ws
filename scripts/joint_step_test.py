@@ -229,7 +229,11 @@ def run_ros_test(args, joint: dict, profile_goal: float, csv_path: Path) -> dict
             cmd.target_torque = [0.0]
             self.pub.publish(cmd)
 
-    rclpy.init()
+    try:  # keep Ctrl-C for our own abort handling instead of rclpy shutting down
+        from rclpy.signals import SignalHandlerOptions
+        rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
+    except (ImportError, TypeError):
+        rclpy.init()
     node = Tester()
     result = {"abort": "", "hold_pos": None, "hold_effort": None, "max_abs_effort": 0.0,
               "start": None, "max_pos": None}

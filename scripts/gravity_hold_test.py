@@ -184,6 +184,8 @@ class JointRow:
 
 def judge(model: float, mean: float) -> str:
     tolerance = max(0.3, 0.2 * abs(model))
+    if abs(model) < 1e-3:
+        return "no gravity load" if abs(mean) < 0.3 else "no gravity load, torque held"
     if abs(model) < 0.2 and abs(mean) < 0.3:
         return "ok (small)"
     if model * mean < 0 and abs(model) >= 0.2 and abs(mean) >= 0.2:
@@ -345,7 +347,11 @@ def run_on_hardware(args, motors: list, plan: list, route_joint1: float, csv_pat
             while time.monotonic() < end:
                 rclpy.spin_once(self, timeout_sec=0.01)
 
-    rclpy.init()
+    try:  # keep Ctrl-C for our own abort handling instead of rclpy shutting down
+        from rclpy.signals import SignalHandlerOptions
+        rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
+    except (ImportError, TypeError):
+        rclpy.init()
     node = Tester()
     holds: list = []
     rows: list = []
@@ -407,7 +413,15 @@ def run_on_hardware(args, motors: list, plan: list, route_joint1: float, csv_pat
               + "  ".join(f"{j[-1]}:{t:+5.2f}" for j, t in zip(JOINTS, tau)) + "  N·m")
 
     try:
-        node.call("add", AddDevices.Request(device_ids=ids), "add_mds")
+        for attempt in range(1, 4):  # one-shot registration can miss a late reply
+            try:
+                node.call("add", AddDevices.Request(device_ids=ids), f"add_mds (attempt {attempt})")
+                break
+            except Abort as exc:
+                if attempt == 3:
+                    raise
+                print(f"  {exc}; retrying in 1 s")
+                node.spin_for(1.0)
         deadline = time.monotonic() + 5.0
         while not node.fresh() and time.monotonic() < deadline:
             rclpy.spin_once(node, timeout_sec=0.05)
