@@ -15,7 +15,10 @@ gravity_scale: [1.0, 1.10, 1.11, 1.0, 1.0]
 
 # Coulomb friction from the 2 Dec sweeps; J5 not measured yet.
 friction: [0.51, 0.91, 0.41, 0.08, 0.0]
-friction_eps: 0.05            # rad/s; tanh(v / eps) replaces sign(v)
+friction_eps: 0.03            # rad/s; tanh(v / eps) replaces sign(v). Was 0.05: J2 still
+                              # felt sticky when starting upwards; a smaller eps applies the
+                              # compensation sooner once the joint creeps. Below about 0.02
+                              # velocity noise (±0.01 rad/s) would flip it back and forth.
 
 max_torque: [4.0, 6.0, 4.0, 2.0, 1.5]   # clamp on feedforward and drive output
 
