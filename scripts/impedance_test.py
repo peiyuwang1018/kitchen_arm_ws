@@ -1,0 +1,571 @@
+#!/usr/bin/env python3
+"""First impedance test: gravity feedforward check, then drag teaching.
+
+Usage (through impedance_test.sh, which sources ROS):
+    bash scripts/impedance_test.sh --dry-run      # gains, model torques at the pose; no hardware
+    bash scripts/impedance_test.sh                # stage A, then stage B after a prompt
+    bash scripts/impedance_test.sh --hold-only    # stage A only
+
+Before starting: arm on the home markers, console stopped (bash scripts/stop_kitchen_arm.sh),
+hand on the supply OUTPUT key. The script starts its own md_node.
+
+Sequence
+  0. Zero at home, POSITION_PID, move home -> prep -> J1 turned (the pose in
+     scripts/impedance_test.yaml), as in the friction sweep.
+  A. Enter: switch to IMPEDANCE with a stiff spring at the pose.
+     tau = K (q_t - q) - D v + tau_ff. Five seconds with tau_ff = g_hat(q), five with
+     tau_ff ramped to 0, five with it back on. Without feedforward the spring sags by
+     g/K; with it the remaining error times K is the model error in N·m.
+  B. Enter with a hand on the arm: K = 0, tau_ff = g_hat(q) + alpha F_c tanh(v / eps),
+     some damping. The arm should float and follow the hand. Leaving the box around
+     the pose or moving faster than max_speed catches the arm (stiff hold where it is).
+     Enter (or the time limit) ends the stage.
+  End: POSITION_PID at the current angle, back to the pose, home, Enter to disable.
+
+Safety as in the bench tests: lost feedback, tracking error above --max-error for 1 s,
+or a stall above --abort-effort aborts; the arm is put back into POSITION_PID where it is.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import math
+import select
+import subprocess
+import sys
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+import yaml
+
+SCRIPTS = Path(__file__).resolve().parent
+sys.path.insert(0, str(SCRIPTS))
+
+import gravity_hold_test as gh  # noqa: E402
+import gravity_model as gm  # noqa: E402
+
+CONFIG_FILE = SCRIPTS / "impedance_test.yaml"
+JOINTS = gh.JOINTS
+RATE_HZ = 100.0
+
+
+# --- pure helpers (tested offline) --------------------------------------------
+
+
+def load_config(path: Path = CONFIG_FILE) -> dict:
+    cfg = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+    pose = tuple(float(v) for v in cfg["pose"])
+    if gh.clamp_pose(pose) != pose:
+        raise ValueError("pose is outside the joint limits")
+
+    def five(values, name, minimum=0.0):
+        values = [float(v) for v in values]
+        if len(values) != 5 or any(v < minimum for v in values):
+            raise ValueError(f"{name} needs five values >= {minimum}")
+        return values
+
+    out = {
+        "pose": pose,
+        "payloads": [(str(p[0]), float(p[1]), tuple(float(v) for v in p[2])) for p in cfg.get("payloads") or []],
+        "friction": five(cfg["friction"], "friction"),
+        "eps": float(cfg["friction_eps"]),
+        "max_torque": five(cfg["max_torque"], "max_torque", 0.1),
+    }
+    hold, drag = cfg["hold"], cfg["drag"]
+    out["hold"] = {"K": five(hold["stiffness"], "hold.stiffness"), "D": five(hold["damping"], "hold.damping"),
+                   "dither": five(hold["dither"], "hold.dither"), "hz": float(hold["dither_hz"]),
+                   "phase": float(hold["phase_seconds"]), "ramp": float(hold["ramp_seconds"])}
+    period = 1.0 / out["hold"]["hz"]
+    if out["hold"]["phase"] < 4.0 or abs(round(4.0 / period) * period - 4.0) > 1e-6:
+        raise ValueError("phase_seconds must be at least 4 s and the last 4 s whole dither periods")
+    out["drag"] = {"K": five(drag["stiffness"], "drag.stiffness"), "D": five(drag["damping"], "drag.damping"),
+                   "alpha": float(drag["friction_fraction"]), "seconds": float(drag["seconds"]),
+                   "box": five(drag["box"], "drag.box"), "max_speed": float(drag["max_speed"])}
+    if not 0.0 <= out["drag"]["alpha"] <= 1.0:
+        raise ValueError("friction_fraction must lie in 0..1; above 1 the arm accelerates by itself")
+    if out["eps"] <= 0:
+        raise ValueError("friction_eps must be positive")
+    return out
+
+
+def actuator_gains(motors: list, K, D, max_torque) -> tuple:
+    """Joint-side K, D, torque limit -> actuator-side kp, kd, max_output.
+
+    q_joint = d g q_act and tau_joint = d tau_act / g, so K_act = K g^2 and |tau_act| = g |tau|.
+    """
+    kp = [k * m["g"] ** 2 for k, m in zip(K, motors)]
+    kd = [c * m["g"] ** 2 for c, m in zip(D, motors)]
+    limit = [t * m["g"] for t, m in zip(max_torque, motors)]
+    return kp, kd, limit
+
+
+def to_actuator(motors: list, q=None, tau=None) -> list:
+    if q is not None:
+        return [m["d"] * v / m["g"] for m, v in zip(motors, q)]
+    return [m["d"] * m["g"] * v for m, v in zip(motors, tau)]
+
+
+def friction_ff(v, friction, eps: float, alpha: float) -> list:
+    return [alpha * f * math.tanh(x / eps) for x, f in zip(v, friction)]
+
+
+def clamp(values, limits) -> list:
+    return [max(-l, min(l, v)) for v, l in zip(values, limits)]
+
+
+def outside_box(q, pose, box) -> int:
+    """Index of the first joint farther than its box from the pose, or -1."""
+    for k, (a, b, w) in enumerate(zip(q, pose, box)):
+        if abs(a - b) > w:
+            return k
+    return -1
+
+
+def ramp(t: float, start: float, duration: float, rising: bool) -> float:
+    s = min(1.0, max(0.0, (t - start) / duration)) if duration > 0 else 1.0
+    return s if rising else 1.0 - s
+
+
+def dither_target(pose, amplitude, hz: float, t: float) -> tuple:
+    s = math.sin(2 * math.pi * hz * t)
+    return tuple(p + a * s for p, a in zip(pose, amplitude))
+
+
+def enter_pressed() -> bool:
+    """True once a line arrived on stdin (non-blocking); False on a closed stdin."""
+    try:
+        if select.select([sys.stdin], [], [], 0)[0]:
+            return sys.stdin.readline() != ""
+    except (ValueError, OSError):
+        pass
+    return False
+
+
+@dataclass
+class HoldPhase:
+    name: str
+    ff_scale: float
+    spring: list     # mean K (q_target - q) per joint over whole dither periods
+    model: list      # mean g_hat(q) over the same samples
+
+
+def hold_summary(phases: list) -> list:
+    lines = [f"  {'phase':<9} {'':>7} " + " ".join(f"{j:>8}" for j in JOINTS)]
+    for p in phases:
+        lines.append(f"  {p.name:<9} {'spring':>7} " + " ".join(f"{v:+8.2f}" for v in p.spring))
+    on = [p for p in phases if p.ff_scale > 0.5]
+    off = [p for p in phases if p.ff_scale < 0.5]
+    if on and off:
+        lines.append("")
+        lines.append("  With feedforward off the spring carries the whole gravity load; friction cancels")
+        lines.append("  over the dither. With it on, the spring carries only the model error.")
+        for k, j in enumerate(JOINTS):
+            g_true = sum(p.spring[k] for p in off) / len(off)
+            g_model = sum(p.model[k] for p in off) / len(off)
+            residual = sum(p.spring[k] for p in on) / len(on)
+            if abs(g_true) < 0.15:
+                lines.append(f"  {j}: gravity {g_true:+.2f} N·m, too small to judge")
+                continue
+            ratio = g_true / g_model if abs(g_model) > 1e-3 else math.nan
+            lines.append(f"  {j}: gravity {g_true:+.2f} N·m, model {g_model:+.2f} (measured/model {ratio:.2f}),"
+                         f" left for the spring with feedforward {residual:+.2f} N·m"
+                         f" ({100 * (1 - abs(residual) / abs(g_true)):.0f} % compensated)")
+    return lines
+
+
+# --- hardware -------------------------------------------------------------------
+
+
+def run_on_hardware(args, cfg: dict, model: gm.GravityModel, csv_path: Path) -> tuple:
+    import rclpy
+    from rclpy.node import Node
+    from sensor_msgs.msg import JointState
+    from candle_ros2.msg import ImpedanceCmd, MotionCmd
+    from candle_ros2.srv import AddDevices, Generic, SetMode
+
+    motors = gh.load_motors()
+    ids = [m["id"] for m in motors]
+    index_of = {m["id"]: i for i, m in enumerate(motors)}
+
+    class Bench(Node):
+        def __init__(self):
+            super().__init__("impedance_test")
+            self.q = [math.nan] * 5
+            self.dq = [0.0] * 5
+            self.tau = [math.nan] * 5
+            self.seen = [0.0] * 5
+            self.create_subscription(JointState, "/md/joint_states", self.on_state, 50)
+            self.pub = self.create_publisher(MotionCmd, "/md/motion_command", 10)
+            self.gains_pub = self.create_publisher(ImpedanceCmd, "/md/impedance_command", 10)
+            self.clients_ = {
+                "add": self.create_client(AddDevices, "/md/add_mds"),
+                "zero": self.create_client(Generic, "/md/zero"),
+                "mode": self.create_client(SetMode, "/md/set_mode"),
+                "enable": self.create_client(Generic, "/md/enable"),
+                "disable": self.create_client(Generic, "/md/disable"),
+            }
+
+        def on_state(self, msg):
+            now = time.monotonic()
+            for i, name in enumerate(msg.name):
+                digits = "".join(c for c in str(name) if c.isdigit())
+                if not digits or int(digits) not in index_of:
+                    continue
+                k = index_of[int(digits)]
+                pos = msg.position[i] if i < len(msg.position) else 0.0
+                vel = msg.velocity[i] if i < len(msg.velocity) else 0.0
+                eff = msg.effort[i] if i < len(msg.effort) else math.nan
+                if pos == 0.0 and vel == 0.0 and (eff == 0.0 or math.isnan(eff)):
+                    continue
+                m = motors[k]
+                self.q[k] = m["d"] * m["g"] * pos
+                self.dq[k] = m["d"] * m["g"] * vel
+                self.tau[k] = m["d"] * eff / m["g"]
+                self.seen[k] = now
+
+        def fresh(self) -> bool:
+            now = time.monotonic()
+            return all(now - seen <= gh.FEEDBACK_TIMEOUT for seen in self.seen)
+
+        def add(self, request, timeout=15.0):
+            client = self.clients_["add"]
+            if not client.wait_for_service(timeout_sec=timeout):
+                raise gh.Abort("add_mds: service not available")
+            future = client.call_async(request)
+            rclpy.spin_until_future_complete(self, future, timeout_sec=timeout)
+            if not future.done() or future.result() is None:
+                return [False] * len(request.device_ids)
+            return list(getattr(future.result(), "success", [True] * len(request.device_ids)))
+
+        def call(self, name, request, label, timeout=15.0):
+            client = self.clients_[name]
+            if not client.wait_for_service(timeout_sec=timeout):
+                raise gh.Abort(f"{label}: service not available")
+            future = client.call_async(request)
+            rclpy.spin_until_future_complete(self, future, timeout_sec=timeout)
+            if not future.done() or future.result() is None:
+                raise gh.Abort(f"{label}: no response")
+            success = list(getattr(future.result(), "success", [True]))
+            if not all(success):
+                raise gh.Abort(f"{label}: success={success}")
+            print(f"  {label}: OK")
+
+        def send(self, q_joint, tau_joint=None):
+            cmd = MotionCmd()
+            cmd.device_ids = list(ids)
+            cmd.target_position = [float(v) for v in to_actuator(motors, q=q_joint)]
+            cmd.target_velocity = [0.0] * 5
+            cmd.target_torque = [float(v) for v in to_actuator(motors, tau=tau_joint or [0.0] * 5)]
+            self.pub.publish(cmd)
+
+        def set_gains(self, K, D):
+            kp, kd, limit = actuator_gains(motors, K, D, cfg["max_torque"])
+            msg = ImpedanceCmd()
+            msg.device_ids = list(ids)
+            msg.kp, msg.kd, msg.max_output = [float(v) for v in kp], [float(v) for v in kd], [float(v) for v in limit]
+            for _ in range(3):  # topic without acknowledgement; repeat a few times
+                self.gains_pub.publish(msg)
+                rclpy.spin_once(self, timeout_sec=0.01)
+
+        def spin_for(self, seconds, hold=None, tau=None):
+            end = time.monotonic() + seconds
+            while time.monotonic() < end:
+                rclpy.spin_once(self, timeout_sec=0.01)
+                if hold is not None:
+                    self.send(hold, tau)
+
+    try:
+        from rclpy.signals import SignalHandlerOptions
+        rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
+    except (ImportError, TypeError):
+        rclpy.init()
+    node = Bench()
+    rows: list = []
+    phases: list = []
+    events: list = []
+    enabled = False
+    mode = "IDLE"
+    abort = ""
+    t0 = time.monotonic()
+    state = {"error_since": None, "stall_since": None}
+
+    def g_hat(q) -> list:
+        torques = model.holding_torque_from_lists(list(JOINTS), list(q))
+        return clamp([torques[j] for j in JOINTS], cfg["max_torque"])
+
+    def guard(target, label, check_error=True):
+        if not node.fresh():
+            raise gh.Abort("feedback lost (a drive stopped answering)")
+        now = time.monotonic()
+        error = max(abs(a - b) for a, b in zip(target, node.q))
+        if check_error and error > args.max_error:
+            state["error_since"] = state["error_since"] or now
+            if now - state["error_since"] > 1.0:
+                raise gh.Abort(f"tracking error {error:.2f} rad for 1 s during '{label}'")
+        else:
+            state["error_since"] = None
+        if max(abs(v) for v in node.tau if math.isfinite(v)) > args.abort_effort:
+            state["stall_since"] = state["stall_since"] or now
+            if now - state["stall_since"] > 1.0:
+                raise gh.Abort(f"torque above {args.abort_effort} N·m for 1 s during '{label}'")
+        else:
+            state["stall_since"] = None
+
+    def loop(duration, step, label, check_error=True):
+        """Call step(t) -> (target, tau_ff) at RATE_HZ; step may return None to stop early."""
+        begin = time.monotonic()
+        next_send = begin
+        while True:
+            rclpy.spin_once(node, timeout_sec=0.002)
+            now = time.monotonic()
+            if now < next_send:
+                continue
+            next_send += 1.0 / RATE_HZ
+            t = now - begin
+            out = step(t)
+            if out is None:
+                return
+            target, tau_ff = out
+            guard(target, label, check_error)
+            node.send(target, tau_ff)
+            rows.append([round(now - t0, 3), label, mode, *target, *node.q, *node.dq, *node.tau, *tau_ff])
+            if t >= duration:
+                return
+
+    def move(current, goal, label):
+        duration = gh.move_duration(current, goal, args.speed)
+        loop(duration, lambda t: (gh.blend(current, goal, t, duration), [0.0] * 5), label)
+        return tuple(goal)
+
+    def set_mode(name):
+        nonlocal mode
+        node.call("mode", SetMode.Request(device_ids=ids, mode=[name] * 5), f"set_mode {name}")
+        mode = name
+
+    def back_to_position_pid():
+        """Hold the current angle in POSITION_PID (used at the end and after an abort)."""
+        held = tuple(node.q)
+        for _ in range(5):
+            node.send(held)
+            node.spin_for(0.01)
+        set_mode("POSITION_PID")
+        node.spin_for(0.3, hold=held)
+        return held
+
+    try:
+        gh.register_drives(lambda wanted: node.add(AddDevices.Request(device_ids=wanted)), ids,
+                           pause=lambda: node.spin_for(0.5))
+        deadline = time.monotonic() + 5.0
+        while not node.fresh() and time.monotonic() < deadline:
+            rclpy.spin_once(node, timeout_sec=0.05)
+        if not node.fresh():
+            raise gh.Abort("not all drives answer; check them with can_watch.sh")
+        print(f"=== checking that the arm is still for {gh.SETTLE_STILL_SEC:.0f} s")
+        baseline = list(node.q)
+        node.spin_for(gh.SETTLE_STILL_SEC)
+        if max(abs(a - b) for a, b in zip(node.q, baseline)) > gh.SETTLE_STILL_LIMIT:
+            raise gh.Abort("the arm moved while it should rest; support it and retry")
+        input("\n  The arm must rest on the HOME markers. Path clear, hand on the supply?\n"
+              "  Press Enter to zero at home and enable (Ctrl-C to cancel) ")
+        node.call("zero", Generic.Request(device_ids=ids), "zero at home")
+        set_mode("POSITION_PID")
+        for _ in range(30):
+            node.send(gh.HOME)
+            node.spin_for(0.01)
+        node.call("enable", Generic.Request(device_ids=ids), "enable")
+        enabled = True
+        node.spin_for(0.5, hold=gh.HOME)
+        if max(abs(v) for v in node.q) > 0.05:
+            raise gh.Abort(f"after zeroing the joints read {[round(v, 3) for v in node.q]}, not 0")
+
+        pose = cfg["pose"]
+        current = move(gh.HOME, gh.PREP, "prep")
+        current = move(current, gh.with_joint1(gh.PREP, pose[0]), "prep_turned")
+        current = move(current, pose, "pose")
+        node.spin_for(1.0, hold=current)
+
+        # --- stage A ---------------------------------------------------------
+        hold = cfg["hold"]
+        print(f"\n=== stage A: stiff spring K = {hold['K']} N·m/rad at the pose, feedforward on/off/on")
+        input("  Press Enter to switch to IMPEDANCE (Ctrl-C to skip to the return) ")
+        node.set_gains(hold["K"], hold["D"])
+        target = tuple(node.q)
+        g0 = g_hat(target)
+        for _ in range(5):
+            node.send(target, g0)
+            node.spin_for(0.01)
+        set_mode("IMPEDANCE")
+        node.set_gains(hold["K"], hold["D"])
+        events.append("switched to IMPEDANCE")
+        plan = [("ff on", 1.0, None), ("ramp off", None, False), ("ff off", 0.0, None),
+                ("ramp on", None, True), ("ff on 2", 1.0, None)]
+        clock = {"t": 0.0}  # dither runs continuously across phases
+        for name, scale, rising in plan:
+            duration = hold["ramp"] if scale is None else hold["phase"]
+            samples = []
+            start = clock["t"]
+
+            def step(t, scale=scale, rising=rising, samples=samples, duration=duration, start=start):
+                s = scale if scale is not None else ramp(t, 0.0, duration, rising)
+                tgt = dither_target(target, hold["dither"], hold["hz"], start + t)
+                model_now = g_hat(node.q)
+                if scale is not None and duration - 4.0 <= t < duration:
+                    samples.append(([k * (a - b) for k, a, b in zip(hold["K"], tgt, node.q)], model_now))
+                return tgt, [s * v for v in model_now]
+
+            print(f"  {name} ({duration:.0f} s)")
+            loop(duration, step, f"A {name}")
+            clock["t"] = start + duration
+            if samples:
+                spring = [sum(s[k] for s, _ in samples) / len(samples) for k in range(5)]
+                modeled = [sum(m[k] for _, m in samples) / len(samples) for k in range(5)]
+                phases.append(HoldPhase(name, scale, spring, modeled))
+
+        # --- stage B ---------------------------------------------------------
+        if not args.hold_only:
+            drag = cfg["drag"]
+            print(f"\n=== stage B: drag teaching, K = 0, damping {drag['D']}, "
+                  f"friction feedforward {drag['alpha']:.0%} of F_c")
+            input("  Put one hand on the forearm, then press Enter. Press Enter again to stop. ")
+            node.set_gains(drag["K"], drag["D"])
+            events.append("drag started")
+            caught = {"why": ""}
+
+            def drag_step(t):
+                if enter_pressed():
+                    return None
+                q = list(node.q)
+                k = outside_box(q, pose, drag["box"])
+                fast = max(abs(v) for v in node.dq)
+                if k >= 0 or fast > drag["max_speed"]:
+                    caught["why"] = (f"{JOINTS[k]} left its box ({q[k] - pose[k]:+.2f} rad)" if k >= 0
+                                     else f"speed {fast:.2f} rad/s above {drag['max_speed']}")
+                    return None
+                ff = [a + b for a, b in zip(g_hat(q), friction_ff(node.dq, cfg["friction"], cfg["eps"], drag["alpha"]))]
+                return tuple(q), clamp(ff, cfg["max_torque"])
+
+            loop(drag["seconds"], drag_step, "B drag", check_error=False)
+            caught_at = tuple(node.q)
+            node.set_gains(hold["K"], hold["D"])
+            node.spin_for(0.5, hold=caught_at, tau=g_hat(caught_at))
+            if caught["why"]:
+                print(f"  CAUGHT: {caught['why']}; holding with the stiff spring")
+                events.append(f"drag caught: {caught['why']}")
+            else:
+                events.append("drag ended")
+            moved = [b - a for a, b in zip(pose, caught_at)]
+            print("  drag ended at offset " + " ".join(f"{v:+.2f}" for v in moved) + " rad from the pose")
+
+        held = back_to_position_pid()
+        current = move(held, pose, "back to pose")
+        for step in gh.return_route(pose[0]):
+            print(f"  -> {step.label}")
+            current = move(current, step.target, step.label)
+    except KeyboardInterrupt:
+        abort = "Ctrl-C"
+    except gh.Abort as exc:
+        abort = str(exc)
+
+    if abort and enabled:
+        print(f"\n  ABORT: {abort}")
+        if node.fresh():
+            try:
+                held = back_to_position_pid() if mode != "POSITION_PID" else tuple(node.q)
+                node.spin_for(0.2, hold=held)
+                input("  The arm is held in POSITION_PID where it is. Press Enter to return home slowly,\n"
+                      "  or Ctrl-C to disable now (support the arm first!) ")
+                current = held
+                for step in [gh.Step("move", gh.with_joint1(gh.PREP, held[0]), "prep_turned")] + gh.return_route(held[0])[1:]:
+                    print(f"  -> {step.label}")
+                    current = move(current, step.target, step.label)
+            except (KeyboardInterrupt, gh.Abort) as exc:
+                print(f"  not returning ({exc or 'Ctrl-C'})")
+    if enabled:
+        try:
+            input("\n  Press Enter to disable the drives (the arm may settle slightly) ")
+        except KeyboardInterrupt:
+            pass
+        try:
+            node.call("disable", Generic.Request(device_ids=ids), "disable", timeout=3.0)
+        except Exception as exc:
+            print(f"  disable failed ({exc}); stopping md_node")
+    elif abort:
+        print(f"\n  STOPPED before enabling: {abort}")
+
+    with csv_path.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(["t_s", "label", "mode"] + [f"target_{j}" for j in JOINTS] + [f"q_{j}" for j in JOINTS]
+                        + [f"dq_{j}" for j in JOINTS] + [f"tau_{j}_Nm" for j in JOINTS]
+                        + [f"ff_{j}_Nm" for j in JOINTS])
+        writer.writerows(rows)
+    node.destroy_node()
+    rclpy.shutdown()
+    return phases, events, abort
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description="Impedance test: gravity feedforward check and drag teaching")
+    parser.add_argument("--config", type=Path, default=CONFIG_FILE)
+    parser.add_argument("--hold-only", action="store_true", help="stage A only, no drag teaching")
+    parser.add_argument("--speed", type=float, default=0.2, help="peak speed of positioning moves (rad/s)")
+    parser.add_argument("--max-error", type=float, default=0.3, help="abort if tracking error exceeds this for 1 s (rad)")
+    parser.add_argument("--abort-effort", type=float, default=8.0, help="abort on torque above this for 1 s (N·m)")
+    parser.add_argument("--dry-run", action="store_true", help="print gains and model torques, no hardware")
+    args = parser.parse_args(argv)
+
+    cfg = load_config(args.config)
+    model = gm.GravityModel.from_urdf(payloads=cfg["payloads"])
+    plain = gm.GravityModel.from_urdf()
+    motors = gh.load_motors()
+    g_pose = model.holding_torque_from_lists(list(JOINTS), list(cfg["pose"]))
+    g_plain = plain.holding_torque_from_lists(list(JOINTS), list(cfg["pose"]))
+    print("=== impedance test plan (joint side)")
+    print("  pose      " + " ".join(f"{v:+7.3f}" for v in cfg["pose"]))
+    print("  g_hat     " + " ".join(f"{g_pose[j]:+7.2f}" for j in JOINTS) + "  N·m (with payloads)")
+    print("  URDF only " + " ".join(f"{g_plain[j]:+7.2f}" for j in JOINTS) + "  N·m")
+    print(f"  stage A: target swings ±{cfg['hold']['dither']} rad at {cfg['hold']['hz']} Hz around the pose")
+    print("  sag at K  " + " ".join(f"{1000 * g_pose[j] / k if k else 0:+7.1f}" for j, k in zip(JOINTS, cfg["hold"]["K"]))
+          + "  mrad without feedforward (stage A)")
+    kp, kd, limit = actuator_gains(motors, cfg["hold"]["K"], cfg["hold"]["D"], cfg["max_torque"])
+    print("  drive kp  " + " ".join(f"{v:7.2f}" for v in kp) + "  (actuator side, hold)")
+    print("  drive kd  " + " ".join(f"{v:7.2f}" for v in kd))
+    print("  max out   " + " ".join(f"{v:7.2f}" for v in limit))
+    print(f"  drag: damping {cfg['drag']['D']}, friction {cfg['drag']['alpha']:.0%} of {cfg['friction']}, "
+          f"box {cfg['drag']['box']} rad, max speed {cfg['drag']['max_speed']} rad/s")
+    if args.dry_run:
+        return 0
+
+    gh.OUT_DIR.mkdir(parents=True, exist_ok=True)
+    stamp = time.strftime("%Y-%m-%dT%H-%M-%S")
+    base = gh.OUT_DIR / f"{stamp}_impedance"
+    csv_path, report_path, log_path = (base.with_suffix(".csv"), base.with_suffix(".txt"),
+                                       base.with_name(base.name + "_md_node.log"))
+    gh.kill_leftovers()
+    print("=== clearing latched drive warnings")
+    for m in motors:
+        subprocess.run(["candletool", "md", "-i", str(m["id"]), "clear"], check=False,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    print("=== starting md_node")
+    proc = gh.start_md_node(log_path)
+    try:
+        phases, events, abort = run_on_hardware(args, cfg, model, csv_path)
+    finally:
+        gh.stop_md_node(proc)
+        gh.kill_leftovers()
+
+    report = [f"impedance test {stamp}", f"config: {args.config}", f"abort: {abort or 'none'}",
+              "events: " + ("; ".join(events) or "none"), "", "stage A (mean over the last 3 s of each phase)"]
+    report += hold_summary(phases) if phases else ["  not reached"]
+    report += ["", f"csv: {csv_path}", f"md_node log: {log_path}"]
+    report_path.write_text("\n".join(report) + "\n", encoding="utf-8")
+    print("\n=== RESULT")
+    for line in report:
+        print("  " + line)
+    print(f"  report: {report_path}")
+    return 0 if not abort else 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

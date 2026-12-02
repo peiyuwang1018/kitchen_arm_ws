@@ -1,0 +1,94 @@
+"""Offline tests for scripts/impedance_test.py (no ROS needed)."""
+
+import io
+import math
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+
+SCRIPTS = Path(__file__).resolve().parents[3] / "scripts"
+sys.path.insert(0, str(SCRIPTS))
+
+import gravity_hold_test as gh  # noqa: E402
+import impedance_test as it  # noqa: E402
+
+
+class ConfigTest(unittest.TestCase):
+    def test_default_config_is_valid(self):
+        cfg = it.load_config()
+        self.assertEqual(cfg["pose"][1:4], gh.PREP[1:4])
+        self.assertTrue(0 <= cfg["drag"]["alpha"] <= 1)
+        self.assertEqual(cfg["payloads"][0][0], "link3")
+
+    def test_friction_fraction_above_one_is_rejected(self):
+        text = it.CONFIG_FILE.read_text().replace("friction_fraction: 0.5", "friction_fraction: 1.2")
+        with tempfile.NamedTemporaryFile("w", suffix=".yaml", delete=False) as handle:
+            handle.write(text)
+        with self.assertRaises(ValueError):
+            it.load_config(Path(handle.name))
+
+    def test_dry_run_needs_no_hardware(self):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(it.main(["--dry-run"]), 0)
+        self.assertIn("g_hat", out.getvalue())
+
+
+class ConversionTest(unittest.TestCase):
+    def setUp(self):
+        self.motors = gh.load_motors()
+
+    def test_j4_transmission_scales_gains_by_ratio_squared(self):
+        kp, kd, limit = it.actuator_gains(self.motors, [10] * 5, [1] * 5, [2] * 5)
+        self.assertAlmostEqual(kp[3], 10 * 1.5 ** 2)
+        self.assertAlmostEqual(kd[3], 1.5 ** 2)
+        self.assertAlmostEqual(limit[3], 3.0)
+        self.assertEqual(kp[1], 10)
+
+    def test_torque_and_position_round_trip_through_feedback_convention(self):
+        tau_act = it.to_actuator(self.motors, tau=[0.1, 0.2, 0.3, 0.4, 0.5])
+        q_act = it.to_actuator(self.motors, q=[0.1, 0.2, 0.3, 0.4, 0.5])
+        for m, t, q, tj, qj in zip(self.motors, tau_act, q_act, [0.1, 0.2, 0.3, 0.4, 0.5], [0.1, 0.2, 0.3, 0.4, 0.5]):
+            self.assertAlmostEqual(m["d"] * t / m["g"], tj)   # as the feedback is read back
+            self.assertAlmostEqual(m["d"] * m["g"] * q, qj)
+        self.assertAlmostEqual(tau_act[3], -0.6)  # J4: direction -1, ratio 1.5
+
+
+class HelperTest(unittest.TestCase):
+    def test_friction_feedforward_is_smooth_and_bounded(self):
+        ff = it.friction_ff([0.0, 0.01, 1.0, -1.0, 0.0], [1.0] * 5, 0.05, 0.5)
+        self.assertEqual(ff[0], 0.0)
+        self.assertLess(0, ff[1])
+        self.assertLess(ff[1], 0.5)
+        self.assertAlmostEqual(ff[2], 0.5, places=6)
+        self.assertAlmostEqual(ff[3], -0.5, places=6)
+
+    def test_box_and_clamp(self):
+        pose = (0, 0, 0, 0, 0)
+        self.assertEqual(it.outside_box((0.1, 0, 0, 0, 0), pose, [0.2] * 5), -1)
+        self.assertEqual(it.outside_box((0, 0, 0.3, 0, 0), pose, [0.2] * 5), 2)
+        self.assertEqual(it.clamp([5, -5, 1], [2, 2, 2]), [2, -2, 1])
+
+    def test_dither_returns_to_pose_after_whole_periods(self):
+        pose = (1.0, 0.5, 0.4, 0.0, 0.0)
+        after = it.dither_target(pose, [0, 0.05, 0.05, 0.05, 0], 0.25, 4.0)
+        for a, b in zip(after, pose):
+            self.assertAlmostEqual(a, b, places=9)
+        peak = it.dither_target(pose, [0, 0.05, 0.05, 0.05, 0], 0.25, 1.0)
+        self.assertAlmostEqual(peak[1] - pose[1], 0.05)
+
+
+class SummaryTest(unittest.TestCase):
+    def test_reports_gravity_ratio_and_compensation(self):
+        phases = [it.HoldPhase("ff on", 1.0, [0, 0.1, 0.05, 0, 0], [0, 1.0, 0.9, 0.07, 0]),
+                  it.HoldPhase("ff off", 0.0, [0, 1.2, 0.95, 0.07, 0], [0, 1.0, 0.9, 0.07, 0])]
+        text = "\n".join(it.hold_summary(phases))
+        self.assertIn("measured/model 1.20", text)
+        self.assertIn("92 % compensated", text)
+        self.assertIn("joint4: gravity +0.07 N·m, too small", text)
+
+
+if __name__ == "__main__":
+    unittest.main()

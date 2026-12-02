@@ -1,0 +1,33 @@
+# Settings for scripts/impedance_test.sh. All values on the joint side
+# (rad, rad/s, N·m); the script converts them for J4's 1.5 transmission.
+
+pose: [1.867, 0.471, 0.436, 0.035, 0.0]   # prep with J1 turned, same as the friction sweep
+
+# Gravity model: URDF plus the point mass that fitted the 2 Dec holding test
+# (RMS 0.24 -> 0.07 N·m). Remove the entry to test the plain URDF.
+payloads:
+  - [link3, 0.4, [0.04, 0.0, 0.0]]
+
+# Coulomb friction from the 2 Dec sweeps; J5 not measured yet.
+friction: [0.51, 0.91, 0.41, 0.08, 0.0]
+friction_eps: 0.05            # rad/s; tanh(v / eps) replaces sign(v)
+
+max_torque: [4.0, 6.0, 4.0, 2.0, 1.5]   # clamp on feedforward and drive output
+
+hold:                          # stage A: stiff spring, feedforward on / off / on
+  stiffness: [20, 30, 25, 8, 4]
+  damping: [1.0, 1.5, 1.0, 0.3, 0.15]
+  # The target swings slowly around the pose so friction acts in both directions
+  # and averages out, as in the two-sided holding test.
+  dither: [0.0, 0.05, 0.05, 0.05, 0.0]   # amplitude per joint, rad
+  dither_hz: 0.25
+  phase_seconds: 8.0           # whole dither periods; the last 4 s are analysed
+  ramp_seconds: 1.0
+
+drag:                          # stage B: no spring, gravity + part of the friction
+  stiffness: [0, 0, 0, 0, 0]
+  damping: [1.0, 2.0, 1.2, 0.3, 0.1]   # terminal speed = (hand torque - leftover friction) / damping
+  friction_fraction: 0.5       # start low; raise towards 0.8 if dragging feels sticky
+  seconds: 60.0                # ends earlier with Enter
+  box: [0.3, 0.4, 0.4, 0.5, 1.0]   # allowed distance from pose per joint
+  max_speed: 0.8               # above this the arm is caught and held
