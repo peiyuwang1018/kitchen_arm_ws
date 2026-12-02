@@ -670,6 +670,17 @@
     {
       "date": "2026-12-02",
       "title": [
+        "Fourth drag run: J3 ideal, J2 good apart from breakaway",
+        "第四次拖动：J3 理想，J2 除起步外良好"
+      ],
+      "note": [
+        "Run 2026-12-02T18-39-44 with J2 damping 1.5 and 70 % friction compensation: stage A 100 % (J2) and 95 % (J3) compensated. The operator found J3 ideal and J2 now good and smooth, slightly heavier than J3, with some sticking when starting upwards. That is breakaway (static) friction: the compensation tanh(v / eps) is zero at rest and the encoders sit before the gearbox friction, so no command can anticipate a push; the hand has to break the joint loose first. eps lowered from 0.05 to 0.03 rad/s so compensation sets in sooner once the joint creeps; a small torque dither would be the next option if it is still noticeable. J5 stays held and is deferred to the six-axis arm.",
+        "运行 2026-12-02T18-39-44，J2 阻尼 1.5、摩擦补偿 70%：阶段 A 补偿率 J2 100%、J3 95%。操作员觉得 J3 很理想，J2 现在也不错、顺滑，比 J3 稍沉，往上起步时有点粘。这是起步（静）摩擦：补偿项 tanh(v / eps) 在静止时为零，而编码器位于减速器摩擦之前，任何指令都无法预知手的推力，只能靠手先把关节推动。eps 从 0.05 降到 0.03 rad/s，让关节一开始蠕动补偿就更快介入；如果仍然明显，下一步可以加小幅力矩抖动。J5 保持固定，推迟到六轴阶段。"
+      ]
+    },
+    {
+      "date": "2026-12-02",
+      "title": [
         "Third drag run: 97–98 % gravity compensation, J2 dragged over its full range",
         "第三次拖动：重力补偿 97–98%，J2 拖遍整个范围"
       ],
