@@ -670,6 +670,17 @@
     {
       "date": "2026-12-02",
       "title": [
+        "Seventh drag run: J1 and J4 smooth",
+        "第七次拖动：J1、J4 顺滑"
+      ],
+      "note": [
+        "Run 2026-12-02T19-11-48 with J3 scale 1.05 and J4 range −0.50..0.90: stage A 95 % (J2) and 97 % (J3). In 19.5 s the operator turned J1 between 1.28 and 1.83 rad, moved J2 (0.41–0.72), J3 (0.39–0.61) and J4 (−0.43..0.15); he found J1 and J4 smooth. The run ended when J4 reached 0.83 rad/s while being turned back. The wrist is light (0.08 N·m friction, damping 0.3) and its measured speed is noisy, so the speed catch is now per joint with 1.5 rad/s for J4 and J5 (another commit on feat/impedance-control). Next: the same run with a 0.2 N·m torque dither on J2 against breakaway friction.",
+        "运行 2026-12-02T19-11-48，J3 系数 1.05、J4 范围 −0.50..0.90：阶段 A 补偿率 J2 95%、J3 97%。在 19.5 秒内操作员把 J1 在 1.28–1.83 rad 之间转动，同时动了 J2（0.41–0.72）、J3（0.39–0.61）和 J4（−0.43..0.15）；他觉得 J1 和 J4 都很顺。往回转手腕时 J4 达到 0.83 rad/s，运行结束。手腕很轻（摩擦 0.08 N·m、阻尼 0.3），测得的速度噪声也大，因此速度保护改为按关节设置，J4、J5 为 1.5 rad/s。下一步：同样的运行，在 J2 上加 0.2 N·m 的力矩抖动对付起步摩擦。"
+      ]
+    },
+    {
+      "date": "2026-12-02",
+      "title": [
         "Sixth drag run: J4 tried; J3 scale and J4 range adjusted",
         "第六次拖动：试了 J4；调整 J3 系数和 J4 范围"
       ],
