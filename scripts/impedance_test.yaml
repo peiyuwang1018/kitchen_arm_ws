@@ -31,7 +31,9 @@ hold:                          # stage A: stiff spring, feedforward on / off / o
 
 drag:                          # stage B: no spring, gravity + part of the friction
   # 0 = free (follows the hand); > 0 = held by a spring at the angle where drag starts.
-  # First drag: only J2 and J3 free. Free all with [0, 0, 0, 0, 0] once that feels right.
+  # First drag: only J2 and J3 free; next J1 and J4 as well ([0, 0, 0, 0, 4]).
+  # J5 stays held on the five-axis arm: nothing is mounted on its output yet, so
+  # it has no load to compensate and no friction data (deferred to six axes).
   stiffness: [20, 0, 0, 8, 4]
   # terminal speed = (hand torque - leftover friction) / damping. J2 lowered from
   # 2.0 after the 2 Dec drag felt heavy on J2 (0.40 rad/s up, 0.23 down).
