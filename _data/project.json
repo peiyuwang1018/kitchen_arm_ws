@@ -670,6 +670,17 @@
     {
       "date": "2026-12-02",
       "title": [
+        "Torque dither on J2 rejected; drag settings frozen for the five-axis arm",
+        "J2 力矩抖动不采用；五轴拖动参数定稿"
+      ],
+      "note": [
+        "Run 2026-12-02T19-19-00 with a 0.2 N·m, 25 Hz torque dither on J2: stage A 96 % on J2 and J3. The operator found J2 strange and preferred the version without dither. At rest the dither did not move J2 at all (position spread 0.3 mrad, as without it), because 0.2 N·m is well below J2's breakaway friction, and at a 100 Hz command rate a 25 Hz sine is only four steps per period, so it was felt rather than useful. Dither stays in the script, off by default. Settings kept: gravity model URDF + 0.4 kg on link3, scale J2 1.10 and J3 1.05; friction compensation 70 % with eps 0.03 and a 0.02 rad/s deadband; damping 1.0/1.5/1.2/0.3; J1–J4 free, J5 held. Breakaway on J2 remains the main shortcoming; without a joint torque sensor it cannot be anticipated.",
+        "运行 2026-12-02T19-19-00，在 J2 上加 0.2 N·m、25 Hz 的力矩抖动：阶段 A J2、J3 补偿率均为 96%。操作员觉得 J2 手感变怪，倾向不加抖动的版本。静止时抖动完全没让 J2 动起来（位置波动 0.3 mrad，与不加时相同），因为 0.2 N·m 远低于 J2 的起步摩擦；而且在 100 Hz 的指令频率下，25 Hz 正弦每个周期只有四个点，结果只是能被感觉到，却没有作用。抖动保留在脚本中，默认关闭。保留的设置：重力模型为 URDF + link3 上 0.4 kg，系数 J2 1.10、J3 1.05；摩擦补偿 70%，eps 0.03，死区 0.02 rad/s；阻尼 1.0/1.5/1.2/0.3；J1–J4 放开，J5 固定。J2 的起步摩擦仍是主要不足；没有关节力矩传感器就无法提前补偿。"
+      ]
+    },
+    {
+      "date": "2026-12-02",
+      "title": [
         "Seventh drag run: J1 and J4 smooth",
         "第七次拖动：J1、J4 顺滑"
       ],
