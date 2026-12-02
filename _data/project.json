@@ -270,12 +270,12 @@
       ]
     },
     {
-      "id": "impedance5",
+      "id": "friction5",
       "lane": 3,
       "phase": 0,
       "title": [
-        "Impedance control on the five-axis arm",
-        "五轴阻抗控制"
+        "Identify joint friction on the five-axis arm",
+        "辨识五轴关节摩擦"
       ],
       "owners": [
         "P"
@@ -287,8 +287,31 @@
       "branch": null,
       "status": "planned",
       "detail": [
-        "On feat/impedance-control: drive the joints in the MD IMPEDANCE mode with gravity torque feedforward and verify holding and following on hardware. Ends with an hw-… tag.",
-        "在 feat/impedance-control 上进行：用 MD 驱动的 IMPEDANCE 模式加重力力矩前馈，在实机上验证保持和跟随。以 hw-… 标签结束。"
+        "Sweep each joint slowly in both directions at several constant speeds, subtract the model gravity torque from the measured torque and fit Coulomb plus viscous friction (and a low-speed Stribeck term if needed), separately per direction. Smooth the sign at zero speed (tanh) before using it as feedforward.",
+        "让每个关节以几种恒定低速正反向匀速转动，用实测力矩减去模型重力力矩，按方向分别拟合库仑摩擦加黏滞摩擦（必要时加低速 Stribeck 项）。作为前馈使用前，零速附近的符号函数要平滑处理（tanh）。"
+      ]
+    },
+    {
+      "id": "impedance5",
+      "lane": 3,
+      "phase": 0,
+      "title": [
+        "Impedance control on the five-axis arm",
+        "五轴阻抗控制"
+      ],
+      "owners": [
+        "P"
+      ],
+      "depends": [
+        "gravity5",
+        "friction5"
+      ],
+      "dates": null,
+      "branch": null,
+      "status": "planned",
+      "detail": [
+        "On feat/impedance-control: MD IMPEDANCE mode with gravity and friction torque as feedforward. Hardware checks: drag teaching with zero stiffness (the arm floats and moves freely by hand), then a compliant pose hold. Cross-check the gravity torque against Pinocchio. Ends with an hw-… tag.",
+        "在 feat/impedance-control 上进行：MD 驱动的 IMPEDANCE 模式，以重力和摩擦力矩作为前馈。实机检查：先在零刚度下做拖动示教（机械臂悬停、可以用手自由拖动），再做柔顺的姿态保持。用 Pinocchio 交叉核对重力力矩。以 hw-… 标签结束。"
       ]
     },
     {
@@ -599,6 +622,19 @@
     }
   ],
   "log": [
+    {
+      "date": "2026-12-02",
+      "title": [
+        "Gravity and impedance plan: add friction identification and drag teaching",
+        "重力补偿与阻抗控制计划：加入摩擦辨识和拖动示教"
+      ],
+      "note": [
+        "Compared with a public ros2_control + Pinocchio gravity-compensation and drag-teaching demo. Conclusions: our plan already matches its core (URDF gravity torque as feedforward); added an explicit friction identification step (velocity sweeps per joint and direction, Coulomb plus viscous, smoothed sign) because the 36:1 gearboxes make friction large; drag teaching with zero stiffness becomes the first hardware check of the impedance mode; Pinocchio is used to cross-check our own gravity model. Moving to ros2_control is left for the six-axis restructure, not done now. Because the MD drives run the impedance loop internally, our PC only updates slowly varying feedforward torque, so the command-rate jitter reported for host-side loops matters less.",
+        "与一个公开的 ros2_control + Pinocchio 重力补偿与拖动示教演示做了对比。结论：我们的计划已经包含它的核心（由 URDF 计算重力力矩作为前馈）；新增一步明确的摩擦辨识（每个关节按方向做匀速扫描，拟合库仑加黏滞摩擦，零速附近平滑处理），因为 36:1 减速器的摩擦很大；零刚度下的拖动示教作为阻抗模式的第一个实机检查；用 Pinocchio 交叉核对我们自己的重力模型。迁移到 ros2_control 留到六轴重构时再做，现在不做。MD 驱动在内部运行阻抗环，上位机只需更新变化缓慢的前馈力矩，所以对方提到的上位机下发频率导致的抖动，对我们影响较小。"
+      ],
+      "branch": "gh-pages",
+      "url": "/blob/gh-pages/_data/project.json"
+    },
     {
       "date": "2026-12-02",
       "title": [
