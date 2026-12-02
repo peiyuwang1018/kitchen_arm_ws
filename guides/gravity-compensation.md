@@ -153,6 +153,8 @@ The manual procedure below does the same by hand and remains the fallback.
 ### 5.1 First result (2026-12-02)
 {: #first-result}
 
+The full write-up, with the method, a figure and the friction plan, is in the [gravity and friction report](../gravity-report/).
+
 Run `2026-12-02T16-16-57` on the lab PC, all four poses, no abort. Mean of the two approach directions (N·m):
 
 | Pose | J2 model | J2 measured | J3 model | J3 measured | J2 band | J3 band |

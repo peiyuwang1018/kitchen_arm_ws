@@ -1,0 +1,197 @@
+---
+layout: handbook
+lang: en
+translation_key: gravity-report
+title: Gravity and friction report (2 Dec 2026)
+section: Experiments
+nav_order: 18
+permalink: /guides/gravity-report/
+summary: How the gravity model and the two-sided holding test work, what the first hardware run showed, how friction became visible, and the plan for friction identification and impedance control.
+---
+
+## 0. Summary
+{: #summary}
+
+| Item | Result |
+| --- | --- |
+| Question | Does the URDF gravity model predict the torque the arm needs to hold still, and what else is in that torque? |
+| Experiment | `scripts/gravity_hold_test.sh`, run `2026-12-02T16-16-57`, four poses from prep to over_pot, each approached from above and from below |
+| Code | Branch `feat/gravity-compensation`, commits `4e72261` (test) and `c8dd1f8` (Ctrl-C and registration fixes); model in `scripts/gravity_model.py` since `632f518` |
+| Gravity | Shape correct. J2: measured ≈ 1.45 × model + 0.22 N·m (residual < 0.03 N·m). J3 ≈ 1.3 × model |
+| Friction | Static friction of 0.6–1.35 N·m on J2 and about 0.45 N·m on J3, the same size as gravity |
+| Earlier puzzle | “J2 holds 3.6 × the model at prep” was static friction from a single approach direction |
+| Next | Confirm the missing mass, identify friction with velocity sweeps, then impedance mode with gravity and friction feedforward |
+
+## 1. What the drives measure
+{: #measurement}
+
+All five joints run in the MD drives' `POSITION_PID` mode. In a hold, the position and velocity loops raise the motor current until the joint stops moving. The drive reports that output as torque in `/md/joint_states.effort`: q-axis current × motor torque constant × the actuator's internal gear ratio, i.e. on the actuator output. This estimate ignores gearbox efficiency; a commonly quoted accuracy for current-based torque is about 5 %.
+
+`motor_config.yaml` maps actuator values to the URDF joint:
+
+```
+q_actuator  = direction · q_joint / gear_ratio
+tau_joint   = direction · tau_actuator / gear_ratio
+```
+
+Only J4 has an external ratio (1.5) and direction −1. All numbers in this report are joint side.
+
+## 2. The gravity model
+{: #model}
+
+`scripts/gravity_model.py` uses only the Python standard library, so it runs on the lab PC, the Mac and in tests without ROS.
+
+1. **Parse the URDF.** For every link: mass and centre of mass (`<inertial>`); for every joint: parent, child, origin (xyz, rpy) and axis. Fixed joints are folded into their parent.
+2. **Forward kinematics.** For given joint angles it chains the origin transforms and the joint rotations (axis–angle) from `base_link` outwards. That yields each joint's origin `o_j` and axis `z_j`, and each link's centre of mass `c_i`, all in the base frame.
+3. **Holding torque.** Joint *j* carries every link *i* behind it (its subtree). Each such mass pulls with force `m_i · g` at `c_i`, which produces a torque about the joint axis. The motor must supply the opposite torque:
+
+   ```
+   tau_j = − Σ_{i ∈ subtree(j)}  m_i · ( z_j × (c_i − o_j) ) · g        with g = (0, 0, −9.81) m/s²
+   ```
+
+   This is the static part of the robot's equation of motion, `τ = M(q)q̈ + C(q,q̇)q̇ + g(q) + τ_f`, with q̈ = q̇ = 0 and without friction. It equals the gradient of the potential energy, `g(q) = ∂V/∂q`; the offline tests check exactly that with central differences.
+4. **Payloads.** `--payload link:mass:x,y,z` adds a point mass to any link, which section 5 uses to test the missing-mass hypothesis.
+
+The current URDF has 1.53 kg in total (1.30 kg moving). J1 has a vertical axis, so its gravity torque is always 0; J4 and J5 carry little load.
+
+## 3. The two-sided holding test
+{: #method}
+
+### Why one hold is not enough
+
+A gearbox holds a load by friction as well as by the motor. When the joint is at rest, any motor torque inside a band around gravity keeps it still:
+
+```
+g(q) − F_s  ≤  tau_measured  ≤  g(q) + F_s        (F_s: static friction)
+```
+
+Where inside the band the drive ends up depends on how the joint arrived. Coming from **above** (moving in −q), friction opposes the motion and helps the motor, so the joint stops near `g − F_s`. Coming from **below**, it stops near `g + F_s`. One hold therefore measures gravity plus an unknown share of friction.
+
+### What the script does
+
+`scripts/gravity_hold_test.py` approaches every hold pose twice and takes
+
+```
+gravity estimate  = (tau_from_above + tau_from_below) / 2
+friction band     = |tau_from_below − tau_from_above| / 2
+```
+
+The mean is unbiased if friction is symmetric. The band is a lower bound for F_s, because the controller may settle inside the band before reaching its edge.
+
+The run, in order:
+
+1. Starts `md_node`, registers drives 11–15 (up to three attempts), checks for 2 s that the arm rests, and after the operator's Enter zeroes all drives at the home markers, sets `POSITION_PID`, commands 0 and enables. This is the same as `motor_init.py`.
+2. Moves along `scripts/gravity_hold_poses.yaml`: home → prep → turn J1 at prep (the only pose where J1 may turn safely) → reach towards over_pot in three steps. Each move follows a cosine profile, so velocity starts and ends at zero and peaks at 0.2 rad/s.
+3. For each hold pose: move to pose + 0.08 rad on J2–J4, return, wait 2 s, average 3 s; then the same from −0.08 rad.
+4. Returns the same way and disables after a second Enter.
+5. Fits, per joint, `scale = Σ(mean · model) / Σ(model²)` (least squares through the origin) and reports the mean band.
+
+Safety: it aborts on lost feedback (0.3 s), a tracking error above 0.3 rad for 1 s, or a stall above 10 N·m. The arm is then held in place, and the operator chooses between a slow return home and disabling. The pure parts (route, profile, statistics) have 11 offline tests, and a simulated `md_node` ran the whole sequence including an abort.
+
+## 4. Results
+{: #results}
+
+<figure class="report-figure">
+<a href="{{ '/assets/gravity-hold-2026-12-02.svg' | relative_url }}"><img src="{{ '/assets/gravity-hold-2026-12-02.svg' | relative_url }}" width="800" height="350" style="height:auto" alt="Two panels. J2: the URDF model falls from +0.61 to −1.50 N·m across the four poses; measured means follow it from +1.11 to −1.94 N·m, with ranges of 1.2 to 2.7 N·m between the two approaches. J3: model about 0.73 N·m everywhere, measured means about 0.95 N·m, ranges about 0.9 N·m."></a>
+<figcaption>Holding torque per pose. Blue: URDF model. Orange dots: mean of both approach directions. Light bars: from-above to from-below value; half their length is the friction band.</figcaption>
+</figure>
+
+| Pose | J2 model | J2 from above | J2 from below | J2 mean | J2 band | J3 model | J3 mean | J3 band |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| prep_turned | +0.61 | −0.24 | +2.46 | +1.11 | 1.35 | +0.75 | +0.91 | 0.41 |
+| reach_33 | −0.06 | −0.45 | +0.71 | +0.13 | 0.58 | +0.75 | +0.94 | 0.52 |
+| reach_67 | −0.79 | −1.55 | −0.35 | −0.95 | 0.60 | +0.73 | +0.99 | 0.46 |
+| over_pot | −1.50 | −2.75 | −1.14 | −1.94 | 0.80 | +0.70 | +0.96 | 0.44 |
+
+J4 stayed within ±0.1 N·m of its small model value. J5 read 0. J1 read a constant +0.65 N·m in all eight holds (section 6).
+
+## 5. Gravity: what fits and what is missing
+{: #gravity}
+
+**Shape.** A straight line through the four J2 means gives `measured ≈ 1.45 · model + 0.22 N·m` with residuals below 0.03 N·m. The measured torque changes sign where the model does, between prep and reach_33. Joint axes, directions and the arrangement of the masses are therefore right; the magnitude is too small.
+
+**Scale.** J3 is about 1.3 × the model at every pose. Its model torque hardly changes along this route, so its scale and an offset cannot be separated from these four poses.
+
+**Missing-mass hypothesis.** A grid search over one extra point mass (link, mass, position) finds that **0.4 kg on `link3` at x = 0.04 m** brings the RMS error over J2–J4 from 0.24 to 0.07 N·m. Cables, connectors, screws, motor housings and the end piece can easily add that much to the forearm. Two other explanations remain open: a torque scale error in the drives, and the 0.22 N·m offset on J2, for example from cable tension. They are separated by:
+
+- weighing the forearm assembly and comparing it with the URDF masses of `link3` to `link5`;
+- the known-mass test in section 6 of [Evaluate gravity compensation](../gravity-compensation/): a known mass at a known point must change the torque by the model's Δ, independent of the URDF.
+
+Until one of them confirms it, the URDF stays unchanged.
+
+## 6. How the friction became visible
+{: #friction-seen}
+
+Three observations, all in the same run:
+
+1. **The two approaches disagree by far more than noise.** At prep J2 held −0.24 N·m from above and +2.46 N·m from below, at the same commanded angle. Gravity is the same in both holds, so the 2.7 N·m difference can only come from friction (band 1.35 N·m).
+2. **It explains the earlier puzzle.** On 29 Nov J2 held 2.1–2.4 N·m at prep after the move up from home, which is an approach from below. That was gravity plus static friction, not 3.6 × gravity.
+3. **J1 holds torque without gravity load.** J1 turned from 0 to 1.867 and then held a constant +0.65 N·m while the other joints moved. Its axis is vertical, so either the position loop kept the friction from that rotation, or a cable pulls. Approaching 1.867 from the other side separates them: only friction changes sign.
+
+The bands (J2 0.6–1.35 N·m, J3 about 0.45 N·m, J4 about 0.05 N·m) are as large as the gravity torques. Gravity compensation alone will therefore not make the arm feel light.
+
+## 7. Plan: friction identification
+{: #friction-plan}
+
+**Model per joint and direction**
+
+```
+tau_f(v) = F_c · tanh(v / v_ε) + F_v · v  [+ (F_s − F_c) · exp(−(v / v_s)²) · tanh(v / v_ε)]
+```
+
+`F_c` Coulomb friction, `F_v` viscous coefficient, optional Stribeck term for the low-speed rise to `F_s`. `tanh(v / v_ε)` with v_ε ≈ 0.02 rad/s replaces the sign function, so the feedforward does not chatter around zero speed. The parameters are fitted separately for positive and negative motion, because gearboxes are often asymmetric.
+
+**Experiment (one joint at a time, others held)**
+
+1. Hold all joints at prep turned.
+2. Move the tested joint at a constant speed across its range, for example J2 from 0.4 to 1.4 rad, up and back down, at 0.05, 0.1, 0.2 and 0.3 rad/s.
+3. Keep only the constant-speed middle of each pass and record q, q̇ and torque at about 100 Hz.
+
+**Analysis without trusting the model.** At the same angle q and speed v, the up and down passes see the same gravity and opposite friction:
+
+```
+g(q)    ≈ (tau_up(q) + tau_down(q)) / 2
+tau_f(v) ≈ (tau_up(q) − tau_down(q)) / 2
+```
+
+The first line gives a dense gravity curve along the sweep, a second check of the model and of the mass correction. The second line gives friction against speed, from which `F_c` and `F_v` (and `F_s`) are fitted by least squares. Inertia drops out because the speed is constant.
+
+This becomes a second one-command script, `scripts/friction_sweep_test.sh`, built like the holding test. Its report contains the fitted parameters per joint and direction, and the gravity curve.
+
+## 8. Plan: compensation and impedance control
+{: #compensation}
+
+In the MD drives' `IMPEDANCE` mode the drive computes, internally and at a high rate:
+
+```
+tau = K_p · (q_target − q) + K_d · (v_target − v) + tau_ff
+```
+
+The PC only needs to update `tau_ff` (the `target_torque` field in `/md/motion_command`, converted to actuator side with `direction · gear_ratio`) at about 100 Hz:
+
+```
+tau_ff = ĝ(q) + α · tau_f(v_target)        (α ≈ 0.7–0.8 at first)
+```
+
+Gravity changes slowly with q, so 100 Hz updates are enough. Friction feedforward uses the commanded speed and is scaled below 1, so it can never drive the joint by itself.
+
+**Steps on hardware, one joint first (J2), with the others in POSITION_PID:**
+
+1. IMPEDANCE with the current stiffness and `tau_ff` at 50 %, then 100 %: the steady-state error in a hold must shrink.
+2. Lower `K_p` step by step: the joint must stay in place on gravity feedforward alone.
+3. `K_p = 0`, small `K_d`: drag teaching. The joint floats and follows a light push.
+4. Repeat for J3 and J4, then all joints together.
+
+## 9. Next steps
+{: #next}
+
+| Step | Who / where | Done when |
+| --- | --- | --- |
+| Repeat today's run twice | Lab PC | Means and bands agree within about 0.1 N·m |
+| J1 torque | Lab PC | Approach 1.867 from the other side; sign flips → friction, otherwise cable |
+| Missing mass | Weighing or known-mass test | Confirmed or rejected; URDF or payload updated |
+| Friction sweep script | Mac, `feat/gravity-compensation` | Offline tests and a simulated run pass |
+| Friction identification | Lab PC | `F_c`, `F_v` per joint and direction, recorded in this handbook |
+| Impedance with feedforward | New branch `feat/impedance-control` | Drag teaching on J2, then all joints; tag `hw-…` |
+
+Related: [Evaluate gravity compensation](../gravity-compensation/) (procedure and safety), [Actuator control modes](../mab-control-modes/) (POSITION_PID and IMPEDANCE), [project board](../project-board/) (log entry of 2 Dec).
