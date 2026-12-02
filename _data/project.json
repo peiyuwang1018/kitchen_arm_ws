@@ -664,12 +664,12 @@
     {
       "date": "2026-11-30",
       "title": [
-        "J5 stops at 5.97 rad and ignores later commands (open)",
-        "J5 停在 5.97 rad 后不再响应（未解决）"
+        "J5 stops at 5.97 rad and ignores later commands (cause found)",
+        "J5 停在 5.97 rad 后不再响应（已找到原因）"
       ],
       "note": [
-        "In both the 29 and 30 Nov sessions, J5 followed the move to prep (joint5 = 6.283, one full wrist turn) up to about 5.97 rad and then stayed there for the rest of the session with almost no torque, while later goals commanded 0 and −4.5 rad. The drive appears to leave control at that point (suspected position limit or a latched drive error; not yet read out). Planners kept assuming the commanded J5, which most likely made the stir Cartesian path fail on 30 Nov. Change: prep joint5 is now 0 (same tool orientation, no full turn) in add24c8. Next: after a prep move, run candletool md -i 15 info and read its errors and position limits; clear the error before reuse.",
-        "11 月 29 日和 30 日两次运行中，J5 在去 prep 的动作里（joint5 = 6.283，腕部整转一圈）只走到约 5.97 rad，之后整场停在那里，几乎没有力矩，后续目标给 0 或 −4.5 rad 都不动。看起来驱动在这个位置退出了控制（怀疑是位置限位或锁存的驱动错误，尚未读出）。规划器一直以为 J5 在指令位置，11 月 30 日搅拌的笛卡尔路径失败很可能就是因为这个。改动：add24c8 把 prep 的 joint5 改为 0（末端朝向相同，不再整转一圈）。下一步：去过 prep 之后运行 candletool md -i 15 info，读出错误和位置限位；清除错误后再使用。"
+        "In both the 29 and 30 Nov sessions, J5 followed the move to prep (joint5 = 6.283, one full wrist turn) up to about 5.97 rad and then stayed there for the rest of the session with almost no torque, while later goals commanded 0 and −4.5 rad. The drive appears to leave control at that point (suspected position limit or a latched drive error; not yet read out). Planners kept assuming the commanded J5, which most likely made the stir Cartesian path fail on 30 Nov. Change: prep joint5 is now 0 (same tool orientation, no full turn) in add24c8. Next: after a prep move, run candletool md -i 15 info and read its errors and position limits; clear the error before reuse. Cause (2 Dec): scripts/set_hardware_limits.py writes firmware position limits at 95 % of the software limits; for J5 that is 0.95 × 2π = 5.969 rad, exactly where J5 stopped. The old prep target 2π lay beyond the firmware limit, so the drive left control there. With prep joint5 = 0 the limit is no longer reached; still read the J5 error after the next run and clear it if it is latched.",
+        "11 月 29 日和 30 日两次运行中，J5 在去 prep 的动作里（joint5 = 6.283，腕部整转一圈）只走到约 5.97 rad，之后整场停在那里，几乎没有力矩，后续目标给 0 或 −4.5 rad 都不动。看起来驱动在这个位置退出了控制（怀疑是位置限位或锁存的驱动错误，尚未读出）。规划器一直以为 J5 在指令位置，11 月 30 日搅拌的笛卡尔路径失败很可能就是因为这个。改动：add24c8 把 prep 的 joint5 改为 0（末端朝向相同，不再整转一圈）。下一步：去过 prep 之后运行 candletool md -i 15 info，读出错误和位置限位；清除错误后再使用。 原因（12 月 2 日）：scripts/set_hardware_limits.py 把固件位置限位设为软件限位的 95%，J5 的固件上限就是 0.95 × 2π = 5.969 rad，正好是 J5 停住的位置。原来 prep 的目标 2π 超出了固件限位，驱动在那里退出了控制。prep 的 joint5 改为 0 后不会再碰到这个限位；下次运行后仍要读一下 J5 的错误，若有锁存就清除。"
       ],
       "branch": "lab/console-no-lift",
       "url": "/commit/add24c8"
