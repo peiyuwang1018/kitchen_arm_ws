@@ -670,6 +670,17 @@
     {
       "date": "2026-12-02",
       "title": [
+        "Third drag run: 97–98 % gravity compensation, J2 dragged over its full range",
+        "第三次拖动：重力补偿 97–98%，J2 拖遍整个范围"
+      ],
+      "note": [
+        "Run 2026-12-02T18-23-30 with the measured gravity scale: stage A gave 0.96 (J2) and 0.99 (J3) × the scaled model, 97 % and 98 % compensated. In 23 s of dragging the operator moved J3 between 0.29 and 0.72 rad and J2 between 0.21 and 0.91 rad; every time he let go the arm stayed where it was, so the gravity error stays below the 0.46 N·m of uncompensated J2 friction over that range. The drive output matched tau_ff − D·v within 0.1 N·m. J2 felt light upwards (0.40 rad/s on average) and heavier downwards (0.23 rad/s); with damping 2.0 and half of the 0.91 N·m friction left, J2 was the heaviest joint, so damping is now 1.5 and friction compensation 70 %. The CSV cannot show the hand force, so whether some of the up/down difference comes from the model shape away from the pose remains open. The run ended when J2 was lifted 0.06 rad past its upper end (0.85).",
+        "使用实测重力系数的运行 2026-12-02T18-23-30：阶段 A 得到 J2 0.96、J3 0.99（相对于乘系数后的模型），补偿率 97% 和 98%。在 23 秒的拖动中，操作员让 J3 在 0.29–0.72 rad、J2 在 0.21–0.91 rad 之间运动；每次松手机械臂都停在原处，说明在这个范围内重力误差小于 J2 未补偿的 0.46 N·m 摩擦。驱动输出与 tau_ff − D·v 的偏差在 0.1 N·m 以内。J2 往上推很轻（平均 0.40 rad/s），往下推较重（0.23 rad/s）；阻尼 2.0 加上 0.91 N·m 摩擦只补偿一半，J2 是最沉的关节，所以阻尼改为 1.5、摩擦补偿改为 70%。CSV 看不到手的力，因此上下差异是否部分来自远离标定姿态时的模型形状，仍待确认。本次在 J2 被抬过上限（0.85）0.06 rad 时结束。"
+      ]
+    },
+    {
+      "date": "2026-12-02",
+      "title": [
         "Second drag run: up and down feel different by the gravity model error",
         "第二次拖动：上下手感差异来自重力模型误差"
       ],
