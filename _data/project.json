@@ -468,9 +468,150 @@
         "Use trial outcomes and failure examples to decide which claims the data support.",
         "结合试验结果和失败样例，确定数据能支持哪些论文结论。"
       ]
+    },
+    {
+      "id": "asm-design",
+      "lane": 0,
+      "phase": 2,
+      "title": [
+        "Agree the assembly demo design",
+        "确定装配演示的设计"
+      ],
+      "owners": [
+        "P"
+      ],
+      "depends": [],
+      "dates": [
+        "2026-12-02",
+        "2026-12-12"
+      ],
+      "branch": null,
+      "status": "active",
+      "detail": [
+        "Review the design page with Björn and Prof. Rönnau; fix the kit, the products, the deadline and the stream owners.",
+        "与 Björn 和 Rönnau 教授讨论设计页面；确定装配件、成品、截止时间和各工作线负责人。"
+      ]
+    },
+    {
+      "id": "asm-kit",
+      "lane": 1,
+      "phase": 2,
+      "title": [
+        "Design and print the assembly kit",
+        "设计并打印装配件"
+      ],
+      "owners": [],
+      "depends": [
+        "asm-design"
+      ],
+      "dates": null,
+      "branch": null,
+      "status": "planned",
+      "detail": [
+        "Six to ten large parts the servo gripper can pick from above, with colours or AprilTags, plus a tray with fixed slots and marked handover slots.",
+        "6–10 个舵机夹爪能从上方抓取的较大零件，带颜色或 AprilTag；另做一个固定槽位的托盘和标记好的交接区。"
+      ]
+    },
+    {
+      "id": "asm-perception",
+      "lane": 3,
+      "phase": 2,
+      "title": [
+        "Publish the assembly world state",
+        "发布装配场景状态"
+      ],
+      "owners": [],
+      "depends": [
+        "asm-kit"
+      ],
+      "dates": null,
+      "branch": null,
+      "status": "planned",
+      "detail": [
+        "From the fixed D435i: each part's type, pose and zone, plus hand keypoints for pointing. Test on recorded scenes (milestone M1).",
+        "由固定的 D435i 给出每个零件的类型、位姿和所在区域，以及用于指点的手部关键点。用录制场景测试（里程碑 M1）。"
+      ]
+    },
+    {
+      "id": "asm-tasks",
+      "lane": 3,
+      "phase": 2,
+      "title": [
+        "Task graphs, progress tracker and language adapter",
+        "任务图、进度跟踪与语言适配层"
+      ],
+      "owners": [],
+      "depends": [
+        "asm-design"
+      ],
+      "dates": null,
+      "branch": null,
+      "status": "planned",
+      "detail": [
+        "Task graph files per product, deterministic step checks, task executive, language adapter with validation, and the assembler display (milestones M1–M2).",
+        "每个成品的任务图文件、确定性的步骤检查、任务执行、带校验的语言适配层，以及装配者屏幕（里程碑 M1–M2）。"
+      ]
+    },
+    {
+      "id": "asm-skills",
+      "lane": 3,
+      "phase": 2,
+      "title": [
+        "Pick-and-place skills for staging",
+        "备料用的抓取放置技能"
+      ],
+      "owners": [
+        "P"
+      ],
+      "depends": [
+        "impedance5",
+        "asm-kit"
+      ],
+      "dates": null,
+      "branch": null,
+      "status": "planned",
+      "detail": [
+        "Camera–robot calibration and top-down pick and place between tray, handover and back (milestone M3). First check that all slots are reachable with the five-axis arm and gripper.",
+        "相机与机器人标定，以及在托盘和交接区之间从上方抓取放置（里程碑 M3）。先核对五轴加夹爪能否到达所有槽位。"
+      ]
+    },
+    {
+      "id": "asm-demo",
+      "lane": 4,
+      "phase": 2,
+      "title": [
+        "Integrated assembly demo",
+        "完整装配演示"
+      ],
+      "owners": [],
+      "depends": [
+        "asm-perception",
+        "asm-tasks",
+        "asm-skills"
+      ],
+      "dates": null,
+      "branch": null,
+      "status": "planned",
+      "detail": [
+        "One person builds one product with staging, one mistake and tidy-up; report the metrics in the design page (milestone M4).",
+        "一个人在备料、一次错误和收拾的完整流程下装完一个成品；按设计页面报告各项指标（里程碑 M4）。"
+      ]
     }
   ],
   "log": [
+    {
+      "date": "2026-12-02",
+      "title": [
+        "Direction: collaborative assembly demo",
+        "方向：协作装配演示"
+      ],
+      "note": [
+        "After a discussion with Prof. Rönnau on 1 Dec, the semester application is a collaborative assembly at a distance: the arm stages the next parts, follows the person's progress with a camera, reports mistakes on a screen and tidies up; a language model turns requests into a product choice. Conclusions: use a designed kit with tags or colours instead of arbitrary objects; the language model only interprets, while task graphs and step checks stay deterministic; a browser display faces the assembler; the model sits behind an adapter (hosted for the prototype, local Qwen3-VL 8B for the demo); work is split into three streams (robot and integration, perception and kit, tasks/language/display). Kit, deadline and two stream owners are still open. Design page: guides/assembly-demo.",
+        "12 月 1 日与 Rönnau 教授讨论后，本学期的应用定为有距离的协作装配：机械臂准备下一步零件，用相机跟踪人的装配进度，在屏幕上提示错误，最后收拾桌面；语言模型把人的请求转换为成品选择。结论：用专门设计、带标签或颜色的装配件，不做任意物体；语言模型只负责理解，任务图和步骤检查保持确定性；面向装配者的屏幕用网页实现；模型放在适配层后面（原型用托管模型，演示用本地 Qwen3-VL 8B）；工作分成三条线（机器人与集成、感知与装配件、任务/语言/屏幕）。装配件、截止时间和两条工作线的负责人尚待确定。设计页面：guides/assembly-demo。"
+      ],
+      "branch": "gh-pages",
+      "url": "/blob/gh-pages/guides/assembly-demo.md"
+    },
     {
       "date": "2026-11-30",
       "title": [
