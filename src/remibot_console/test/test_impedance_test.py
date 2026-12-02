@@ -58,6 +58,12 @@ class ConversionTest(unittest.TestCase):
 
 
 class HelperTest(unittest.TestCase):
+    def test_friction_deadband_ignores_rest_noise(self):
+        ff = it.friction_ff([0.015, -0.02, 0.2], [0.91] * 3, 0.03, 0.7, 0.02)
+        self.assertEqual(ff[0], 0.0)
+        self.assertEqual(ff[1], 0.0)
+        self.assertGreater(ff[2], 0.6)
+
     def test_friction_feedforward_is_smooth_and_bounded(self):
         ff = it.friction_ff([0.0, 0.01, 1.0, -1.0, 0.0], [1.0] * 5, 0.05, 0.5)
         self.assertEqual(ff[0], 0.0)

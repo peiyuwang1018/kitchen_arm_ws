@@ -87,6 +87,7 @@ def load_config(path: Path = CONFIG_FILE) -> dict:
         "friction": five(cfg["friction"], "friction"),
         "gravity_scale": five(cfg.get("gravity_scale", [1.0] * 5), "gravity_scale", 0.5),
         "eps": float(cfg["friction_eps"]),
+        "deadband": float(cfg.get("friction_deadband", 0.0)),
         "max_torque": five(cfg["max_torque"], "max_torque", 0.1),
     }
     hold, drag = cfg["hold"], cfg["drag"]
@@ -157,8 +158,17 @@ def read_max_torque(ids) -> list:
     return values
 
 
-def friction_ff(v, friction, eps: float, alpha: float) -> list:
-    return [alpha * f * math.tanh(x / eps) for x, f in zip(v, friction)]
+def friction_ff(v, friction, eps: float, alpha: float, deadband: float = 0.0) -> list:
+    """alpha F_c tanh(v / eps), with |v| below the deadband treated as rest.
+
+    At rest the measured velocity is noise (std about 0.007 rad/s, peaks 0.02 on
+    2 Dec); without the deadband that noise flipped J2's compensation by ±0.35 N·m.
+    """
+    out = []
+    for x, f in zip(v, friction):
+        x = math.copysign(max(0.0, abs(x) - deadband), x)
+        out.append(alpha * f * math.tanh(x / eps))
+    return out
 
 
 def clamp(values, limits) -> list:
@@ -520,7 +530,7 @@ def run_on_hardware(args, cfg: dict, model: gm.GravityModel, csv_path: Path, ori
                                      else f"speed {fast:.2f} rad/s above {drag['max_speed']}")
                     return None
                 wall = [w if k == 0 else 0.0 for w, k in zip(wall_torque(q, drag["range"], drag["wall"]), drag["K"])]
-                ff = [a + b + c for a, b, c in zip(g_hat(q), friction_ff(node.dq, cfg["friction"], cfg["eps"], drag["alpha"]), wall)]
+                ff = [a + b + c for a, b, c in zip(g_hat(q), friction_ff(node.dq, cfg["friction"], cfg["eps"], drag["alpha"], cfg["deadband"]), wall)]
                 target = tuple(a if k == 0 else b for a, b, k in zip(q, anchor, drag["K"]))
                 return target, clamp(ff, cfg["max_torque"])
 
@@ -534,8 +544,10 @@ def run_on_hardware(args, cfg: dict, model: gm.GravityModel, csv_path: Path, ori
             moved = [b - a for a, b in zip(pose, caught_at)]
             print("  drag ended at offset " + " ".join(f"{v:+.2f}" for v in moved) + " rad from the pose")
 
-        current = move(tuple(node.q), pose, "back to pose")
-        for step in gh.return_route(pose[0]):
+        # J1 may have been dragged far from the pose: bring J2..J5 back to prep at the
+        # current J1 first, turn J1 only at prep (it is safe to turn only there), then home.
+        current = tuple(node.q)
+        for step in [gh.Step("move", gh.with_joint1(gh.PREP, current[0]), "retract")] + gh.return_route(current[0])[1:]:
             print(f"  -> {step.label}")
             current = move(current, step.target, step.label)
         node.spin_for(0.5, hold=current, tau=g_hat(current))

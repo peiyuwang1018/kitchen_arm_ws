@@ -16,9 +16,10 @@ gravity_scale: [1.0, 1.10, 1.11, 1.0, 1.0]
 # Coulomb friction from the 2 Dec sweeps; J5 not measured yet.
 friction: [0.51, 0.91, 0.41, 0.08, 0.0]
 friction_eps: 0.03            # rad/s; tanh(v / eps) replaces sign(v). Was 0.05: J2 still
-                              # felt sticky when starting upwards; a smaller eps applies the
-                              # compensation sooner once the joint creeps. Below about 0.02
-                              # velocity noise (±0.01 rad/s) would flip it back and forth.
+                              # felt sticky when starting upwards.
+friction_deadband: 0.02       # rad/s treated as rest. Velocity noise at rest peaks at 0.02
+                              # (std 0.007); without this it flipped J2's compensation by
+                              # ±0.35 N·m and J1's by ±0.2 N·m on 2 Dec.
 
 max_torque: [4.0, 6.0, 4.0, 2.0, 1.5]   # clamp on feedforward and drive output
 
@@ -46,10 +47,12 @@ drag:                          # stage B: no spring, gravity + part of the frict
   # Joint ranges while dragging (rad). Past an end a soft wall pushes back; past
   # end + wall_margin the arm is caught. J3's wall starts at 0.20 and the catch
   # is at 0.14: the forearm approaches the upper arm below that (URDF meshes:
-  # 34 mm at 0.20, 25 mm at 0.15, 10 mm at 0.05, 1 mm at 0). Same J1 range as the
-  # friction sweep. Widen only after checking with sweep_collision_check.py.
+  # 34 mm at 0.20, 25 mm at 0.15, 10 mm at 0.05, 1 mm at 0). J1 is cleared for
+  # ±160° at prep only, so keep J2/J3 near prep while turning J1 far; the return
+  # brings J2..J5 to prep before J1 turns back. Check J2/J3 changes with
+  # sweep_collision_check.py.
   range:
-    - [1.567, 2.167]
+    - [-2.60, 2.60]            # J1: ±160° is clear at prep (operator, 2 Dec); ±149° here
     - [0.25, 0.85]
     - [0.20, 0.90]
     - [-0.30, 0.40]
