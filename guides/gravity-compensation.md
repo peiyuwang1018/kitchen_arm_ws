@@ -19,6 +19,7 @@ For an introduction to drive modes, gains and feedback torque, read [Actuator co
 | Offline tests | Passed in a cloud workspace (Python 3.13, no ROS): 27 new, plus the existing `test_recording_table` (3) and `test_arm_joint_mapper_filtered` (2). **Rerun on the lab PC** |
 | Segment replay | Done for `f826956e` (2026-08-09) and `6f09b688` (2026-08-11); two runs on the same input give identical SHA-256 |
 | Hardware | **Not verified.** Drive feedforward is **not implemented**; this branch sends no torque |
+| One-command holding test (2026-12-02) | `scripts/gravity_hold_test.sh` on branch `feat/gravity-compensation` automates section 5. Offline tests (11) and a simulated run pass; **not run on hardware yet** |
 
 The branch adds two offline tools, `scripts/gravity_model.py` and `scripts/gravity_replay.py`. Neither opens CAN or publishes topics.
 
@@ -117,6 +118,37 @@ These come from teleoperation pauses, not a controlled trial. Treat them as hypo
 | `tau_meas` is empty with `--source parquet` | Expected: the feedback bridge does not forward effort. Use the default `md` source |
 
 ## 5. Hardware · Pose sweep in the baseline mode (operator approval)
+
+### 5.0 One command (recommended)
+{: #one-command}
+
+`scripts/gravity_hold_test.sh` runs the two-sided method below automatically. It starts its own `md_node`, so **stop the console first** (`bash scripts/stop_kitchen_arm.sh`).
+
+```bash
+cd ~/kitchen_arm_ws
+git fetch origin && git switch feat/gravity-compensation && git pull --ff-only
+bash scripts/gravity_hold_test.sh --dry-run   # route and model torques, no hardware
+bash scripts/gravity_hold_test.sh             # the real run, about 3 min
+```
+
+1. Power on with the arm resting on the home markers, work area clear, one hand on the supply OUTPUT key.
+2. The script checks that the arm is still for 2 s, then asks for Enter. It zeroes all drives at home, holds 0 and enables (the same as `motor_init.py`).
+3. It moves at up to 0.2 rad/s along the route in `scripts/gravity_hold_poses.yaml`: home → prep → turn J1 to 1.867 → reach out in three steps to `over_pot`. Each hold pose is approached once from above and once from below (J2–J4 offset by 0.08 rad), held 2 s to settle and recorded for 3 s.
+4. It returns home the same way and asks for Enter before disabling.
+
+On lost feedback, a tracking error above 0.3 rad for 1 s or a stall above 10 N·m, it holds the arm where it is. Enter then returns home slowly; Ctrl-C disables immediately (support the arm first).
+
+**Reading the result** (`~/joint_tests/<time>_gravity_hold.txt`): per pose and joint it lists the model torque, the measured torque from above and below, their **mean** (gravity estimate) and **band** (half the difference, the static friction estimate). Per joint, **scale** is measured/model fitted over all poses.
+
+| Result | Meaning | Next step |
+| --- | --- | --- |
+| J2 and J3 scale 0.8–1.2 | Model mass and centre of mass are right | Continue with friction identification |
+| Scale clearly different from 1 but the same at every pose | Mass or effort scale off by a constant factor | Section 6 (known mass) decides which |
+| Verdict `SIGN` | Joint direction or torque sign convention mismatch | Check `direction` in `motor_config.yaml` before anything else |
+| Scale changes from pose to pose | Centre of mass in the wrong place, or friction dominates | Compare the band with the mean; correct the model (section 7) |
+| J4 and J5 "scale not judged" | Their gravity load stays below 0.3 N·m on this route | Expected |
+
+The manual procedure below does the same by hand and remains the fallback.
 
 No control code or parameter changes: `motor_init.py` stays in `POSITION_PID` and the mapper keeps `target_torque` at 0. The operator checks the physical emergency stop and the assembly (URDF, end effector and payload, base orientation, axis count) and sets reachable, collision-free poses and amplitudes.
 

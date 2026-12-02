@@ -19,6 +19,7 @@ summary: 先用离线模型和静止保持数据核对重力矩的符号与尺�
 | 离线测试 | 在云端工作区通过（Python 3.13，无 ROS）：新增 27 项，原有 `test_recording_table` 3 项、`test_arm_joint_mapper_filtered` 2 项。**待在实验机上重跑** |
 | 历史片段回放 | 已对 `f826956e`（2026-08-09）与 `6f09b688`（2026-08-11）完成；同一输入两次输出的 SHA-256 一致 |
 | 实机 | **未验证**。驱动前馈**未实现**，本分支不会下发任何力矩 |
+| 一键保持力矩测试（2026-12-02） | `feat/gravity-compensation` 分支上的 `scripts/gravity_hold_test.sh` 把第 5 节自动化。离线测试（11 项）和模拟运行通过；**尚未在实机上运行** |
 
 本分支只新增离线工具：`scripts/gravity_model.py` 和 `scripts/gravity_replay.py`。两者都不打开 CAN，也不发布话题。
 
@@ -117,6 +118,37 @@ sha256sum "$segment"/gravity/*.csv /tmp/gravity_rerun/*.csv
 | `--source parquet` 时 `tau_meas` 全空 | 正常：反馈桥不转发 effort。用默认的 `md` 源 |
 
 ## 5. 实机 · 基线模式姿态扫描（需操作员批准）
+
+### 5.0 一键测试（推荐）
+{: #one-command}
+
+`scripts/gravity_hold_test.sh` 会自动完成下面的双向测量。它自己启动 `md_node`，所以**先关掉控制台**（`bash scripts/stop_kitchen_arm.sh`）。
+
+```bash
+cd ~/kitchen_arm_ws
+git fetch origin && git switch feat/gravity-compensation && git pull --ff-only
+bash scripts/gravity_hold_test.sh --dry-run   # 只打印路线和模型力矩，不动硬件
+bash scripts/gravity_hold_test.sh             # 正式运行，约 3 分钟
+```
+
+1. 上电前把机械臂放在 home 标记上，工作区清空，一只手放在电源 OUTPUT 键旁。
+2. 脚本先确认机械臂静止 2 秒，然后等你按回车；随后在 home 处把所有电机置零、目标设为 0 并使能（与 `motor_init.py` 相同）。
+3. 以不超过 0.2 rad/s 的速度沿 `scripts/gravity_hold_poses.yaml` 里的路线运动：home → prep → J1 转到 1.867 → 分三步伸到 `over_pot`。每个保持姿态各从上方和下方接近一次（J2–J4 偏移 0.08 rad），停稳 2 秒后记录 3 秒。
+4. 沿原路回到 home，按回车后失能。
+
+出现反馈丢失、跟踪误差超过 0.3 rad 持续 1 秒、或力矩超过 10 N·m 卡住时，脚本会把机械臂保持在原地。这时按回车会慢慢回到 home；按 Ctrl-C 则立即失能（先托住机械臂）。
+
+**怎么看结果**（`~/joint_tests/<时间>_gravity_hold.txt`）：每个姿态、每个关节列出模型力矩、从上方和从下方测得的力矩，两者的**平均值**（重力估计）和**半差**（静摩擦估计，表中为 band）。每个关节的 **scale** 是在所有姿态上拟合出的"实测 / 模型"比例。
+
+| 结果 | 含义 | 下一步 |
+| --- | --- | --- |
+| J2、J3 的 scale 在 0.8–1.2 | 模型的质量和重心是对的 | 继续做摩擦辨识 |
+| scale 明显不是 1，但各姿态一致 | 质量或力矩尺度差一个固定倍数 | 用第 6 节的已知砝码判断是哪一个 |
+| 出现 `SIGN` | 关节方向或力矩符号约定不一致 | 先检查 `motor_config.yaml` 里的 `direction` |
+| scale 随姿态变化 | 重心位置不对，或摩擦占主导 | 对比 band 和平均值；按第 7 节修正模型 |
+| J4、J5 显示 "scale not judged" | 这条路线上它们的重力负载都低于 0.3 N·m | 正常 |
+
+下面的手动步骤做的是同一件事，作为备用方案保留。
 
 这一步不改任何控制代码和参数：`motor_init.py` 仍是 `POSITION_PID`，映射器仍把 `target_torque` 填 0。由现场操作员核实实体急停、装配状态（URDF、末端与载荷、底座朝向、轴数），并确定可达且无碰撞的姿态与幅度。
 
