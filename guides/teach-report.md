@@ -81,6 +81,7 @@ Recording `teach_20261203_153209`. Times below are seconds from the start of tha
 - **It was a reset, not a short CAN dropout.** A drive that only loses CAN keeps counting its position. Drive 12 came back counting from near zero. The MD20 on this arm has no output encoder (`auxiliary encoder: NONE`), so after any power-on or reset its position counts from where the motor shaft happens to stand. J2's zero is lost until the next Initialize at the home markers.
 - **The drive was working normally until its last frame.** Measured torque followed the command, including the friction term switching sign. There was no high current: 0.8 N·m on the joint is about 0.2 A in the motor.
 - **After the reset the drive gave no torque of its own.** From 124 s, J2's torque is proportional to its speed, −11.9 N·m per rad/s (fit over 938 samples), the same as J3 in run 2 (−11.6). This is what a motor does when its windings are shorted: the back-EMF drives a current that brakes it. An estimate from the drive's own data (torque constant 0.11 N·m/A, phase resistance 1.8 Ω, ×36² through the gearbox) gives 9–13 N·m per rad/s. So J2 sank slowly instead of falling freely, and pulling it back at 0.2 rad/s already takes about 2.4 N·m on top of gravity and friction.
+- **The bus was not congested before the drop.** `md_node` talks to the drives one after another, each read and write waiting for its answer. Its timer asks for 200 Hz, but the loop measured 73 Hz in both runs (median 13.7 ms, 99 % below 20 ms, longest 23 ms), steady and without spikes up to the last frame of drive 12. Once a drive is silent every exchange with it waits for a timeout and the loop stretches to about 52 ms (about 210 ms with all five silent): slower updates for the healthy drives are a consequence of a lost drive, not its cause. The drives' CAN watchdog is 100 ms, so two silent drives at once would come close to it.
 - **Only drive 12 dropped, once.** The other four drives answered throughout, and there was no earlier warning for drive 12 in the whole recording.
 
 **Readback after the power cycle** (`candletool md -i 12 info`, 15:52): every error field 0x0 (encoder, calibration, bridge, hardware, communication, motion), MOSFET 34 °C, motor 29 °C, CAN watchdog 100 ms, limits −0.03 / 2.55 rad, firmware v2.5.4. This does not clear the drive: a power cycle also clears its error registers, so any record of the event was already gone.
@@ -102,9 +103,9 @@ A useful test once the wiring has been measured: hold the arm, drive J2 slowly t
 
 The protections worked as designed: drive silent for 0.3 s → ESTOP, and the reset path requires a new Initialize. In run 2 they could not have fired: drive 13 kept answering, only it no longer obeyed. They could not stop J2: when its drive does not answer, nothing can hold it except hardware.
 
-**The gap.** When any drive goes silent, the teach controller stops publishing altogether. The HOLD requested at 119.02 s was never sent, so J1, J3 and J4 kept executing the last drag command (K = 0 plus a fixed gravity torque) for the 22 s until the supply was cut. Those joints were effectively not held. Planned fix: as soon as one drive is lost, hold the remaining joints with the stiff spring at their last measured position and keep sending that command.
+**The gap.** When any drive goes silent, the teach controller stops publishing altogether. The HOLD requested at 119.02 s was never sent, so J1, J3 and J4 kept executing the last drag command (K = 0 plus a fixed gravity torque) for the 22 s until the supply was cut. Those joints were effectively not held. Fix (written 3 Dec evening, offline tests only): as soon as one drive is lost, the remaining joints are held with the stiff spring at their last measured position and that command keeps being sent ([Drag teaching, safety rule 6](../drag-teaching/#safety)).
 
-**Second gap: a drive that answers but does not obey.** The measured torque is the drive's own output, so it should equal the control law (feedforward + K × position error − D × speed) whatever the hand does. A residual above a few tenths of a N·m that lasts 0.3 s means the drive is not executing its commands; it would have flagged J3 at 40.3 s. Planned: the same check in the teach controller, treated like a lost drive.
+**Second gap: a drive that answers but does not obey.** The measured torque is the drive's own output, so it should equal the control law (feedforward + K × position error − D × speed) whatever the hand does. A residual above a few tenths of a N·m that lasts 0.3 s means the drive is not executing its commands; it would have flagged J3 at 40.3 s. The same check now runs in the teach controller and is treated like a lost drive (written 3 Dec evening, not yet on the arm).
 
 ## 5. Why a fast drag stalls
 {: #fast-drag}
@@ -120,6 +121,6 @@ Two options for the powered case, decided after the J2 question is closed: raise
 {: #next}
 
 1. Measure J2's phase wires and drive 12's connectors (section 4.3); repeat the slow full-range move.
-2. Teach controller: hold the remaining joints when a drive is lost, and treat a drive whose torque does not follow the control law as lost.
+2. Try the lost-drive handling on the arm (written, offline tests pass): hold the remaining joints when a drive is lost, and treat a drive whose torque does not follow the control law as lost.
 3. Initialize at the home markers before the next run (J2's zero is lost).
 4. Still untested from the [test record](../drag-teaching/#test): ESTOP while teaching, replay, Shut Down on the arm, the MoveIt TOTG warning.

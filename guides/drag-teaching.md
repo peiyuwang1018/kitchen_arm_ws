@@ -55,6 +55,7 @@ arm_joint_mapper ◀── /arm/teach_active (true: stop forwarding /arm/joint_t
 3. **One owner of `/md/motion_command`.** The mapper stops forwarding while `/arm/teach_active` is true.
 4. **ESTOP while teaching** holds the arm with the stiff spring (IMPEDANCE stays on); **reset** then leaves teaching through the normal exit to STOWED. Lost drive feedback or a failed switch latches ESTOP with re-initialisation required.
 5. **Drive maxTorque** (24/24/24/7/4.1 N·m) is written back when teaching ends.
+6. **A lost drive** (written 3 Dec evening, offline tests only, not yet on the arm). A drive counts as lost when it is silent for 0.3 s, or when it still answers but its measured torque has differed from what its command demands (K × position error − D × speed + feedforward) by more than 0.4 N·m for 0.4 s. Teaching then goes to `LOST`: the other joints are held by the stiff spring at their last position, the lost joint gets neither spring nor feedforward, and commands leave the lost drive out. ESTOP is latched with re-initialisation required. The controller stops publishing once every drive is silent (supply cut) or when the state manager starts re-initialisation. On the 3 Dec data the torque check stayed quiet on healthy drives (at most 0.18 s above the limit) and would have caught J3 1.8 s after it stopped obeying.
 
 ## 4. First test on the arm (3 Dec 2026)
 {: #test}
