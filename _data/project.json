@@ -670,6 +670,29 @@
     {
       "date": "2026-12-03",
       "title": [
+        "Drag teaching: drive 12 reset again at the same J2 angle; lost-drive handling; two false stops fixed",
+        "拖动示教：12 号驱动在相同 J2 角度再次复位；丢失驱动的处理；修复两次误停"
+      ],
+      "note": [
+        "Session 16:26: drive 12 reset a second time at 16:35, again during a forward drag of J2 (1.16 rad, +0.50 rad/s; run 3: 1.10 rad, +0.58 rad/s), with a steady bus before the drop. The angle alone does not trigger it (40 forward passes through 1.10 rad in three recordings), but the match points to a cable or connector strained in that part of J2's range; to check by hand with the stack stopped. Teach controller: a drive silent for 0.3 s, or one whose torque has not followed its command for 0.4 s, now ends teaching with the other joints held (LOST); commands leave the lost drive out (c49425e). Two false stops of the same session fixed: a joint carried past its catch target counted as not following, and the exit watch compared J2 with home although friction had left it 0.04 rad short. Offline tests pass (231); not yet on the arm.",
+        "16:26 的会话中，12 号驱动在 16:35 第二次复位，同样发生在 J2 往前拖动时（1.16 rad，+0.50 rad/s；第三轮为 1.10 rad，+0.58 rad/s），掉线前总线平稳。单靠角度不会触发（三段录制中往前经过 1.10 rad 共 40 次），但两次吻合说明 J2 在这段行程中有线或接插件被拉扯；需要停掉程序后用手检查。示教控制器：驱动沉默 0.3 秒，或力矩 0.4 秒内不符合指令，就结束示教并锁住其余关节（LOST），指令不再包含丢失的驱动（c49425e）。修复同一会话中的两次误停：关节被带过接住目标被当成没跟上；退出时观察拿 J2 和 home 比较，而摩擦让它停在离 home 0.04 rad 处。离线测试通过（231 个），尚未上机。"
+      ],
+      "branch": "feat/impedance-control",
+      "url": null,
+      "reports": [
+        {
+          "page": "teach-report",
+          "anchor": "second-reset",
+          "label": [
+            "Drag teaching report, second reset",
+            "拖动示教报告：第二次复位"
+          ]
+        }
+      ]
+    },
+    {
+      "date": "2026-12-03",
+      "title": [
         "Drag teaching: first runs on the arm; J3 and J2 drives stopped obeying (limit, reset)",
         "拖动示教：首次实机测试；J3、J2 驱动先后不再执行指令（限位、复位）"
       ],

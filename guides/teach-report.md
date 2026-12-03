@@ -107,6 +107,32 @@ The protections worked as designed: drive silent for 0.3 s → ESTOP, and the re
 
 **Second gap: a drive that answers but does not obey.** The measured torque is the drive's own output, so it should equal the control law (feedforward + K × position error − D × speed) whatever the hand does. A residual above a few tenths of a N·m that lasts 0.3 s means the drive is not executing its commands; it would have flagged J3 at 40.3 s. The same check now runs in the teach controller and is treated like a lost drive (written 3 Dec evening, not yet on the arm).
 
+### 4.5 The same reset again (16:35)
+{: #second-reset}
+
+Session `2026-12-03T16-26-44`, recording `teach_20261203_163559`. Drive 12 went silent at 16:35:58.66 and answered again 1.8 s later with its position restarted near zero: the same reset. It again came during a drag with J2 moving forward:
+
+| | Run 3 (15:32) | 16:35 |
+| --- | --- | --- |
+| J2 at the last frame | 1.096 rad | 1.159 rad |
+| J2 speed | +0.58 rad/s | +0.50 rad/s |
+| J2 torque | −0.8 N·m | −0.7 N·m |
+| Bus loop before the drop | steady, 13–20 ms | steady, 13–20 ms (one 42 ms gap at the drop) |
+| Back after | 5.7 s | 1.8 s |
+{: .test-record}
+
+Both resets happened at nearly the same J2 angle, moving forward. The arm passed J2 = 1.10 rad forward at similar speeds 40 times in the three recordings, so the angle alone does not trigger it. It does point to something mechanical that is strained in that part of J2's range, such as the cable from drive 12 to drive 13, which crosses J2, or drive 12's connectors. The bus runs 11 → 12 → 13 → 14 → 15 and only drive 12 reset, so a break in the shared line is still unlikely.
+
+**Check:** supply on, stack stopped (drives idle and braking), move J2 slowly by hand through 0.9–1.3 rad while watching drive 12 (`watch -n 0.5 candletool md -i 12 info`) and the cable at drive 12. Then measure J2's phase wires as in section 4.3.
+
+### 4.6 Two false stops in the same session
+{: #false-stops}
+
+- **16:31:36, "joint3 did not follow the catch".** J3 was caught below its range and the hand then lifted it to 0.238 rad, past the 0.200 target. The check measured distance from the target in both directions. It now counts only the shortfall towards the target.
+- **16:32:28, "joint2 moved 0.039 rad right after set_mode POSITION_PID".** At the end of the exit the stiff spring left J2 at +0.040 rad, held there by static friction (30 N·m/rad × 0.04 rad = 1.2 N·m, inside J2's friction band). The watch compared J2 with home, not with where it was when the mode changed. It now compares with the position at the moment of `set_mode`.
+
+Both drives obeyed their commands throughout (measured torque within 0.2 N·m of the control law). Fixed in the teach controller with offline tests; not yet on the arm.
+
 ## 5. Why a fast drag stalls
 {: #fast-drag}
 
