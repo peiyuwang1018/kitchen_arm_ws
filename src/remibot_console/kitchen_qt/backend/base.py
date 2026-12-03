@@ -99,6 +99,7 @@ class SystemStateSnapshot:
     estop_reason: str = ""
     calibration_valid: bool = False
     drive_reinit_required: bool = False
+    teach_recording: bool = False
 
 
 StateCallback = Callable[[SystemStateSnapshot], None]

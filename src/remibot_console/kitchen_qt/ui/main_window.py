@@ -396,8 +396,8 @@ class MainWindow(QMainWindow):
         layout.addLayout(speed_row)
         quick_row = QHBoxLayout()
         for text, slot in [
-            ("Enter Teaching", self.backend.enter_teaching),
-            ("Exit Teaching", self.backend.exit_teaching),
+            ("Enter Teaching", self._enter_teaching),
+            ("Exit Teaching", self._exit_teaching),
             ("Start Homing", self.backend.start_homing),
         ]:
             btn = QPushButton(text)
@@ -472,9 +472,9 @@ class MainWindow(QMainWindow):
         toggle = QPushButton("Start/Stop Recording")
         toggle.clicked.connect(self._toggle_recording)
         enter_teaching = QPushButton("Enter Teaching Drag")
-        enter_teaching.clicked.connect(self.backend.enter_teaching)
+        enter_teaching.clicked.connect(self._enter_teaching)
         exit_teaching = QPushButton("Exit Teaching")
-        exit_teaching.clicked.connect(self.backend.exit_teaching)
+        exit_teaching.clicked.connect(self._exit_teaching)
         save_rec = QPushButton("Save Recording")
         save_rec.clicked.connect(self._save_recording)
         clear_rec = QPushButton("Clear Recording")
@@ -568,8 +568,8 @@ class MainWindow(QMainWindow):
         left_layout.addWidget(self.control_source_label)
         left_layout.addStretch(1)
         for text, slot in [
-            ("Enter Teaching", self.backend.enter_teaching),
-            ("Exit Teaching", self.backend.exit_teaching),
+            ("Enter Teaching", self._enter_teaching),
+            ("Exit Teaching", self._exit_teaching),
             ("Start Homing", self.backend.start_homing),
         ]:
             btn = QPushButton(text)
@@ -1033,13 +1033,40 @@ class MainWindow(QMainWindow):
         self.state.log(f"Waypoint deleted: {name}")
         self.refresh()
 
+    def _state_request(self, target: str) -> None:
+        accepted, reason = self.state_backend.request_transition(target)
+        self.state.log(f"{'Accepted' if accepted else 'Rejected'}: {reason}", "INFO" if accepted else "WARN")
+        self.refresh()
+
+    def _enter_teaching(self) -> None:
+        # With the ROS state manager, teaching is a Layer 2 state driven by
+        # scripts/teach_controller.py; the backend method is the mock fallback.
+        if self.state_backend is not None and self.backend.name != "mock":
+            self._state_request("TEACHING")
+        else:
+            self.backend.enter_teaching()
+
+    def _exit_teaching(self) -> None:
+        if self.state_backend is not None and self.backend.name != "mock":
+            self._state_request("STOWED")
+        else:
+            self.backend.exit_teaching()
+
     def _toggle_recording(self) -> None:
+        if self.state_backend is not None and self.backend.name != "mock":
+            recording = self.state_backend.state_snapshot().teach_recording
+            self._state_request("TEACH_RECORD_STOP" if recording else "TEACH_RECORD_START")
+            return
         snap = self.state.snapshot()
         if not snap["teaching_active"]:
             self.backend.enter_teaching()
         self.backend.set_recording(not snap["recording"])
 
     def _save_recording(self) -> None:
+        if self.state_backend is not None and self.backend.name != "mock":
+            self.state.log("Teaching recordings are saved automatically to ~/remibot_teach when recording stops")
+            self.refresh()
+            return
         with self.state.lock:
             points = list(self.state.recorded_points)
         if not points:

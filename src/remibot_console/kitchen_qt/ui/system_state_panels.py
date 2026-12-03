@@ -27,6 +27,9 @@ LAYER2_STATES = (
     "STOWED",
     "MOVING_TO_HOME",
     "READY",
+    "TEACH_ENTERING",
+    "TEACHING",
+    "TEACH_EXITING",
     "EMERGENCY_STOP",
 )
 LAYER2_TOOLTIPS = {
@@ -36,6 +39,9 @@ LAYER2_TOOLTIPS = {
     "STOWED": "Arm is at home; READY substates are disabled.",
     "MOVING_TO_HOME": "Moving the arm home before stowing.",
     "READY": "Working state; the READY substate machine is active.",
+    "TEACH_ENTERING": "Switching the drives to IMPEDANCE at home, then moving to the teach pose.",
+    "TEACHING": "Drag teaching: move the arm by hand; it floats with gravity and friction compensation.",
+    "TEACH_EXITING": "Returning home and switching the drives back to POSITION_PID there.",
     "EMERGENCY_STOP": "Emergency stop is latched. Reset moves home if the drives kept their calibration; after drive feedback loss it returns to manual init at the home markers.",
 }
 LAYER2_LABELS = {
@@ -45,6 +51,9 @@ LAYER2_LABELS = {
     "STOWED": "STOWED",
     "MOVING_TO_HOME": "MOV→HOME",
     "READY": "READY",
+    "TEACH_ENTERING": "→TEACH",
+    "TEACHING": "TEACHING",
+    "TEACH_EXITING": "TEACH→",
     "EMERGENCY_STOP": "ESTOP",
 }
 LAYER3_STATES = (
@@ -58,6 +67,7 @@ LAYER3_STATES = (
     "DOCKING",
     "UNDOCKING",
     "HOLDING_TOOL",
+    "REPLAYING",
 )
 LAYER3_TOOLTIPS = {
     "IDLE": "Arm is at home inside READY.",
@@ -70,6 +80,7 @@ LAYER3_TOOLTIPS = {
     "DOCKING": "Executing the fixed tool docking trajectory.",
     "UNDOCKING": "Executing the fixed tool release trajectory.",
     "HOLDING_TOOL": "PREP_POSE with an attached tool.",
+    "REPLAYING": "Replaying a taught trajectory, then back to PREP_POSE.",
 }
 TOOL_NAMES = {0: "NONE", 1: "SPOON", 2: "GRIPPER", 3: "SPATULA"}
 
@@ -226,6 +237,17 @@ class StateControlPanel(QFrame):
         }
         self.undock_button = self._button("Undock", grid, 4, 0)
         self.undock_button.setToolTip("Tool docking is not available in the limited hardware demo.")
+        self.teach_button = self._button("Enter Teaching", grid, 5, 0)
+        self.teach_button.setToolTip(
+            "From STOWED: switch to IMPEDANCE at home and drag the arm by hand. Joystick: Share."
+        )
+        self.record_button = self._button("Start Recording", grid, 5, 1)
+        self.record_button.setToolTip("While TEACHING: record joint angles at 50 Hz. Joystick: L1.")
+        self.replay_button = self._button("Replay Latest", grid, 5, 2)
+        self.replay_button.setToolTip(
+            "From PREP_POSE (AUTO): replay the newest recording in POSITION_PID, then back to prep. "
+            "Joystick: Share."
+        )
         self.result_label = QLabel("Ready for state requests")
         self.result_label.setWordWrap(True)
         self.result_label.setObjectName("Muted")
@@ -245,6 +267,9 @@ class StateControlPanel(QFrame):
         for tool, button in self.dock_buttons.items():
             button.clicked.connect(partial(self._request, f"APPROACHING_TOOL_{tool}"))
         self.undock_button.clicked.connect(self._undock)
+        self.teach_button.clicked.connect(self._teach)
+        self.record_button.clicked.connect(self._record)
+        self.replay_button.clicked.connect(lambda: self._request("REPLAYING"))
         state_backend.subscribe_state(self.update_state)
         state_backend.subscribe_request_result(self._show_result)
 
@@ -292,6 +317,12 @@ class StateControlPanel(QFrame):
         self.undock_button.setEnabled(
             ready and layer3 == "PREP_POSE" and snapshot.current_tool != 0 and auto
         )
+        teaching = layer2 == "TEACHING"
+        self.teach_button.setText("Exit Teaching" if teaching else "Enter Teaching")
+        self.teach_button.setEnabled((layer2 == "STOWED" and auto) or teaching)
+        self.record_button.setText("Stop Recording" if snapshot.teach_recording else "Start Recording")
+        self.record_button.setEnabled(teaching)
+        self.replay_button.setEnabled(ready and layer3 == "PREP_POSE" and auto)
 
     def _confirm_init(self) -> None:
         self.init_dialog.accept()
@@ -299,6 +330,12 @@ class StateControlPanel(QFrame):
 
     def _stir_or_stop(self) -> None:
         self._request("OVER_POT" if self.snapshot.layer3_state == "STIRRING" else "STIRRING")
+
+    def _teach(self) -> None:
+        self._request("STOWED" if self.snapshot.layer2_state == "TEACHING" else "TEACHING")
+
+    def _record(self) -> None:
+        self._request("TEACH_RECORD_STOP" if self.snapshot.teach_recording else "TEACH_RECORD_START")
 
     def _undock(self) -> None:
         self._request(f"APPROACHING_TOOL_{self.snapshot.current_tool}")

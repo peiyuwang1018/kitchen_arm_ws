@@ -72,7 +72,11 @@ class FilteredArmJointMapper(Node):
 
         self.cmd_pub = self.create_publisher(MotionCmd, '/md/motion_command', 10)
         self._ready = False
+        # While scripts/teach_controller.py drives the arm in IMPEDANCE mode it
+        # owns /md/motion_command; forwarding targets then would fight it.
+        self._teach_active = False
         self.create_subscription(Bool, '/arm/motors_ready', self._ready_cb, READY_QOS)
+        self.create_subscription(Bool, '/arm/teach_active', self._teach_cb, READY_QOS)
         self.create_subscription(
             JointState, '/arm/joint_targets', self._joint_state_cb, 10
         )
@@ -87,8 +91,16 @@ class FilteredArmJointMapper(Node):
                 f'电机就绪，开始映射（{mode}）/arm/joint_targets → 电机指令'
             )
 
+    def _teach_cb(self, msg: Bool):
+        if bool(msg.data) != self._teach_active:
+            self._teach_active = bool(msg.data)
+            self.get_logger().info(
+                '示教模式：暂停转发 /arm/joint_targets（teach_controller 接管电机指令）'
+                if self._teach_active else '示教结束：恢复转发 /arm/joint_targets'
+            )
+
     def _joint_state_cb(self, msg: JointState):
-        if not self._ready:
+        if not self._ready or self._teach_active:
             return
 
         device_ids = []

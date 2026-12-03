@@ -17,6 +17,15 @@ ESTOP recovery depends on whether the drive calibration survived:
   operator aligns the arm to the home markers; CALIBRATING then disables,
   re-zeroes, holds and re-enables the drives before STOWED.
 
+Teaching (drag by hand, scripts/teach_controller.py) branches off STOWED:
+
+    STOWED -> TEACH_ENTERING -> TEACHING -> TEACH_EXITING -> STOWED
+
+The teach controller switches the drives to IMPEDANCE and back to POSITION_PID
+only at home (a drive mode change resets the target to 0 = home). ESTOP while
+teaching holds the arm with a stiff spring; reset then exits teaching to STOWED.
+Recordings are replayed from READY/PREP_POSE (layer 3 REPLAYING).
+
 In MANUAL mode the sticks jog the joints directly through /arm/joint_targets
 while the arm rests in a stable Layer 3 pose.
 """
@@ -44,10 +53,15 @@ from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 from sensor_msgs.msg import JointState, Joy
 from std_msgs.msg import Bool, String
+from std_srvs.srv import Trigger
+from trajectory_msgs.msg import JointTrajectoryPoint
+from builtin_interfaces.msg import Duration as DurationMsg
+
+from remibot_console import teach_recording
 
 
-LAYER2_STABLE_STATES = {"WAITING_MANUAL_INIT", "STOWED", "READY"}
-LAYER2_TRANSITIONAL_STATES = {"CALIBRATING", "MOVING_TO_HOME"}
+LAYER2_STABLE_STATES = {"WAITING_MANUAL_INIT", "STOWED", "READY", "TEACHING"}
+LAYER2_TRANSITIONAL_STATES = {"CALIBRATING", "MOVING_TO_HOME", "TEACH_ENTERING", "TEACH_EXITING"}
 LAYER3_STABLE_STATES = {"IDLE", "PREP_POSE", "OVER_POT"}
 MODE_TOGGLE_LAYER2_STATES = {"STOWED", "READY"}
 MODE_TOGGLE_READY_LAYER3_STATES = {
@@ -143,6 +157,8 @@ class DemoStateMachine:
         ("WAITING_MANUAL_INIT", "CALIBRATING"): "CALIBRATE",
         ("STOWED", "READY"): "ENTER_WORKING",
         ("READY", "STOWED"): "STOW",
+        ("STOWED", "TEACHING"): "START_TEACH",
+        ("TEACHING", "STOWED"): "STOP_TEACH",
     }
     LAYER3_REQUEST_TABLE: Mapping[tuple[str, str], tuple[str, str]] = {
         ("IDLE", "PREP_POSE"): ("MOVE_POSE", "prep"),
@@ -170,6 +186,10 @@ class DemoStateMachine:
         # True after drive feedback loss: the drives rebooted or dropped off the
         # bus, so CALIBRATING must re-zero and re-enable them.
         self.drive_reinit_required = False
+        # True from the start of teaching until the teach controller reports the
+        # drives back in POSITION_PID at home (or a fault).
+        self.teach_active = False
+        self.teach_recording = False
 
     def snapshot(self) -> dict[str, Any]:
         return {
@@ -182,6 +202,8 @@ class DemoStateMachine:
             "estop_reason": self.estop_reason,
             "calibration_valid": self.calibration_valid,
             "drive_reinit_required": self.drive_reinit_required,
+            "teach_active": self.teach_active,
+            "teach_recording": self.teach_recording,
             "limited_demo": True,
         }
 
@@ -218,6 +240,7 @@ class DemoStateMachine:
         target: str,
         *,
         stir_direction: str = "CW",
+        name: str = "",
     ) -> TransitionResult:
         target = str(target).strip().upper()
         if target == "EMERGENCY_STOP":
@@ -226,6 +249,16 @@ class DemoStateMachine:
             return self.reset_estop()
         if target == "TOGGLE_MODE":
             return self.toggle_mode()
+        if target in {"TEACH_RECORD_START", "TEACH_RECORD_STOP"}:
+            if self.layer2_state != "TEACHING":
+                return self._reject("recording is available only while TEACHING")
+            start = target == "TEACH_RECORD_START"
+            return self._accept(
+                "recording requested" if start else "recording stop requested",
+                Effect("TEACH_RECORD", {"start": start}),
+            )
+        if target == "REPLAYING":
+            return self._request_replay(name)
         if target in UNSUPPORTED_DEMO_STATES or target.startswith("APPROACHING_TOOL_"):
             return self._reject(f"{target} is not available in the limited demo (tool is fixed to NONE)")
         if self.layer2_state == "EMERGENCY_STOP":
@@ -292,7 +325,107 @@ class DemoStateMachine:
             f"transition {self.layer3_state} -> {target} is not in the limited Layer 3 table"
         )
 
+    def _request_replay(self, name: str) -> TransitionResult:
+        if self.layer2_state != "READY":
+            return self._reject("replay requires READY")
+        if self._pending_layer3_target is not None:
+            return self._reject(f"arm is still moving toward {self._pending_layer3_target}")
+        if self.layer3_state != "PREP_POSE":
+            return self._reject("replay starts from PREP_POSE")
+        if self.mode != "AUTO":
+            return self._reject("replay requires AUTO operation mode")
+        self._pending_layer3_source = "PREP_POSE"
+        self._pending_layer3_target = "PREP_POSE"
+        self.layer3_state = "REPLAYING"
+        label = name.strip() or "latest"
+        return self._accept(f"replaying {label}", Effect("REPLAY", {"name": name.strip()}))
+
+    def on_replay_complete(self, success: bool, detail: str = "") -> TransitionResult:
+        if self.layer3_state != "REPLAYING":
+            return self._reject("replay completion ignored outside REPLAYING")
+        self._pending_layer3_source = None
+        self._pending_layer3_target = None
+        if not success:
+            return self.request_estop(f"replay failed: {detail}" if detail else "replay failed")
+        self.layer3_state = "PREP_POSE"
+        return self._accept("replay finished; back at PREP_POSE")
+
+    def on_replay_refused(self, detail: str) -> TransitionResult:
+        """The recording could not be replayed before any motion started."""
+        if self.layer3_state != "REPLAYING":
+            return self._reject("replay refusal ignored outside REPLAYING")
+        self._pending_layer3_source = None
+        self._pending_layer3_target = None
+        self.layer3_state = "PREP_POSE"
+        return self._accept(f"replay not started: {detail}")
+
+    def on_teach_event(self, event: str, detail: str = "") -> TransitionResult:
+        """Completion reports from the teach controller (/remibot/teach/status)."""
+        if event == "recorded":
+            return self._accept(detail or "teaching recording saved")
+        if event == "entered":
+            if self.layer2_state != "TEACH_ENTERING":
+                return self._reject("teach entry report ignored outside TEACH_ENTERING")
+            self._set_layer2("TEACHING")
+            return self._accept("teaching: drag the arm by hand")
+        if event == "exited":
+            was_active = self.teach_active
+            self.teach_active = False
+            self.teach_recording = False
+            if self.layer2_state in {"TEACH_ENTERING", "TEACHING", "TEACH_EXITING"}:
+                self.next_action = ""
+                self._set_layer2("STOWED")
+                return self._accept(
+                    f"teaching ended at home; entered STOWED{': ' + detail if detail else ''}"
+                )
+            if was_active:
+                return self._accept("teach controller back in POSITION_PID at home")
+            return self._reject("teach exit report ignored")
+        if event == "fault":
+            # Drives disabled or feedback lost: their zero cannot be trusted.
+            self.teach_active = False
+            self.teach_recording = False
+            self.calibration_valid = False
+            self.drive_reinit_required = True
+            if self.layer2_state == "EMERGENCY_STOP":
+                return self._accept(f"teach controller fault while ESTOP is latched: {detail}")
+            return self.request_estop(f"teaching fault: {detail}")
+        if event == "fault_hold":
+            self.teach_recording = False
+            if self.layer2_state == "EMERGENCY_STOP":
+                return self._accept(f"teach controller holding: {detail}")
+            return self.request_estop(f"teaching halted: {detail}")
+        return self._reject(f"unknown teach event {event!r}")
+
+    def on_teach_refused(self, detail: str) -> TransitionResult:
+        """The teach controller refused to start; nothing moved."""
+        if self.layer2_state != "TEACH_ENTERING":
+            return self._reject("teach refusal ignored outside TEACH_ENTERING")
+        self.teach_active = False
+        self._set_layer2("STOWED")
+        return self._accept(f"teaching not started: {detail}")
+
+    def on_teach_recording(self, recording: bool) -> None:
+        self.teach_recording = bool(recording) and self.teach_active
+
     def _start_layer2_action(self, action: str) -> TransitionResult:
+        if action == "START_TEACH":
+            if self.mode != "AUTO":
+                return self._reject("teaching starts in AUTO operation mode")
+            self.teach_active = True
+            self.next_action = "TO_TEACHING"
+            self._set_layer2("TEACH_ENTERING")
+            return self._accept(
+                "entering teaching: switching to IMPEDANCE at home, then moving to the teach pose",
+                Effect("TEACH_ENTER"),
+            )
+        if action == "STOP_TEACH":
+            self.next_action = "TO_STOWED"
+            self._set_layer2("TEACH_EXITING")
+            return self._accept(
+                "leaving teaching: returning home and switching back to POSITION_PID",
+                Effect("TEACH_EXIT"),
+            )
         if action == "CALIBRATE":
             self._set_layer2("CALIBRATING")
             if self.drive_reinit_required:
@@ -417,6 +550,13 @@ class DemoStateMachine:
         self.current_tool = 0
         self._stow_after_stir = False
         self._set_layer2("EMERGENCY_STOP")
+        if self.teach_active:
+            self.teach_recording = False
+            return self._accept(
+                f"ESTOP latched: {self.estop_reason}; teaching arm held by a stiff spring",
+                Effect("STOP_ALL"),
+                Effect("TEACH_HOLD"),
+            )
         return self._accept(
             f"ESTOP latched: {self.estop_reason}",
             Effect("STOP_ALL"),
@@ -428,6 +568,15 @@ class DemoStateMachine:
         self.estop_reason = ""
         self.mode = "AUTO"
         self._stow_after_stir = False
+        if self.teach_active and self.calibration_valid and not self.drive_reinit_required:
+            # The drives are in IMPEDANCE under the teach controller: it brings
+            # the arm home and switches back to POSITION_PID there.
+            self.next_action = "TO_STOWED"
+            self._set_layer2("TEACH_EXITING")
+            return self._accept(
+                "ESTOP reset; leaving teaching: returning home in IMPEDANCE",
+                Effect("TEACH_EXIT"),
+            )
         if self.calibration_valid and not self.drive_reinit_required:
             # The drives never lost power or feedback, so their zero is still
             # valid: plan back home and continue from STOWED.
@@ -474,6 +623,7 @@ class JoystickEdgeMapper:
             BTN_L1,
             BTN_OPTIONS,
             BTN_R1,
+            BTN_SHARE,
             BTN_SQUARE,
             BTN_TRIANGLE,
         )
@@ -497,6 +647,7 @@ class JoystickEdgeMapper:
                 BTN_SQUARE,
                 BTN_L1,
                 BTN_R1,
+                BTN_SHARE,
             )
         }
         command: Optional[JoystickCommand] = None
@@ -504,6 +655,16 @@ class JoystickEdgeMapper:
             command = JoystickCommand("ESTOP")
         elif rising_edges[BTN_CIRCLE]:
             command = JoystickCommand("TOGGLE_MODE")
+        elif snapshot.get("layer2_state") == "STOWED" and rising_edges[BTN_SHARE]:
+            command = JoystickCommand("TRANSITION", "TEACHING")
+        elif snapshot.get("layer2_state") == "TEACHING":
+            if rising_edges[BTN_SHARE]:
+                command = JoystickCommand("TRANSITION", "STOWED")
+            elif rising_edges[BTN_L1]:
+                command = JoystickCommand(
+                    "TRANSITION",
+                    "TEACH_RECORD_STOP" if snapshot.get("teach_recording") else "TEACH_RECORD_START",
+                )
         elif snapshot.get("layer2_state") == "READY":
             layer3 = snapshot.get("layer3_state")
             if rising_edges[BTN_CROSS] and layer3 in {"PREP_POSE", "OVER_POT"}:
@@ -516,6 +677,12 @@ class JoystickEdgeMapper:
                 and (layer3 == "STIRRING" or snapshot.get("mode") == "AUTO")
             ):
                 command = JoystickCommand("TRANSITION", "OVER_POT")
+            elif (
+                rising_edges[BTN_SHARE]
+                and layer3 == "PREP_POSE"
+                and snapshot.get("mode") == "AUTO"
+            ):
+                command = JoystickCommand("TRANSITION", "REPLAYING")
             elif (
                 rising_edges[BTN_L1]
                 and layer3 == "OVER_POT"
@@ -761,7 +928,7 @@ class TransitionReplayCache:
     def lookup(
         self,
         request_id: str,
-        fingerprint: tuple[str, str],
+        fingerprint: tuple[str, ...],
     ) -> Optional[TransitionResult]:
         if not request_id or request_id not in self._entries:
             return None
@@ -774,7 +941,7 @@ class TransitionReplayCache:
     def remember(
         self,
         request_id: str,
-        fingerprint: tuple[str, str],
+        fingerprint: tuple[str, ...],
         result: TransitionResult,
     ) -> None:
         if not request_id:
@@ -792,7 +959,7 @@ class TransitionDebouncer:
         self.window_sec = float(window_sec)
         self._last_seen: dict[tuple[str, str], float] = {}
 
-    def accept(self, fingerprint: tuple[str, str], now: float) -> bool:
+    def accept(self, fingerprint: tuple[str, ...], now: float) -> bool:
         now = float(now)
         previous = self._last_seen.get(fingerprint)
         self._last_seen[fingerprint] = now
@@ -800,6 +967,17 @@ class TransitionDebouncer:
 
 
 JOINT_NAMES = ("joint1", "joint2", "joint3", "joint4", "joint5")
+# Replay of taught trajectories (POSITION_PID through the trajectory bridge).
+REPLAY_LIMITS = (
+    (-math.pi, math.pi),
+    (0.0, 2.618),
+    (0.0, 2.182),
+    (-1.833, 1.222),
+    (-2.0 * math.pi, 2.0 * math.pi),
+)
+REPLAY_MAX_SPEED = (0.5, 0.5, 0.5, 0.8, 0.8)   # rad/s; slower recordings are kept as taught
+REPLAY_DT_SEC = 0.05
+REPLAY_LEAD_IN_SEC = 0.5
 JOINT_STATE_MAX_AGE_SEC = 0.5
 STIR_CENTER = (-0.088, -0.240, 0.220)
 STIR_ORIENTATION = (0.0, 0.7071, 0.0, 0.7071)
@@ -970,6 +1148,10 @@ class SystemStateManager(Node):
         self._latest_joy_at: Optional[float] = None
         self._last_joint_target: Optional[tuple[float, ...]] = None
         self._manual_jog_was_active = False
+        self._teach_event_seq: Optional[int] = None
+        self._teach_status: dict[str, Any] = {}
+        self._replay: Optional[dict[str, Any]] = None
+        self._active_replay_goal = None
 
         transient_qos = QoSProfile(
             depth=1,
@@ -1017,6 +1199,13 @@ class SystemStateManager(Node):
             GetCartesianPath, "/compute_cartesian_path"
         )
         self.ik_client = self.create_client(GetPositionIK, "/compute_ik")
+        self.teach_clients = {
+            name: self.create_client(Trigger, f"/remibot/teach/{name}")
+            for name in ("enter", "exit", "hold", "record_start", "record_stop")
+        }
+        self.teach_status_sub = self.create_subscription(
+            String, "/remibot/teach/status", self._on_teach_status, transient_qos
+        )
 
         self.heartbeat_timer = self.create_timer(0.1, self._check_joy_heartbeat)
         self.drive_feedback_timer = self.create_timer(0.1, self._check_drive_feedback)
@@ -1055,6 +1244,7 @@ class SystemStateManager(Node):
     def _on_transition_command(self, message: String) -> None:
         request_id = ""
         direction = "CW"
+        name = ""
         replayed = False
         try:
             decoded = json.loads(message.data)
@@ -1064,13 +1254,14 @@ class SystemStateManager(Node):
                 target = decoded.get("transition", decoded.get("target", ""))
                 request_id = str(decoded.get("request_id", ""))
                 direction = str(decoded.get("direction", "CW"))
+                name = str(decoded.get("name", ""))
             else:
                 raise ValueError("command JSON must be a string or object")
             if not isinstance(target, str) or not target.strip():
                 raise ValueError("transition is required")
             normalized_target = target.strip().upper()
             normalized_direction = direction.strip().upper()
-            fingerprint = (normalized_target, normalized_direction)
+            fingerprint = (normalized_target, normalized_direction, name.strip())
             cached = self._transition_replay_cache.lookup(request_id, fingerprint)
             if cached is not None:
                 result = cached
@@ -1088,6 +1279,7 @@ class SystemStateManager(Node):
                     result = self.machine.request_transition(
                         normalized_target,
                         stir_direction=normalized_direction,
+                        name=name,
                     )
                 self._transition_replay_cache.remember(
                     request_id,
@@ -1265,8 +1457,20 @@ class SystemStateManager(Node):
             return self._send_joint_pose_goal(pose_key)
         if effect.name == "START_STIR_ROTATION":
             return self._start_stir_rotation(str(effect.data.get("direction", "CW")))
+        if effect.name == "TEACH_ENTER":
+            return self._call_teach("enter", self._on_teach_enter_response)
+        if effect.name == "TEACH_EXIT":
+            return self._call_teach("exit", self._on_teach_exit_response)
+        if effect.name == "TEACH_HOLD":
+            return self._call_teach("hold", self._on_teach_simple_response)
+        if effect.name == "TEACH_RECORD":
+            name = "record_start" if effect.data.get("start") else "record_stop"
+            return self._call_teach(name, self._on_teach_simple_response)
+        if effect.name == "REPLAY":
+            return self._start_replay(str(effect.data.get("name", "")))
         if effect.name == "STOP_ALL":
             self._pending_effects.clear()
+            self._cancel_replay("ESTOP")
             self._cancel_stir_retry_timer()
             self._cancel_stir_start_timer()
             self._cancel_stir_feedback_timer()
@@ -1287,6 +1491,253 @@ class SystemStateManager(Node):
             return True
         self.get_logger().error(f"Unknown state-machine effect: {effect.name}")
         return True
+
+    # --- teaching -----------------------------------------------------------
+
+    def _call_teach(self, name: str, on_response) -> bool:
+        client = self.teach_clients[name]
+        if not client.service_is_ready():
+            return False
+        future = client.call_async(Trigger.Request())
+        future.add_done_callback(lambda fut: on_response(name, fut))
+        return True
+
+    @staticmethod
+    def _trigger_result(future) -> tuple[bool, str]:
+        try:
+            response = future.result()
+            return bool(response.success), str(response.message)
+        except Exception as exc:  # noqa: BLE001
+            return False, f"service call failed: {exc}"
+
+    def _on_teach_enter_response(self, name: str, future) -> None:
+        ok, message = self._trigger_result(future)
+        if not ok:
+            self._apply_result(self.machine.on_teach_refused(message), internal=True)
+
+    def _on_teach_exit_response(self, name: str, future) -> None:
+        ok, message = self._trigger_result(future)
+        if ok:
+            return
+        if not self._teach_status.get("active", True):
+            # Already back in POSITION_PID at home (e.g. after a refused entry).
+            self._apply_result(self.machine.on_teach_event("exited", message), internal=True)
+            return
+        if "wait" in message:
+            retry = {"timer": None}
+
+            def again():
+                retry["timer"].cancel()
+                self._call_teach("exit", self._on_teach_exit_response)
+            retry["timer"] = self.create_timer(0.5, again)
+            return
+        self._apply_result(
+            self.machine.request_estop(f"teach controller refused to exit: {message}"),
+            internal=True,
+        )
+
+    def _on_teach_simple_response(self, name: str, future) -> None:
+        ok, message = self._trigger_result(future)
+        if ok:
+            self.get_logger().info(f"teach {name}: {message}")
+        else:
+            self.get_logger().warning(f"teach {name} refused: {message}")
+
+    def _on_teach_status(self, message: String) -> None:
+        try:
+            status = json.loads(message.data)
+        except json.JSONDecodeError:
+            return
+        if not isinstance(status, dict):
+            return
+        self._teach_status = status
+        recording = bool(status.get("recording", False))
+        if recording != self.machine.teach_recording:
+            self.machine.on_teach_recording(recording)
+            self._publish_state()
+        seq = int(status.get("event_seq", 0))
+        if self._teach_event_seq is None:
+            # First (latched) message: remember where the event counter stands.
+            self._teach_event_seq = seq
+            return
+        if seq <= self._teach_event_seq:
+            return
+        self._teach_event_seq = seq
+        event = str(status.get("event", ""))
+        if event in {"entered", "exited", "fault", "fault_hold"}:
+            # Targets sent before teaching no longer describe where the arm is.
+            self._last_joint_target = None
+        self._apply_result(
+            self.machine.on_teach_event(event, str(status.get("detail", ""))),
+            internal=True,
+        )
+
+    # --- replay of taught trajectories ----------------------------------------
+
+    def _start_replay(self, name: str) -> bool:
+        if (
+            not self.move_client.server_is_ready()
+            or not self.trajectory_client.server_is_ready()
+            or self._active_move_goal is not None
+            or self._active_stir_goal is not None
+        ):
+            return False
+        try:
+            path = teach_recording.resolve_recording(name)
+            recording = teach_recording.load_recording(path)
+            plan = teach_recording.plan_replay(
+                recording, REPLAY_LIMITS, REPLAY_MAX_SPEED, dt=REPLAY_DT_SEC
+            )
+        except teach_recording.RecordingError as exc:
+            self._apply_result(self.machine.on_replay_refused(str(exc)), internal=True)
+            return True
+        prep = tuple(self.pose_config.poses["prep"])
+        start, end = tuple(plan[0][1]), tuple(plan[-1][1])
+
+        def prep_at(j1: float) -> tuple[float, ...]:
+            return (float(j1),) + prep[1:]
+
+        self._replay = {
+            "name": recording.name,
+            "steps": [
+                ("move", prep_at(start[0]), "turn J1 at prep"),
+                ("move", start, "approach the recording start"),
+                ("trajectory", plan, f"replay {recording.name}"),
+                ("move", prep_at(end[0]), "retract to prep at the final J1"),
+                ("move", prep, "back to prep"),
+            ],
+        }
+        self.get_logger().info(
+            f"Replaying {recording.name}: {len(plan)} points over {plan[-1][0]:.1f} s"
+        )
+        self._replay_next_step()
+        return True
+
+    def _replay_next_step(self) -> None:
+        if self._replay is None:
+            return
+        if self.machine.layer3_state != "REPLAYING":
+            self._replay = None
+            return
+        if not self._replay["steps"]:
+            name = self._replay["name"]
+            self._replay = None
+            self._apply_result(self.machine.on_replay_complete(True, name), internal=True)
+            return
+        kind, payload, label = self._replay["steps"].pop(0)
+        self._replay["label"] = label
+        self.get_logger().info(f"Replay step: {label}")
+        if kind == "move":
+            self._send_replay_move(payload)
+        else:
+            self._send_replay_trajectory(payload)
+
+    def _replay_failed(self, detail: str) -> None:
+        if self._replay is None:
+            return
+        label = self._replay.get("label", "")
+        self._replay = None
+        self._apply_result(
+            self.machine.on_replay_complete(False, f"{label}: {detail}"), internal=True
+        )
+
+    def _send_replay_move(self, positions: Sequence[float]) -> None:
+        request = MotionPlanRequest()
+        request.group_name = "arm"
+        request.num_planning_attempts = 10
+        request.allowed_planning_time = 5.0
+        request.max_velocity_scaling_factor = 0.3
+        request.max_acceleration_scaling_factor = 0.3
+        constraints = Constraints()
+        for joint, position in zip(JOINT_NAMES, positions):
+            constraint = JointConstraint()
+            constraint.joint_name = joint
+            constraint.position = float(position)
+            constraint.tolerance_above = 0.01
+            constraint.tolerance_below = 0.01
+            constraint.weight = 1.0
+            constraints.joint_constraints.append(constraint)
+        request.goal_constraints = [constraints]
+        goal = MoveGroup.Goal()
+        goal.request = request
+
+        def on_response(future):
+            try:
+                handle = future.result()
+            except Exception as exc:  # noqa: BLE001
+                self._replay_failed(f"MoveIt goal error: {exc}")
+                return
+            if not handle.accepted:
+                self._replay_failed("MoveIt rejected the joint goal")
+                return
+            self._active_move_goal = handle
+            if self.machine.layer2_state == "EMERGENCY_STOP":
+                self._request_active_move_cancel("replay goal accepted after ESTOP")
+            handle.get_result_async().add_done_callback(on_result)
+
+        def on_result(future):
+            self._active_move_goal = None
+            self._move_cancel_in_flight = False
+            try:
+                code = int(future.result().result.error_code.val)
+            except Exception as exc:  # noqa: BLE001
+                self._replay_failed(f"MoveIt result error: {exc}")
+                return
+            if code != 1:
+                self._replay_failed(f"MoveIt error_code={code}")
+                return
+            self._replay_next_step()
+
+        self.move_client.send_goal_async(goal).add_done_callback(on_response)
+
+    def _send_replay_trajectory(self, plan: Sequence) -> None:
+        goal = FollowJointTrajectory.Goal()
+        goal.trajectory.joint_names = list(JOINT_NAMES)
+        for t, positions in plan:
+            point = JointTrajectoryPoint()
+            point.positions = [float(v) for v in positions]
+            stamp = float(t) + REPLAY_LEAD_IN_SEC
+            point.time_from_start = DurationMsg(
+                sec=int(stamp), nanosec=int(round((stamp % 1.0) * 1e9)) % 1_000_000_000
+            )
+            goal.trajectory.points.append(point)
+
+        def on_response(future):
+            try:
+                handle = future.result()
+            except Exception as exc:  # noqa: BLE001
+                self._replay_failed(f"trajectory goal error: {exc}")
+                return
+            if not handle.accepted:
+                self._replay_failed("trajectory bridge rejected the replay")
+                return
+            self._active_replay_goal = handle
+            if self.machine.layer2_state == "EMERGENCY_STOP":
+                handle.cancel_goal_async()
+            handle.get_result_async().add_done_callback(on_result)
+
+        def on_result(future):
+            self._active_replay_goal = None
+            try:
+                wrapped = future.result()
+                code = int(wrapped.result.error_code)
+                status = int(wrapped.status)
+            except Exception as exc:  # noqa: BLE001
+                self._replay_failed(f"trajectory result error: {exc}")
+                return
+            if status != 4 or code != 0:   # GoalStatus.STATUS_SUCCEEDED
+                self._replay_failed(f"trajectory status={status} error_code={code}")
+                return
+            self._replay_next_step()
+
+        self.trajectory_client.send_goal_async(goal).add_done_callback(on_response)
+
+    def _cancel_replay(self, context: str) -> None:
+        self._replay = None
+        if self._active_replay_goal is not None:
+            self.get_logger().warning(f"Cancelling replay trajectory: {context}")
+            self._active_replay_goal.cancel_goal_async()
+            self._active_replay_goal = None
 
     def _defer_effect(self, effect: Effect) -> None:
         if any(

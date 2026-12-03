@@ -20,9 +20,11 @@ class RecordingStateBackend(StateBackend):
         tool: int = 0,
         mode: str = "AUTO",
         operation_phase: str = "",
+        teach_recording: bool = False,
     ) -> None:
         self.snapshot = SystemStateSnapshot(
-            layer2, layer3, tool, mode, False, operation_phase
+            layer2, layer3, tool, mode, False, operation_phase,
+            teach_recording=teach_recording,
         )
         for callback in self.callbacks:
             callback(self.snapshot)
@@ -77,6 +79,25 @@ class StateControlPanelTest(unittest.TestCase):
         button.click()
         self.app.processEvents()
         self.assertEqual(self.backend.requests, [])
+
+    def test_teaching_buttons_follow_the_state(self) -> None:
+        self.backend.set_state("STOWED")
+        self.assert_click_requests(self.panel.teach_button, "TEACHING")
+        self.assert_click_blocked(self.panel.record_button)
+        self.backend.set_state("TEACHING")
+        self.assertEqual(self.panel.teach_button.text(), "Exit Teaching")
+        self.assert_click_requests(self.panel.teach_button, "STOWED")
+        self.assert_click_requests(self.panel.record_button, "TEACH_RECORD_START")
+        self.backend.set_state("TEACHING", teach_recording=True)
+        self.assertEqual(self.panel.record_button.text(), "Stop Recording")
+        self.assert_click_requests(self.panel.record_button, "TEACH_RECORD_STOP")
+        self.backend.set_state("READY", "IDLE")
+        self.assert_click_blocked(self.panel.teach_button)
+        self.assert_click_blocked(self.panel.replay_button)
+        self.backend.set_state("READY", "PREP_POSE")
+        self.assert_click_requests(self.panel.replay_button, "REPLAYING")
+        self.backend.set_state("READY", "PREP_POSE", mode="MANUAL")
+        self.assert_click_blocked(self.panel.replay_button)
 
     def test_header_shows_internal_stir_phase(self) -> None:
         header = SystemStateHeader(self.backend)

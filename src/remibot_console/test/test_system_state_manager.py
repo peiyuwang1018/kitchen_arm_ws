@@ -75,8 +75,11 @@ class DemoStateMachineTest(unittest.TestCase):
     def test_layer2_has_no_lift_states(self):
         for state in LAYER2_STABLE_STATES | LAYER2_TRANSITIONAL_STATES:
             self.assertNotIn("LIFT", state)
-        self.assertEqual(LAYER2_STABLE_STATES, {"WAITING_MANUAL_INIT", "STOWED", "READY"})
-        self.assertEqual(LAYER2_TRANSITIONAL_STATES, {"CALIBRATING", "MOVING_TO_HOME"})
+        self.assertEqual(LAYER2_STABLE_STATES, {"WAITING_MANUAL_INIT", "STOWED", "READY", "TEACHING"})
+        self.assertEqual(
+            LAYER2_TRANSITIONAL_STATES,
+            {"CALIBRATING", "MOVING_TO_HOME", "TEACH_ENTERING", "TEACH_EXITING"},
+        )
 
     def test_calibration_failure_latches_estop(self):
         self.machine.on_motors_ready(True)

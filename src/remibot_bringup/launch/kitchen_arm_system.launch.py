@@ -273,6 +273,20 @@ def _system_actions(context, *_args, **_kwargs):
                 ],
             )
         )
+        # Drag teaching (IMPEDANCE at home only); idle until the state manager
+        # asks it to enter. It takes over /md/motion_command while active.
+        actions.append(
+            TimerAction(
+                period=MAPPER_DELAY_SEC + 1.0,
+                actions=[
+                    _script_process(
+                        motor_prefix,
+                        python_executable,
+                        scripts_dir / "teach_controller.py",
+                    )
+                ],
+            )
+        )
     if flags["start_trajectory_bridge"]:
         actions.append(
             TimerAction(

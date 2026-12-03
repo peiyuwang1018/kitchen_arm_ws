@@ -287,6 +287,7 @@ class Ros2StateDriver(StateBackend):
             estop_reason = payload.get("estop_reason", "")
             calibration_valid = payload.get("calibration_valid", False)
             drive_reinit_required = payload.get("drive_reinit_required", False)
+            teach_recording = bool(payload.get("teach_recording", False))
             if not isinstance(layer2, str) or not layer2:
                 raise ValueError("layer2_state must be a non-empty string")
             if layer3 is not None and not isinstance(layer3, str):
@@ -315,6 +316,7 @@ class Ros2StateDriver(StateBackend):
                 estop_reason=estop_reason,
                 calibration_valid=calibration_valid,
                 drive_reinit_required=drive_reinit_required,
+                teach_recording=teach_recording,
             )
         except (KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
             if self.node is not None:

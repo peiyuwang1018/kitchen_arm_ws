@@ -31,7 +31,7 @@ import friction_sweep_test as fs  # noqa: E402
 import gravity_hold_test as gh  # noqa: E402
 
 DT = 0.05
-REAL_ARM_NODES = ("candle", "md_node", "arm_joint_mapper", "trajectory_bridge", "motor_init",
+REAL_ARM_NODES = ("candle", "md_node", "arm_joint_mapper", "trajectory_bridge", "motor_init", "teach_controller",
                   "gravity_hold_test", "friction_sweep_test", "arm_feedback_bridge")
 
 

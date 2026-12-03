@@ -1,0 +1,566 @@
+#!/usr/bin/env python3
+"""Teaching (drag) mode for the console: impedance control, recording, safe entry and exit.
+
+Started by the bringup launch after motor_init. Idle until the state manager asks
+it to enter teaching; while active it owns /md/motion_command and publishes
+/arm/teach_active = true so the joint mapper stops forwarding /arm/joint_targets.
+
+Enter (only from home, drives enabled in POSITION_PID by motor_init):
+  low torque ceiling -> set_mode IMPEDANCE at home -> 0.5 s watch -> normal limits
+  -> home -> prep -> J1 turned at prep -> teach pose -> DRAG.
+  A mode change resets the drives' target to 0 (2 Dec 2026, J1 swung back from
+  1.85 rad), which is harmless only at home, so set_mode is called at home only.
+Drag: K = 0 on the free joints, feedforward = gravity + part of the Coulomb
+  friction, soft walls at the range ends. Past a wall or too fast the arm is
+  caught: stiff spring, target pulled back inside the range, then drag resumes.
+Record: while dragging, joint angles at 50 Hz to ~/remibot_teach/<name>.json.
+Hold: stiff spring where the arm is (used for ESTOP), until exit.
+Exit: stiff spring, J2..J5 back to prep at the current J1, J1 turned at prep, home,
+  low ceiling, set_mode POSITION_PID at home, watch, drive maxTorque restored.
+
+Settings: scripts/impedance_test.yaml (the same values as the bench test).
+Interfaces:
+  services  /remibot/teach/{enter,exit,hold,record_start,record_stop}  std_srvs/Trigger
+  topics    /remibot/teach/status (String, JSON), /arm/teach_active (Bool, latched)
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import sys
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+
+SCRIPTS = Path(__file__).resolve().parent
+sys.path.insert(0, str(SCRIPTS))
+sys.path.insert(0, str(SCRIPTS.parent / "src" / "remibot_console"))
+
+import gravity_hold_test as gh  # noqa: E402
+import gravity_model as gm  # noqa: E402
+import impedance_test as it  # noqa: E402
+from remibot_console import teach_recording as tr  # noqa: E402
+
+JOINTS = gh.JOINTS
+RATE_HZ = 100.0
+HOME_TOL = 0.05           # rad: every joint within this of 0 to count as home
+FEEDBACK_TIMEOUT = 0.3
+TRACK_ERROR = 0.3         # rad for 1 s during a positioning move -> hold
+CATCH_RETURN_SEC = 1.0
+CATCH_SETTLE_SEC = 0.5
+RECORD_EVERY = 2          # ticks: 50 Hz
+MOVE_SPEED = 0.2          # rad/s peak for positioning moves
+DEFAULT_DRIVE_MAX = (24.0, 24.0, 24.0, 7.0, 4.1)   # actuator side, read with candletool on 2 Dec
+
+
+@dataclass
+class Output:
+    target: tuple | None = None          # joint-side targets to send, None = send nothing
+    tau: tuple = (0.0,) * 5
+    gains: tuple | None = None           # (K, D, max_torque joint side) to publish once
+    mode: str | None = None              # set_mode request to issue
+    disable: bool = False
+
+
+@dataclass
+class Segment:
+    start: tuple
+    goal: tuple
+    duration: float
+    label: str
+
+
+def plan_moves(points: list, speed: float = MOVE_SPEED) -> list:
+    """Straight joint-space segments through the given (pose, label) list."""
+    out = []
+    for (a, _), (b, label) in zip(points, points[1:]):
+        if max(abs(x - y) for x, y in zip(a, b)) > 1e-6:
+            out.append(Segment(tuple(a), tuple(b), gh.move_duration(a, b, speed), label))
+    return out
+
+
+def entry_route(pose: tuple) -> list:
+    return plan_moves([(gh.HOME, "home"), (gh.PREP, "prep"), (gh.with_joint1(gh.PREP, pose[0]), "prep_turned"),
+                       (tuple(pose), "teach pose")])
+
+
+def exit_route(q: tuple) -> list:
+    """J2..J5 to prep at the current J1, then J1 to 0 at prep, then home."""
+    return plan_moves([(tuple(q), "here"), (gh.with_joint1(gh.PREP, q[0]), "retract"), (gh.PREP, "prep"),
+                       (gh.HOME, "home")])
+
+
+def clamp_to_ranges(q, ranges) -> tuple:
+    return tuple(min(hi, max(lo, v)) for v, (lo, hi) in zip(q, ranges))
+
+
+@dataclass
+class TeachCore:
+    """Teaching state machine without ROS. Call tick() at RATE_HZ."""
+
+    cfg: dict
+    model: gm.GravityModel
+    teach_dir: Path = tr.TEACH_DIR
+    drive_max: tuple = DEFAULT_DRIVE_MAX
+    motors: list = field(default_factory=gh.load_motors)
+    phase: str = "IDLE"
+    active: bool = False
+    recording: bool = False
+    detail: str = ""
+    last_file: str = ""
+    event: str = ""
+    event_seq: int = 0
+    samples: list = field(default_factory=list)
+    _since: float = 0.0
+    _route: list = field(default_factory=list)
+    _hold: tuple = (0.0,) * 5
+    _catch_from: tuple = (0.0,) * 5
+    _catch_to: tuple = (0.0,) * 5
+    _mode_wait: str = ""
+    _mode_result: bool | None = None
+    _error_since: float | None = None
+    _ticks: int = 0
+    _stale_since: float | None = None
+    _phase_started: bool = False
+
+    # --- helpers ---------------------------------------------------------------
+
+    def g_hat(self, q) -> list:
+        torques = self.model.holding_torque_from_lists(list(JOINTS), list(q))
+        return it.clamp([s * torques[j] for s, j in zip(self.cfg["gravity_scale"], JOINTS)], self.cfg["max_torque"])
+
+    def _emit(self, event: str, detail: str = "") -> None:
+        self.event = event
+        self.event_seq += 1
+        if detail:
+            self.detail = detail
+
+    def _go(self, phase: str, now: float, detail: str = "") -> None:
+        self.phase = phase
+        self._since = now
+        self._phase_started = False
+        if detail:
+            self.detail = detail
+
+    def _first(self) -> bool:
+        """True on the first tick of the current phase."""
+        first = not self._phase_started
+        self._phase_started = True
+        return first
+
+    def _hold_gains(self, limit=None) -> tuple:
+        return (self.cfg["hold"]["K"], self.cfg["hold"]["D"], limit or self.cfg["max_torque"])
+
+    def status(self) -> dict:
+        return {"phase": self.phase, "active": self.active, "recording": self.recording,
+                "samples": len(self.samples), "last_file": self.last_file, "detail": self.detail,
+                "event": self.event, "event_seq": self.event_seq}
+
+    # --- requests (return accepted, reason) -------------------------------------
+
+    def request_enter(self, q, fresh: bool, now: float) -> tuple:
+        if self.phase not in {"IDLE", "FAULT"}:
+            return False, f"teaching is {self.phase}, not idle"
+        if not fresh:
+            return False, "no fresh drive feedback"
+        far = [j for j, v in zip(JOINTS, q) if abs(v) > HOME_TOL]
+        if far:
+            return False, f"the arm must be at home to enter teaching ({', '.join(far)} away from 0)"
+        self.active = True
+        self.detail = ""
+        self._hold = tuple(gh.HOME)
+        self._go("ENTER_SWITCH", now, "switching to IMPEDANCE at home")
+        return True, "entering teaching"
+
+    def request_exit(self, q, now: float) -> tuple:
+        if self.phase in {"IDLE", "FAULT"}:
+            return False, f"teaching is {self.phase}"
+        if self.phase.startswith("EXIT"):
+            return True, "already exiting"
+        if self.phase in {"ENTER_SWITCH", "ENTER_WATCH"}:
+            return False, "wait until the switch to IMPEDANCE has finished"
+        self._stop_recording(now)
+        self._route = exit_route(q)
+        self._go("EXIT_MOVE", now, "returning home")
+        return True, "exiting teaching"
+
+    def request_hold(self, q, now: float) -> tuple:
+        if not self.active or self.phase.startswith("ENTER_S") or self.phase.startswith("EXIT_S") \
+                or self.phase == "EXIT_WATCH":
+            return False, f"nothing to hold in {self.phase}"
+        self._stop_recording(now)
+        self._hold = tuple(q)
+        self._go("HOLD", now, "held by the stiff spring; exit to return home")
+        return True, "holding"
+
+    def request_record(self, start: bool, now: float) -> tuple:
+        if start:
+            if self.phase not in {"DRAG", "CATCH"}:
+                return False, "recording needs the arm in drag"
+            if self.recording:
+                return True, "already recording"
+            self.recording = True
+            self.samples = []
+            return True, "recording"
+        if not self.recording:
+            return False, "not recording"
+        return self._stop_recording(now)
+
+    def _stop_recording(self, now: float) -> tuple:
+        if not self.recording:
+            return True, "not recording"
+        self.recording = False
+        if len(self.samples) < 2:
+            self.samples = []
+            return False, "recording too short, nothing saved"
+        try:
+            path = tr.save_recording(self.samples, self.teach_dir)
+        except (tr.RecordingError, OSError) as exc:
+            return False, f"saving failed: {exc}"
+        self.last_file = path.name
+        self._emit("recorded", f"saved {path.name} ({len(self.samples)} samples)")
+        self.samples = []
+        return True, f"saved {path.name}"
+
+    def mode_result(self, ok: bool) -> None:
+        self._mode_result = ok
+
+    # --- control tick -------------------------------------------------------------
+
+    def tick(self, now: float, q, dq, fresh: bool) -> Output:
+        self._ticks += 1
+        if not self.active:
+            return Output()
+        if not fresh:
+            self._stale_since = self._stale_since or now
+            if now - self._stale_since > FEEDBACK_TIMEOUT and self.phase != "FAULT":
+                self.recording = False
+                self.active = False
+                self._go("FAULT", now, "drive feedback lost while teaching")
+                self._emit("fault")
+            return Output()
+        self._stale_since = None
+        q = tuple(q)
+        handler = getattr(self, f"_tick_{self.phase.lower()}")
+        return handler(now, q, tuple(dq))
+
+    def _tick_fault(self, now, q, dq) -> Output:
+        return Output()
+
+    def _tick_enter_switch(self, now, q, dq) -> Output:
+        g0 = tuple(self.g_hat(gh.HOME))
+        elapsed = now - self._since
+        if elapsed < 0.1:   # low ceiling, then hold home for a moment before the switch
+            gains = self._hold_gains(it.switch_limits(g0, self.cfg["max_torque"])) if self._first() else None
+            return Output(target=gh.HOME, tau=g0, gains=gains)
+        if not self._mode_wait:
+            self._mode_wait, self._mode_result = "IMPEDANCE", None
+            return Output(target=gh.HOME, tau=g0, mode="IMPEDANCE")
+        if self._mode_result is None:
+            if elapsed > 5.0:
+                return self._fail_enter(now, "set_mode IMPEDANCE did not answer")
+            return Output(target=gh.HOME, tau=g0)
+        self._mode_wait = ""
+        if not self._mode_result:
+            return self._fail_enter(now, "set_mode IMPEDANCE refused")
+        self._go("ENTER_WATCH", now)
+        return Output(target=gh.HOME, tau=g0)
+
+    def _fail_enter(self, now, why: str) -> Output:
+        # Still at home: return to POSITION_PID there and give control back.
+        self._route = []
+        self._go("EXIT_SWITCH", now, f"enter failed: {why}; returning to POSITION_PID at home")
+        return Output(target=gh.HOME, tau=tuple(self.g_hat(gh.HOME)))
+
+    def _watch(self, now, q, hold, tau, next_phase, mode_name) -> Output:
+        moved = [abs(a - b) for a, b in zip(q, hold)]
+        k = max(range(5), key=lambda i: moved[i])
+        if moved[k] > it.SWITCH_TOL:
+            self.recording = False
+            self.active = False
+            self._go("FAULT", now, f"{JOINTS[k]} moved {moved[k]:.3f} rad right after set_mode {mode_name}; "
+                                   "drives disabled, support the arm and recalibrate")
+            self._emit("fault")
+            return Output(disable=True)
+        if now - self._since >= it.SWITCH_WATCH:
+            return next_phase()
+        return Output(target=hold, tau=tau)
+
+    def _tick_enter_watch(self, now, q, dq) -> Output:
+        g0 = tuple(self.g_hat(gh.HOME))
+
+        def done():
+            self._route = entry_route(self.cfg["pose"])
+            self._go("ENTER_MOVE", now, "moving to the teach pose")
+            return Output(target=gh.HOME, tau=g0, gains=self._hold_gains())
+        return self._watch(now, q, gh.HOME, g0, done, "IMPEDANCE")
+
+    def _follow_route(self, now, q, label, on_done) -> Output:
+        while self._route:
+            seg = self._route[0]
+            t = now - self._since
+            if t <= seg.duration:
+                target = gh.blend(seg.start, seg.goal, t, seg.duration)
+                err = max(abs(a - b) for a, b in zip(target, q))
+                if err > TRACK_ERROR:
+                    self._error_since = self._error_since or now
+                    if now - self._error_since > 1.0:
+                        self._error_since = None
+                        self._route = []
+                        self._hold = q
+                        self._go("HOLD", now, f"tracking error {err:.2f} rad during {seg.label}; held, exit to retry")
+                        self._emit("fault_hold")
+                        return Output(target=q, tau=tuple(self.g_hat(q)))
+                else:
+                    self._error_since = None
+                return Output(target=target, tau=tuple(self.g_hat(q)))
+            self._route.pop(0)
+            self._since = now
+        return on_done()
+
+    def _tick_enter_move(self, now, q, dq) -> Output:
+        def arrived():
+            self._go("DRAG", now, "drag: move the arm by hand")
+            self._emit("entered")
+            return Output(target=q, tau=tuple(self.g_hat(q)), gains=self._drag_gains())
+        return self._follow_route(now, q, "enter", arrived)
+
+    def _drag_gains(self) -> tuple:
+        drag = self.cfg["drag"]
+        return (drag["K"], drag["D"], self.cfg["max_torque"])
+
+    def _record(self, now, q) -> None:
+        if self.recording and self._ticks % RECORD_EVERY == 0:
+            self.samples.append((now, q))
+
+    def _tick_drag(self, now, q, dq) -> Output:
+        drag = self.cfg["drag"]
+        self._record(now, q)
+        k = it.outside_range(q, it.widen(drag["range"], drag["margin"]))
+        over = [abs(v) - m for v, m in zip(dq, drag["max_speed"])]
+        f = max(range(5), key=lambda i: over[i])
+        if k >= 0 or over[f] > 0:
+            why = (f"{JOINTS[k]} past its range" if k >= 0 else f"{JOINTS[f]} faster than {drag['max_speed'][f]} rad/s")
+            self._catch_from = q
+            self._catch_to = clamp_to_ranges(q, drag["range"])
+            self._go("CATCH", now, f"caught: {why}; pulling back, drag resumes in {CATCH_RETURN_SEC + CATCH_SETTLE_SEC:.1f} s")
+            return Output(target=q, tau=tuple(self.g_hat(q)), gains=self._hold_gains())
+        wall = [w if kk == 0 else 0.0 for w, kk in zip(it.wall_torque(q, drag["range"], drag["wall"]), drag["K"])]
+        fric = it.friction_ff(dq, self.cfg["friction"], self.cfg["eps"], drag["alpha"], self.cfg["deadband"])
+        tau = it.clamp([a + b + c for a, b, c in zip(self.g_hat(q), fric, wall)], self.cfg["max_torque"])
+        anchor = self.cfg["pose"]
+        target = tuple(a if kk == 0 else b for a, b, kk in zip(q, anchor, drag["K"]))
+        return Output(target=target, tau=tuple(tau))
+
+    def _tick_catch(self, now, q, dq) -> Output:
+        self._record(now, q)
+        t = now - self._since
+        target = gh.blend(self._catch_from, self._catch_to, t, CATCH_RETURN_SEC)
+        if t >= CATCH_RETURN_SEC + CATCH_SETTLE_SEC:
+            self._go("DRAG", now, "drag: move the arm by hand")
+            return Output(target=q, tau=tuple(self.g_hat(q)), gains=self._drag_gains())
+        return Output(target=target, tau=tuple(self.g_hat(target)))
+
+    def _tick_hold(self, now, q, dq) -> Output:
+        gains = self._hold_gains() if self._first() else None
+        return Output(target=self._hold, tau=tuple(self.g_hat(self._hold)), gains=gains)
+
+    def _tick_exit_move(self, now, q, dq) -> Output:
+        gains = self._hold_gains() if self._first() else None
+        out = self._follow_route(now, q, "exit", lambda: self._at_home_exit(now))
+        if gains and out.gains is None:
+            out.gains = gains
+        return out
+
+    def _at_home_exit(self, now) -> Output:
+        self._go("EXIT_SWITCH", now, "switching back to POSITION_PID at home")
+        return Output(target=gh.HOME, tau=tuple(self.g_hat(gh.HOME)))
+
+    def _tick_exit_switch(self, now, q, dq) -> Output:
+        g0 = tuple(self.g_hat(gh.HOME))
+        elapsed = now - self._since
+        if elapsed < 0.3:   # settle at home under a low ceiling before the switch
+            gains = self._hold_gains(it.switch_limits(g0, self.cfg["max_torque"])) if self._first() else None
+            return Output(target=gh.HOME, tau=g0, gains=gains)
+        if not self._mode_wait:
+            self._mode_wait, self._mode_result = "POSITION_PID", None
+            return Output(target=gh.HOME, tau=g0, mode="POSITION_PID")
+        if self._mode_result is None:
+            if elapsed > 5.0:
+                return self._exit_fault(now, "set_mode POSITION_PID did not answer")
+            return Output(target=gh.HOME, tau=g0)
+        self._mode_wait = ""
+        if not self._mode_result:
+            return self._exit_fault(now, "set_mode POSITION_PID refused")
+        self._go("EXIT_WATCH", now)
+        return Output(target=gh.HOME, tau=g0)
+
+    def _exit_fault(self, now, why) -> Output:
+        self._hold = tuple(gh.HOME)
+        self._go("HOLD", now, f"{why}; holding at home in IMPEDANCE, try exit again")
+        self._emit("fault_hold")
+        return Output(target=gh.HOME, tau=tuple(self.g_hat(gh.HOME)))
+
+    def _tick_exit_watch(self, now, q, dq) -> Output:
+        def done():
+            limits = [v / m["g"] for v, m in zip(self.drive_max, self.motors)]
+            self.active = False
+            failed = self.detail.startswith("enter failed")
+            self._go("IDLE", now, self.detail if failed else "teaching ended; POSITION_PID at home")
+            self._emit("exited")
+            return Output(target=gh.HOME, gains=self._hold_gains(limits))
+        return self._watch(now, q, gh.HOME, (0.0,) * 5, done, "POSITION_PID")
+
+
+# --- ROS node ---------------------------------------------------------------------
+
+
+def main() -> None:
+    import rclpy
+    from rclpy.node import Node
+    from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
+    from sensor_msgs.msg import JointState
+    from std_msgs.msg import Bool, String
+    from std_srvs.srv import Trigger
+    from candle_ros2.msg import ImpedanceCmd, MotionCmd
+    from candle_ros2.srv import Generic, SetMode
+
+    cfg = it.load_config()
+    model = gm.GravityModel.from_urdf(payloads=cfg["payloads"])
+    motors = gh.load_motors()
+    ids = [m["id"] for m in motors]
+    index_of = {m["id"]: i for i, m in enumerate(motors)}
+    latched = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE, durability=DurabilityPolicy.TRANSIENT_LOCAL)
+
+    class TeachController(Node):
+        def __init__(self):
+            super().__init__("teach_controller")
+            self.core = TeachCore(cfg, model, motors=motors)
+            self.q = [math.nan] * 5
+            self.dq = [0.0] * 5
+            self.seen = [0.0] * 5
+            self.flip = 1.0
+            self.motion_pub = self.create_publisher(MotionCmd, "/md/motion_command", 10)
+            self.gains_pub = self.create_publisher(ImpedanceCmd, "/md/impedance_command", 10)
+            self.active_pub = self.create_publisher(Bool, "/arm/teach_active", latched)
+            self.status_pub = self.create_publisher(String, "/remibot/teach/status", latched)
+            self.mode_client = self.create_client(SetMode, "/md/set_mode")
+            self.disable_client = self.create_client(Generic, "/md/disable")
+            self.create_subscription(JointState, "/md/joint_states", self.on_state, 50)
+            for name, handler in (("enter", self.srv_enter), ("exit", self.srv_exit), ("hold", self.srv_hold),
+                                  ("record_start", self.srv_record_start), ("record_stop", self.srv_record_stop)):
+                self.create_service(Trigger, f"/remibot/teach/{name}", handler)
+            self._last_active = None
+            self._last_status = ""
+            self.create_timer(1.0 / RATE_HZ, self.tick)
+            self.create_timer(0.2, self.publish_status)
+            self.publish_status()
+            self.get_logger().info("teach controller idle; /remibot/teach/enter starts teaching from home")
+
+        def on_state(self, msg):
+            now = time.monotonic()
+            for i, name in enumerate(msg.name):
+                digits = "".join(c for c in str(name) if c.isdigit())
+                if not digits or int(digits) not in index_of:
+                    continue
+                k = index_of[int(digits)]
+                pos = msg.position[i] if i < len(msg.position) else 0.0
+                vel = msg.velocity[i] if i < len(msg.velocity) else 0.0
+                eff = msg.effort[i] if i < len(msg.effort) else math.nan
+                if pos == 0.0 and vel == 0.0 and (eff == 0.0 or math.isnan(eff)):
+                    continue
+                m = motors[k]
+                self.q[k] = m["d"] * m["g"] * pos
+                self.dq[k] = m["d"] * m["g"] * vel
+                self.seen[k] = now
+
+        def fresh(self) -> bool:
+            now = time.monotonic()
+            return all(now - s <= FEEDBACK_TIMEOUT for s in self.seen)
+
+        def respond(self, response, result):
+            response.success, response.message = bool(result[0]), str(result[1])
+            self.get_logger().info(f"teach request: {response.message}") if result[0] else \
+                self.get_logger().warning(f"teach request refused: {response.message}")
+            self.publish_status()
+            return response
+
+        def srv_enter(self, _req, res):
+            return self.respond(res, self.core.request_enter(self.q, self.fresh(), time.monotonic()))
+
+        def srv_exit(self, _req, res):
+            return self.respond(res, self.core.request_exit(self.q, time.monotonic()))
+
+        def srv_hold(self, _req, res):
+            return self.respond(res, self.core.request_hold(self.q, time.monotonic()))
+
+        def srv_record_start(self, _req, res):
+            return self.respond(res, self.core.request_record(True, time.monotonic()))
+
+        def srv_record_stop(self, _req, res):
+            return self.respond(res, self.core.request_record(False, time.monotonic()))
+
+        def tick(self):
+            out = self.core.tick(time.monotonic(), self.q, self.dq, self.fresh())
+            if out.gains is not None:
+                K, D, limit = out.gains
+                kp, kd, mx = it.actuator_gains(motors, K, D, limit)
+                msg = ImpedanceCmd()
+                msg.device_ids = list(ids)
+                msg.kp, msg.kd, msg.max_output = [float(v) for v in kp], [float(v) for v in kd], [float(v) for v in mx]
+                self.gains_pub.publish(msg)
+            if out.target is not None:
+                self.flip = -self.flip   # never repeat a target (impedance_test.JITTER)
+                cmd = MotionCmd()
+                cmd.device_ids = list(ids)
+                cmd.target_position = [float(v + self.flip * it.JITTER) for v in it.to_actuator(motors, q=out.target)]
+                cmd.target_velocity = [0.0] * 5
+                cmd.target_torque = [float(v) for v in it.to_actuator(motors, tau=out.tau)]
+                self.motion_pub.publish(cmd)
+            if out.mode:
+                self.call_mode(out.mode)
+            if out.disable:
+                self.disable_client.call_async(Generic.Request(device_ids=list(ids)))
+                self.get_logger().error(self.core.detail)
+            if self._last_active != self.core.active:
+                self._last_active = self.core.active
+                self.active_pub.publish(Bool(data=self.core.active))
+                self.publish_status()
+            status = json.dumps(self.core.status(), sort_keys=True)
+            if status != self._last_status and self.core.event_seq:
+                self.publish_status()
+
+        def call_mode(self, name):
+            if not self.mode_client.service_is_ready():
+                self.core.mode_result(False)
+                return
+            future = self.mode_client.call_async(SetMode.Request(device_ids=list(ids), mode=[name] * 5))
+
+            def done(fut):
+                try:
+                    ok = all(fut.result().success)
+                except Exception:  # noqa: BLE001
+                    ok = False
+                self.core.mode_result(ok)
+            future.add_done_callback(done)
+
+        def publish_status(self):
+            status = json.dumps(self.core.status(), sort_keys=True)
+            self._last_status = status
+            self.status_pub.publish(String(data=status))
+
+    rclpy.init()
+    node = TeachController()
+    try:
+        rclpy.spin(node)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        node.destroy_node()
+        if rclpy.ok():
+            rclpy.shutdown()
+
+
+if __name__ == "__main__":
+    main()
