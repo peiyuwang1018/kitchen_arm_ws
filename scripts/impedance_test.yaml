@@ -52,18 +52,31 @@ drag:                          # stage B: no spring, gravity + part of the frict
   dither_hz: 25.0
   seconds: 60.0                # ends earlier with Enter
   # Joint ranges while dragging (rad). Past an end a soft wall pushes back; past
-  # end + wall_margin the arm is caught. J3's wall starts at 0.20 and the catch
-  # is at 0.14: the forearm approaches the upper arm below that (URDF meshes:
-  # 34 mm at 0.20, 25 mm at 0.15, 10 mm at 0.05, 1 mm at 0). J1 is cleared for
-  # ±160° at prep only, so keep J2/J3 near prep while turning J1 far; the return
-  # brings J2..J5 to prep before J1 turns back. Check J2/J3 changes with
-  # sweep_collision_check.py.
+  # end + wall_margin the arm is caught. Widened on 3 Dec from the box around prep
+  # (J2 0.25..0.85, J3 0.20..0.90, J4 -0.50..0.90), which the first console run hit
+  # all the time, after a self-collision scan of the URDF meshes over J2 x J3 x J4
+  # in 0.1 rad steps (J1 at 1.867): self-collision only happens with the forearm
+  # folded (small J3), where the wrist (J4 negative) reaches the upper arm or the
+  # base. Hence the J4 lower bound below follows J3. Inside these ranges, catch
+  # margin included, the closest link pair stays 18 mm apart (box: 27 mm).
+  # Not in the URDF, so not covered: cooktop, table, cables, camera. J2 below 0.25
+  # heads into the stowing slot and stays walled. J1 is cleared for ±160° at prep
+  # only, so keep J2/J3 near prep while turning J1 far; the return brings J2..J5
+  # to prep before J1 turns back. J3's catch at 0.14 keeps 25 mm (URDF: 34 mm at
+  # 0.20, 10 mm at 0.05).
   range:
     - [-2.60, 2.60]            # J1: ±160° is clear at prep (operator, 2 Dec); ±149° here
-    - [0.25, 0.85]
-    - [0.20, 0.90]
-    - [-0.50, 0.90]            # J4: below -0.6 with J3 near 0.20 the wrist nears the upper arm (21 mm at -0.6, 1 mm at -1.2)
+    - [0.25, 1.70]             # J2: over_pot needs 1.55
+    - [0.20, 2.10]             # J3: joint limit 2.18
+    - [-1.50, 1.10]            # J4: lower end tightened by j4_lower_vs_j3; over_pot needs -1.41
     - [-1.0, 1.0]
+  # [J3, lowest J4] pairs, linear in between, constant outside. Smallest distance
+  # per row of the scan: J3 0.2 -> 29 mm at J4 -0.4; 0.3 -> 20 mm at -1.2;
+  # 0.4 -> 31 mm at -1.5.
+  j4_lower_vs_j3:
+    - [0.20, -0.40]
+    - [0.30, -1.20]
+    - [0.40, -1.50]
   # Per joint, rad/s; above it the arm is caught and held. J4 is light (0.08 N·m
   # friction, damping 0.3) and its measured speed is noisy, so a flick of the
   # wrist reached 0.83 rad/s on 2 Dec; it gets 1.5.

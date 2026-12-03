@@ -337,16 +337,18 @@ class TeachCore:
     def _tick_drag(self, now, q, dq) -> Output:
         drag = self.cfg["drag"]
         self._record(now, q)
-        k = it.outside_range(q, it.widen(drag["range"], drag["margin"]))
+        ranges = it.drag_ranges(q, drag)
+        k = it.outside_range(q, it.widen(ranges, drag["margin"]))
         over = [abs(v) - m for v, m in zip(dq, drag["max_speed"])]
         f = max(range(5), key=lambda i: over[i])
         if k >= 0 or over[f] > 0:
             why = (f"{JOINTS[k]} past its range" if k >= 0 else f"{JOINTS[f]} faster than {drag['max_speed'][f]} rad/s")
             self._catch_from = q
-            self._catch_to = clamp_to_ranges(q, drag["range"])
+            # Clamp J1..J3 first: J4's lower bound follows the clamped J3.
+            self._catch_to = clamp_to_ranges(q, it.drag_ranges(clamp_to_ranges(q, drag["range"]), drag))
             self._go("CATCH", now, f"caught: {why}; pulling back, drag resumes in {CATCH_RETURN_SEC + CATCH_SETTLE_SEC:.1f} s")
             return Output(target=q, tau=tuple(self.g_hat(q)), gains=self._hold_gains())
-        wall = [w if kk == 0 else 0.0 for w, kk in zip(it.wall_torque(q, drag["range"], drag["wall"]), drag["K"])]
+        wall = [w if kk == 0 else 0.0 for w, kk in zip(it.wall_torque(q, ranges, drag["wall"]), drag["K"])]
         fric = it.friction_ff(dq, self.cfg["friction"], self.cfg["eps"], drag["alpha"], self.cfg["deadband"])
         tau = it.clamp([a + b + c for a, b, c in zip(self.g_hat(q), fric, wall)], self.cfg["max_torque"])
         anchor = self.cfg["pose"]

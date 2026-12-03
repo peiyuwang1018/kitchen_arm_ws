@@ -104,7 +104,8 @@ def load_config(path: Path = CONFIG_FILE) -> dict:
                                  if isinstance(drag["max_speed"], list) else [float(drag["max_speed"])] * 5),
                    "wall": float(drag.get("wall_stiffness", 0.0)), "margin": float(drag.get("wall_margin", 0.0)),
                    "dither": five(drag.get("dither_torque", [0.0] * 5), "drag.dither_torque"),
-                   "dither_hz": float(drag.get("dither_hz", 25.0))}
+                   "dither_hz": float(drag.get("dither_hz", 25.0)),
+                   "j4_lower_vs_j3": sorted((float(a), float(b)) for a, b in drag.get("j4_lower_vs_j3") or [])}
     if max(out["drag"]["dither"]) > 0.5:
         raise ValueError("drag.dither_torque above 0.5 N·m is not a dither any more")
     if out["drag"]["dither_hz"] * 2 > RATE_HZ:
@@ -115,6 +116,16 @@ def load_config(path: Path = CONFIG_FILE) -> dict:
         limit_lo, limit_hi = gh.LIMITS[k]
         if not (limit_lo <= lo < hi <= limit_hi and lo <= pose[k] <= hi):
             raise ValueError(f"drag.range of {JOINTS[k]} must contain the pose and lie inside {gh.LIMITS[k]}")
+    table = out["drag"]["j4_lower_vs_j3"]
+    if table:
+        if len({a for a, _ in table}) != len(table):
+            raise ValueError("drag.j4_lower_vs_j3 needs distinct J3 values")
+        if any(b2 > b1 for (_, b1), (_, b2) in zip(table, table[1:])):
+            raise ValueError("drag.j4_lower_vs_j3: the J4 lower bound may only fall as J3 opens")
+        if any(not gh.LIMITS[3][0] <= b < out["drag"]["range"][3][1] for _, b in table):
+            raise ValueError("drag.j4_lower_vs_j3 bounds must lie inside J4's range")
+        if outside_range(pose, drag_ranges(pose, out["drag"])) >= 0:
+            raise ValueError("the pose violates drag.j4_lower_vs_j3")
     if not 0.0 <= out["drag"]["alpha"] <= 1.0:
         raise ValueError("friction_fraction must lie in 0..1; above 1 the arm accelerates by itself")
     if out["eps"] <= 0:
@@ -188,6 +199,33 @@ def wall_torque(q, ranges, stiffness: float) -> list:
     for a, (lo, hi) in zip(q, ranges):
         out.append(stiffness * (lo - a) if a < lo else stiffness * (hi - a) if a > hi else 0.0)
     return out
+
+
+def drag_ranges(q, drag: dict) -> list:
+    """Drag ranges at the configuration q.
+
+    J4's lower bound follows J3 (drag.j4_lower_vs_j3, linear between the listed
+    points, constant beyond them): with the forearm folded onto the upper arm the
+    wrist reaches the upper arm sooner. J3 is clamped to its own range first, so
+    the bound never opens up because J3 is already past its wall.
+    """
+    ranges = list(drag["range"])
+    table = drag.get("j4_lower_vs_j3") or []
+    if table:
+        lo3, hi3 = ranges[2]
+        j3 = min(hi3, max(lo3, q[2]))
+        if j3 <= table[0][0]:
+            bound = table[0][1]
+        elif j3 >= table[-1][0]:
+            bound = table[-1][1]
+        else:
+            for (a0, b0), (a1, b1) in zip(table, table[1:]):
+                if a0 <= j3 <= a1:
+                    bound = b0 + (b1 - b0) * (j3 - a0) / (a1 - a0)
+                    break
+        lo4, hi4 = ranges[3]
+        ranges[3] = (max(lo4, bound), hi4)
+    return ranges
 
 
 def widen(ranges, margin: float) -> list:
@@ -529,15 +567,16 @@ def run_on_hardware(args, cfg: dict, model: gm.GravityModel, csv_path: Path, ori
                 if enter_pressed():
                     return None
                 q = list(node.q)
-                k = outside_range(q, widen(drag["range"], drag["margin"]))
+                ranges = drag_ranges(q, drag)
+                k = outside_range(q, widen(ranges, drag["margin"]))
                 over = [abs(v) - m for v, m in zip(node.dq, drag["max_speed"])]
                 f = max(range(5), key=lambda i: over[i])
                 if k >= 0 or over[f] > 0:
-                    caught["why"] = (f"{JOINTS[k]} went {drag['margin']} rad past its range {drag['range'][k]}"
+                    caught["why"] = (f"{JOINTS[k]} went {drag['margin']} rad past its range {ranges[k]}"
                                      f" (at {q[k]:+.3f} rad)" if k >= 0
                                      else f"{JOINTS[f]} speed {abs(node.dq[f]):.2f} rad/s above {drag['max_speed'][f]}")
                     return None
-                wall = [w if k == 0 else 0.0 for w, k in zip(wall_torque(q, drag["range"], drag["wall"]), drag["K"])]
+                wall = [w if k == 0 else 0.0 for w, k in zip(wall_torque(q, ranges, drag["wall"]), drag["K"])]
                 buzz = math.sin(2 * math.pi * drag["dither_hz"] * t)
                 ff = [a + b + c + d * buzz for a, b, c, d in
                       zip(g_hat(q), friction_ff(node.dq, cfg["friction"], cfg["eps"], drag["alpha"], cfg["deadband"]),
@@ -643,6 +682,8 @@ def main(argv=None) -> int:
     print("  drag ranges " + "  ".join(f"{j} {lo:+.2f}..{hi:+.2f}" for j, (lo, hi) in zip(JOINTS, cfg["drag"]["range"]))
           + f", soft wall {cfg['drag']['wall']:g} N·m/rad, caught {cfg['drag']['margin']:g} rad past an end"
           + f" or above {cfg['drag']['max_speed']} rad/s")
+    if cfg["drag"]["j4_lower_vs_j3"]:
+        print("  J4 lower end follows J3: " + ", ".join(f"J3 {a:.2f} -> {b:+.2f}" for a, b in cfg["drag"]["j4_lower_vs_j3"]))
     if args.dry_run:
         return 0
 

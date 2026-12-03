@@ -135,6 +135,30 @@ class CoreTest(unittest.TestCase):
         self.run_for(tc.CATCH_SETTLE_SEC + 0.05)
         self.assertEqual(self.core.phase, "DRAG")
 
+    def test_folding_j3_catches_a_low_wrist_and_lifts_it(self):
+        self.enter()
+        self.plant.hand = list(self.plant.q)
+
+        def slide(joint, value, speed=0.3):
+            # Slowly, so the speed limit does not catch the arm first.
+            while abs(self.plant.hand[joint] - value) > 1e-9:
+                step = speed * DT
+                d = value - self.plant.hand[joint]
+                self.plant.hand[joint] += max(-step, min(step, d))
+                self.run_for(DT)
+
+        slide(3, -1.3)              # allowed with the forearm open (J3 0.436)
+        self.assertEqual(self.core.phase, "DRAG")
+        slide(2, 0.25)              # folding the forearm raises J4's lower end (to -0.8 at 0.25)
+        self.plant.hand = None
+        self.run_for(DT)
+        self.assertEqual(self.core.phase, "CATCH")
+        self.run_for(tc.CATCH_RETURN_SEC)
+        # Pulled back inside the J4 range that belongs to where J3 ended up.
+        drag = self.core.cfg["drag"]
+        self.assertGreaterEqual(self.plant.q[3], it.drag_ranges(self.plant.q, drag)[3][0] - 1e-3)
+        self.assertGreater(self.plant.q[3], -1.3 + 0.05)
+
     def test_hold_and_feedback_loss(self):
         self.enter()
         self.assertTrue(self.core.request_hold(self.plant.q, self.now)[0])

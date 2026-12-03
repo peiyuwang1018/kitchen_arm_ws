@@ -122,5 +122,48 @@ class SwitchTest(unittest.TestCase):
         self.assertLess(it.JITTER, 1e-3)
 
 
+class CoupledRangeTest(unittest.TestCase):
+    def setUp(self):
+        self.drag = it.load_config()["drag"]
+
+    def j4_low(self, j3):
+        return it.drag_ranges((0.0, 0.8, j3, 0.0, 0.0), self.drag)[3][0]
+
+    def test_j4_lower_end_follows_j3(self):
+        self.assertAlmostEqual(self.j4_low(0.20), -0.40)
+        self.assertAlmostEqual(self.j4_low(0.25), -0.80)
+        self.assertAlmostEqual(self.j4_low(0.30), -1.20)
+        self.assertAlmostEqual(self.j4_low(1.40), -1.50)
+        # J3 past its own wall does not loosen J4: J3 is clamped first.
+        self.assertAlmostEqual(self.j4_low(0.10), -0.40)
+
+    def test_other_joints_untouched(self):
+        ranges = it.drag_ranges((0.0, 0.8, 0.25, 0.0, 0.0), self.drag)
+        for k in (0, 1, 2, 4):
+            self.assertEqual(ranges[k], self.drag["range"][k])
+        self.assertEqual(ranges[3][1], self.drag["range"][3][1])
+
+    def test_widened_ranges_cover_over_pot_and_the_teach_pose(self):
+        over_pot = (1.867, 1.553, 1.431, -1.414, 0.0)
+        self.assertEqual(it.outside_range(over_pot, it.drag_ranges(over_pot, self.drag)), -1)
+        pose = it.load_config()["pose"]
+        self.assertEqual(it.outside_range(pose, it.drag_ranges(pose, self.drag)), -1)
+
+    def test_folding_j3_with_the_wrist_down_is_outside(self):
+        q = (0.0, 0.6, 0.25, -1.3, 0.0)
+        self.assertEqual(it.outside_range(q, it.widen(it.drag_ranges(q, self.drag), self.drag["margin"])), 3)
+        wall = it.wall_torque(q, it.drag_ranges(q, self.drag), self.drag["wall"])
+        self.assertGreater(wall[3], 0.0)  # pushes the wrist up
+
+    def test_config_rejects_a_rising_table(self):
+        text = (it.CONFIG_FILE.read_text(encoding="utf-8")
+                .replace("- [0.30, -1.20]", "- [0.30, -0.20]"))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "c.yaml"
+            path.write_text(text, encoding="utf-8")
+            with self.assertRaises(ValueError):
+                it.load_config(path)
+
+
 if __name__ == "__main__":
     unittest.main()
