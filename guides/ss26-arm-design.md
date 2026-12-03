@@ -353,4 +353,3 @@ The design was a reasoned configuration, not an optimum: no objective such as ma
 | J4 end stop too short; J5 zero by procedure | still open; to be fixed in the six-axis revision |
 | Stowing blocked by the D435 camera width | removal of the lift column and stowing from the stack decided (Nov 2026) |
 | Five axes by design | six-axis rebuild planned; the IK consequences of five axes are in [Inverse kinematics](../inverse-kinematics/#counting) |
-{: .notation}

@@ -222,4 +222,3 @@ The actuators arrived about a month before the end of the course, and connector 
 | No velocity or acceleration limits | still open; confirmed in the MoveIt source during the tutorials |
 | Operator console not connected to the real stack | the console now drives the real state manager |
 | Mode switching not yet used | rules for switching to IMPEDANCE safely, learned the hard way ([Actuator control modes, 3.1](../mab-control-modes/#switching)) |
-{: .notation}

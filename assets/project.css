@@ -120,10 +120,10 @@ html:has(.board-page) { overflow-y:scroll; scrollbar-gutter:stable; }
 
 .group-label { display:flex; align-items:center; gap:7px; border-bottom:1px solid #cbd4df; margin:0 6px 5px; padding:0 2px 6px; font-weight:740; color:#36485a; }
 .nav-symbol { display:block; flex:none; }
-.side .nav-item { display:grid; grid-template-columns:17px minmax(0,1fr); column-gap:7px; align-items:start; white-space:normal; }
+.side .nav-item { display:grid; grid-template-columns:17px minmax(0,1fr); column-gap:7px; align-items:center; white-space:nowrap; }
 .nav-item .nav-symbol { align-self:center; color:#405367; }
 .nav-emoji { align-self:center; font:normal 12px/1 "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif; text-align:center; }
-.nav-text { min-width:0; overflow-wrap:anywhere; }
+.nav-text { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .nav-group .nav-item { margin-left:6px; }
 .heading-icon { display:inline-block; margin:0 .32em 0 0; font:normal .7em/1 "Apple Color Emoji","Segoe UI Emoji",sans-serif; vertical-align:.05em; letter-spacing:0; }
 .guide { justify-content:initial; align-items:flex-start; gap:10px; }.guide-copy { flex:1; }.guide-icon { font-size:19px; line-height:1.5; }

@@ -670,6 +670,29 @@
     {
       "date": "2026-12-03",
       "title": [
+        "Drag teaching: first run on the arm started",
+        "拖动示教：开始第一次实机测试"
+      ],
+      "note": [
+        "Before the run, a launcher gap was found: start_kitchen_arm.sh hardware never started teach_controller.py (only the ROS launch file did), so Enter Teaching would have failed for lack of the /remibot/teach services. The script now opens a Teach controller pane whenever the mapper runs. The test follows nine steps with pass and abort criteria; results are added to the guide and to this entry when the run is done.",
+        "测试前发现启动脚本的缺口：start_kitchen_arm.sh hardware 从未启动 teach_controller.py（只有 ROS launch 文件会启动），Enter Teaching 会因为找不到 /remibot/teach 服务而失败。现在只要映射器在运行，脚本就会多开一个 Teach controller 窗格。测试按九个步骤进行，每步都有通过和中止条件；测完后把结果补到指南和这条日志里。"
+      ],
+      "branch": "feat/impedance-control",
+      "url": null,
+      "reports": [
+        {
+          "page": "drag-teaching",
+          "anchor": "test",
+          "label": [
+            "Drag teaching, test record",
+            "拖动示教测试记录"
+          ]
+        }
+      ]
+    },
+    {
+      "date": "2026-12-03",
+      "title": [
         "SS 2026 archive: arm design and control stack pages",
         "SS 2026 归档：机械臂设计与控制系统页面"
       ],

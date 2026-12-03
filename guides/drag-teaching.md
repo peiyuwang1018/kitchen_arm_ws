@@ -14,7 +14,7 @@ summary: Enter teaching from STOWED, move the arm by hand with gravity and frict
 ## 0. Status (3 Dec 2026)
 {: #status}
 
-Implemented on `feat/impedance-control` (commit `ebaf2d1`), offline tests and simulation passed, **not yet run on the arm through the console**. The drag behaviour itself was tuned on 2 Dec with `scripts/impedance_test.sh` (see [gravity report](../gravity-report/)); the console uses the same settings file, `scripts/impedance_test.yaml`.
+Implemented on `feat/impedance-control` (commit `ebaf2d1`), offline tests and simulation passed, **not yet run on the arm through the console**; the first run started on 3 Dec (record in [section 4](#test)). The drag behaviour itself was tuned on 2 Dec with `scripts/impedance_test.sh` (see [gravity report](../gravity-report/)); the console uses the same settings file, `scripts/impedance_test.yaml`.
 
 ## 1. Operating it
 {: #operate}
@@ -56,11 +56,39 @@ arm_joint_mapper ◀── /arm/teach_active (true: stop forwarding /arm/joint_t
 4. **ESTOP while teaching** holds the arm with the stiff spring (IMPEDANCE stays on); **reset** then leaves teaching through the normal exit to STOWED. Lost drive feedback or a failed switch latches ESTOP with re-initialisation required.
 5. **Drive maxTorque** (24/24/24/7/4.1 N·m) is written back when teaching ends.
 
-## 4. First test on the arm (proposed)
+## 4. First test on the arm (3 Dec 2026)
 {: #test}
 
-1. Pull `feat/impedance-control`, `colcon build --packages-select remibot_console remibot_bringup`, start the console as usual, go to STOWED.
-2. **Enter Teaching**; watch the arm go to the teach pose. Hand on the supply.
-3. Drag a little, **Exit Teaching**: the arm must retract, return home and end in STOWED. Repeat with ESTOP while dragging, then reset.
-4. Enter again, record 10–20 s of slow motion, exit. Check the file in `~/remibot_teach`.
-5. READY → PREP_POSE → **Replay Latest**: first run with the hand on the supply; the replay is slowed to ≤ 0.5 rad/s.
+Under test: `feat/impedance-control` at `ebaf2d1`, plus the launcher fix below. The result column is filled in after the run.
+
+**Launcher fix found before the run.** `start_kitchen_arm.sh hardware` did not start `teach_controller.py`; only the ROS launch file did. The state manager would have found no `/remibot/teach/*` services and **Enter Teaching** would have failed. The script now opens a pane *Teach controller* whenever the mapper runs (hardware profile: 11 panes, number 06).
+
+**Preparation**
+
+```
+cd ~/kitchen_arm_ws
+git pull
+colcon build --packages-select remibot_console remibot_bringup
+source install/setup.bash
+python3 -m unittest discover -s src/remibot_console/test -p "test_*.py"
+./start_kitchen_arm.sh hardware
+```
+
+Keep one hand near the supply switch for every step that moves the arm. Stop at the first failed step.
+
+| # | Action | Expected | Cut power or ESTOP if | Result |
+| --- | --- | --- | --- | --- |
+| 0 | Offline tests on the lab PC | all OK (first run in the real ROS environment) | — | pending |
+| 1 | Start, **Initialize → Zero** to STOWED | pane 06 prints `teach controller idle`; top bar `Feedback OK` | not all five drives found: restart | pending |
+| 2 | **Enter Teaching** | `TEACH_ENTERING`: IMPEDANCE switched at home (0.5 s watch), then prep → J1 to 1.867 → teach pose; then `TEACHING` | a joint jumps at the switch; J1 turns outside prep | pending |
+| 3 | Drag J1–J4 gently, let go | same feel as the 2 Dec bench test; J5 held; arm stays where released | the arm sags or drifts when released | pending |
+| 4 | **Exit Teaching** | J2–J5 retract to prep at the current J1, J1 turns back at prep, then home, POSITION_PID and `STOWED` | as step 2 | pending |
+| 5 | Enter again, **Emergency Stop** while dragging, then **Reset from ESTOP** | stiff spring holds the arm (still IMPEDANCE); after reset the normal exit to `STOWED` | the arm drops after ESTOP | pending |
+| 6 | Push J2 or J3 slowly towards its limit, then past it | soft wall felt first; 0.06 rad beyond, the arm is pulled back within 1 s and released after 0.5 s | the pull-back is violent | pending |
+| 7 | Enter, **Start Recording**, drag slowly 10–20 s, **Stop Recording**, exit | new `~/remibot_teach/teach_<date>_<time>.json` | — | pending |
+| 8 | **Enter Working State → Enter Prep Pose → Replay Latest** | J1 turns to the start angle at prep, MoveIt to the first point, replay at ≤ 0.5 rad/s, back to prep | the MoveIt segment is faster than expected (see below) | pending |
+{: .test-record}
+
+**Watch the MoveIt segment in step 8.** With no velocity limits in the URDF, TOTG falls back to 1 rad/s and 1 rad/s² and ignores the scaling factor ([Motion planning, section 6](../motion-planning/)). Check the *MoveIt* pane for a warning that joint velocity limits are not defined; this closes the open item on the board either way.
+
+**Keep after the run:** the recording file, the newest file in `data/recordings`, and the state manager and teach controller panes if anything fails.

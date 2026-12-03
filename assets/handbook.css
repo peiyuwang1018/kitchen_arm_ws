@@ -20,7 +20,7 @@ button { cursor: pointer; }
 [hidden] { display: none !important; }
 .skip { position: fixed; top: -5rem; left: 1rem; background: white; padding: .5rem 1rem; z-index: 5; }
 .skip:focus { top: 1rem; }
-.shell { min-height: 100vh; display: grid; grid-template-columns: clamp(214px,18vw,265px) minmax(0,1fr); }
+.shell { min-height: 100vh; display: grid; grid-template-columns: clamp(250px,20vw,272px) minmax(0,1fr); }
 .side { height: 100vh; height: 100dvh; position: sticky; top: 0; align-self: start; background: #f8f9fb; border-right: 1px solid var(--line); overflow: auto; z-index: 2; }
 .side-top { padding: 28px 20px 20px; }
 .brand { display: inline-flex; align-items: center; gap: 10px; color: var(--ink); font-size: 21px; font-weight: 740; letter-spacing: -.055em; line-height: 1; text-decoration: none; }
@@ -210,3 +210,4 @@ code, kbd { font-family: var(--mono); }
   .ss26-plate { container-type: normal; }
   .ss26-panel, .ss26-clip, .ss26-single { break-inside: avoid; }
 }
+.prose table.test-record td:last-child, .prose table.test-record th:last-child { white-space: nowrap; }
