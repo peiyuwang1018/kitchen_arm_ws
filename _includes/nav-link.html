@@ -1,1 +1,5 @@
-{% assign label = include.item.nav_title | default: include.item.title %}<a class="nav-item" data-chapter{% if include.item.legacy %} data-legacy="{{ include.item.legacy }}"{% endif %} href="{{ include.item.url | relative_url }}" title="{{ include.item.title | escape }}"{% if include.item.url == page.url %} aria-current="page"{% endif %}>{{ label | escape }}</a>
+{% assign label = include.item.nav_title | default: include.item.title %}
+<a class="nav-item" data-chapter{% if include.item.legacy %} data-legacy="{{ include.item.legacy }}"{% endif %} href="{{ include.item.url | relative_url }}" title="{{ include.item.title | escape }}"{% if include.item.url == page.url %} aria-current="page"{% endif %}>
+  <span class="nav-emoji" aria-hidden="true">{{ site.data.icons.pages[include.item.translation_key] | default: "📄" }}</span>
+  <span class="nav-text">{{ label | escape }}</span>
+</a>

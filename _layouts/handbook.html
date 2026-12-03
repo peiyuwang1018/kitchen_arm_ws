@@ -41,10 +41,10 @@
         </div>
       </div>
       <nav aria-label="{{ ui.chapters }}">
-        <a class="nav-item" href="{{ home.url | relative_url }}"{% if page.home %} aria-current="page"{% endif %}>{{ home_label }}</a>
+        <a class="nav-item" href="{{ home.url | relative_url }}"{% if page.home %} aria-current="page"{% endif %}>{% include nav-symbol.html name="house" %}<span class="nav-text">{{ ui.home }}</span></a>
         {% for group in ui.sections %}{% assign section_key = group[0] %}
         {% assign members = guides | where: 'section', section_key %}
-        <div class="nav-group"><div class="group-label"><span aria-hidden="true">{{ site.data.icons.sections[section_key] }}</span>{{ group[1] }}</div>
+        <div class="nav-group"><div class="group-label">{% assign section_icon = site.data.icons.sections[section_key] %}{% include nav-symbol.html name=section_icon %}{{ group[1] }}</div>
           {% assign subs = members | group_by: 'subgroup' %}
           {% for sub in subs %}
           {% if sub.name == nil or sub.name == '' %}

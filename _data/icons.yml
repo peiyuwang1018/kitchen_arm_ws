@@ -1,15 +1,15 @@
 sections:
-  Start here: "🧭"
-  Robot reference: "🦾"
-  Learning: "🎓"
-  Experiments: "🧪"
-  Project: "📚"
+  Start here: compass
+  Robot reference: bot
+  Learning: book-open
+  Experiments: flask-conical
+  Project: folders
 pages:
   gripper-servo: "🛠️"
   mab-control-modes: "🎛️"
   quick-start: "🚀"
   git-workflow: "🌿"
-  launch-profiles: "🎛️"
+  launch-profiles: "▶️"
   control-architecture: "🔀"
   hardware-resources: "🔌"
   record-a-run: "⏺️"
