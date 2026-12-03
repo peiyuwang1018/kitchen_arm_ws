@@ -333,8 +333,8 @@
       "branch": "feat/impedance-control",
       "status": "active",
       "detail": [
-        "One command: scripts/impedance_test.sh on feat/impedance-control (settings in scripts/impedance_test.yaml). Stage A holds the turned prep pose in IMPEDANCE with a stiff spring and a slow ±0.05 rad dither, gravity feedforward on, off, on; the mean spring torque gives the true gravity and the remaining model error with friction averaged out. Stage B is drag teaching: K = 0, feedforward = model gravity (URDF + 0.4 kg on link3) + 50 % of the Coulomb friction, damping 1–2 N·m·s/rad; leaving a box around the pose or exceeding 0.8 rad/s catches the arm. Ends with an hw-… tag. J5 stays held; its identification moves to the six-axis arm.",
-        "一键：feat/impedance-control 上的 scripts/impedance_test.sh（设置在 scripts/impedance_test.yaml）。阶段 A：在转过 J1 的 prep 处以 IMPEDANCE 模式加硬弹簧和 ±0.05 rad 的慢速往复，重力前馈依次开、关、开；弹簧力矩的平均值给出真实重力和剩余模型误差，摩擦被平均掉。阶段 B 为拖动示教：K = 0，前馈 = 模型重力（URDF + link3 上 0.4 kg）+ 50% 库仑摩擦，阻尼 1–2 N·m·s/rad；离开姿态附近的范围或速度超过 0.8 rad/s 时机械臂被接住。以 hw-… 标签结束。J5 保持固定，其辨识移到六轴阶段。"
+        "One command: scripts/impedance_test.sh on feat/impedance-control (settings in scripts/impedance_test.yaml). Stage A holds the turned prep pose in IMPEDANCE with a stiff spring and a slow ±0.05 rad dither, gravity feedforward on, off, on; the mean spring torque gives the true gravity and the remaining model error with friction averaged out. Stage B is drag teaching: K = 0, feedforward = model gravity (URDF + 0.4 kg on link3) + 50 % of the Coulomb friction, damping 1–2 N·m·s/rad; leaving a box around the pose or exceeding 0.8 rad/s catches the arm. Ends with an hw-… tag. J5 stays held; its identification moves to the six-axis arm. Console integration (3 Dec, ebaf2d1): teach_controller node, TEACHING states, recording to ~/remibot_teach and replay from PREP_POSE; see Drag teaching in the console.",
+        "一键：feat/impedance-control 上的 scripts/impedance_test.sh（设置在 scripts/impedance_test.yaml）。阶段 A：在转过 J1 的 prep 处以 IMPEDANCE 模式加硬弹簧和 ±0.05 rad 的慢速往复，重力前馈依次开、关、开；弹簧力矩的平均值给出真实重力和剩余模型误差，摩擦被平均掉。阶段 B 为拖动示教：K = 0，前馈 = 模型重力（URDF + link3 上 0.4 kg）+ 50% 库仑摩擦，阻尼 1–2 N·m·s/rad；离开姿态附近的范围或速度超过 0.8 rad/s 时机械臂被接住。以 hw-… 标签结束。J5 保持固定，其辨识移到六轴阶段。控制台集成（12 月 3 日，ebaf2d1）：teach_controller 节点、TEACHING 状态、录制到 ~/remibot_teach、从 PREP_POSE 回放；见“控制台中的拖动示教”。"
       ]
     },
     {
@@ -667,6 +667,17 @@
     }
   ],
   "log": [
+    {
+      "date": "2026-12-03",
+      "title": [
+        "Drag teaching integrated into the console (not yet on the arm)",
+        "拖动示教接入控制台（尚未上机）"
+      ],
+      "note": [
+        "Peiyu chose to integrate drag teaching before freezing the five-axis version, with replay in POSITION_PID through MoveIt, GUI and joystick controls, on feat/impedance-control. ebaf2d1 adds scripts/teach_controller.py (impedance drag, catch-and-resume, 50 Hz recording, entry and exit with set_mode at home only), mapper gating on /arm/teach_active, the states TEACH_ENTERING/TEACHING/TEACH_EXITING and layer-3 REPLAYING in the state manager, GUI buttons, and joystick Share/L1. 200+ offline tests pass, including a full enter-drag-record-exit cycle and a fake-ROS run of the node against a simulated arm. Next: the first console run on the arm, following the guide's test steps.",
+        "Peiyu 决定在冻结五轴版本之前先把拖动示教接入控制台：回放用 POSITION_PID 经 MoveIt，GUI 和手柄都能操作，仍在 feat/impedance-control 上。ebaf2d1 新增 scripts/teach_controller.py（阻抗拖动、接住后恢复、50 Hz 录制、只在 home 调用 set_mode 的进入和退出），映射器按 /arm/teach_active 暂停转发，状态管理器新增 TEACH_ENTERING/TEACHING/TEACH_EXITING 和第 3 层 REPLAYING，GUI 按钮以及手柄 Share/L1。200 多个离线测试通过，包括完整的进入—拖动—录制—退出流程，以及节点在模拟机械臂上的假 ROS 运行。下一步：按指南中的测试步骤，第一次通过控制台上机。"
+      ]
+    },
     {
       "date": "2026-12-02",
       "title": [
