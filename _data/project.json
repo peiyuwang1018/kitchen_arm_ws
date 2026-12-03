@@ -676,6 +676,16 @@
       "note": [
         "Peiyu chose to integrate drag teaching before freezing the five-axis version, with replay in POSITION_PID through MoveIt, GUI and joystick controls, on feat/impedance-control. ebaf2d1 adds scripts/teach_controller.py (impedance drag, catch-and-resume, 50 Hz recording, entry and exit with set_mode at home only), mapper gating on /arm/teach_active, the states TEACH_ENTERING/TEACHING/TEACH_EXITING and layer-3 REPLAYING in the state manager, GUI buttons, and joystick Share/L1. 200+ offline tests pass, including a full enter-drag-record-exit cycle and a fake-ROS run of the node against a simulated arm. Next: the first console run on the arm, following the guide's test steps.",
         "Peiyu 决定在冻结五轴版本之前先把拖动示教接入控制台：回放用 POSITION_PID 经 MoveIt，GUI 和手柄都能操作，仍在 feat/impedance-control 上。ebaf2d1 新增 scripts/teach_controller.py（阻抗拖动、接住后恢复、50 Hz 录制、只在 home 调用 set_mode 的进入和退出），映射器按 /arm/teach_active 暂停转发，状态管理器新增 TEACH_ENTERING/TEACHING/TEACH_EXITING 和第 3 层 REPLAYING，GUI 按钮以及手柄 Share/L1。200 多个离线测试通过，包括完整的进入—拖动—录制—退出流程，以及节点在模拟机械臂上的假 ROS 运行。下一步：按指南中的测试步骤，第一次通过控制台上机。"
+      ],
+      "reports": [
+        {
+          "page": "drag-teaching",
+          "anchor": "status",
+          "label": [
+            "Drag teaching in the console",
+            "控制台中的拖动示教"
+          ]
+        }
       ]
     },
     {
@@ -687,6 +697,16 @@
       "note": [
         "Run 2026-12-02T19-19-00 with a 0.2 N·m, 25 Hz torque dither on J2: stage A 96 % on J2 and J3. The operator found J2 strange and preferred the version without dither. At rest the dither did not move J2 at all (position spread 0.3 mrad, as without it), because 0.2 N·m is well below J2's breakaway friction, and at a 100 Hz command rate a 25 Hz sine is only four steps per period, so it was felt rather than useful. Dither stays in the script, off by default. Settings kept: gravity model URDF + 0.4 kg on link3, scale J2 1.10 and J3 1.05; friction compensation 70 % with eps 0.03 and a 0.02 rad/s deadband; damping 1.0/1.5/1.2/0.3; J1–J4 free, J5 held. Breakaway on J2 remains the main shortcoming; without a joint torque sensor it cannot be anticipated.",
         "运行 2026-12-02T19-19-00，在 J2 上加 0.2 N·m、25 Hz 的力矩抖动：阶段 A J2、J3 补偿率均为 96%。操作员觉得 J2 手感变怪，倾向不加抖动的版本。静止时抖动完全没让 J2 动起来（位置波动 0.3 mrad，与不加时相同），因为 0.2 N·m 远低于 J2 的起步摩擦；而且在 100 Hz 的指令频率下，25 Hz 正弦每个周期只有四个点，结果只是能被感觉到，却没有作用。抖动保留在脚本中，默认关闭。保留的设置：重力模型为 URDF + link3 上 0.4 kg，系数 J2 1.10、J3 1.05；摩擦补偿 70%，eps 0.03，死区 0.02 rad/s；阻尼 1.0/1.5/1.2/0.3；J1–J4 放开，J5 固定。J2 的起步摩擦仍是主要不足；没有关节力矩传感器就无法提前补偿。"
+      ],
+      "reports": [
+        {
+          "page": "gravity-report",
+          "anchor": "drag-tuning",
+          "label": [
+            "Gravity and friction report, 8.2",
+            "重力与摩擦实验报告 8.2"
+          ]
+        }
       ]
     },
     {
@@ -698,6 +718,16 @@
       "note": [
         "Run 2026-12-02T19-11-48 with J3 scale 1.05 and J4 range −0.50..0.90: stage A 95 % (J2) and 97 % (J3). In 19.5 s the operator turned J1 between 1.28 and 1.83 rad, moved J2 (0.41–0.72), J3 (0.39–0.61) and J4 (−0.43..0.15); he found J1 and J4 smooth. The run ended when J4 reached 0.83 rad/s while being turned back. The wrist is light (0.08 N·m friction, damping 0.3) and its measured speed is noisy, so the speed catch is now per joint with 1.5 rad/s for J4 and J5 (another commit on feat/impedance-control). Next: the same run with a 0.2 N·m torque dither on J2 against breakaway friction.",
         "运行 2026-12-02T19-11-48，J3 系数 1.05、J4 范围 −0.50..0.90：阶段 A 补偿率 J2 95%、J3 97%。在 19.5 秒内操作员把 J1 在 1.28–1.83 rad 之间转动，同时动了 J2（0.41–0.72）、J3（0.39–0.61）和 J4（−0.43..0.15）；他觉得 J1 和 J4 都很顺。往回转手腕时 J4 达到 0.83 rad/s，运行结束。手腕很轻（摩擦 0.08 N·m、阻尼 0.3），测得的速度噪声也大，因此速度保护改为按关节设置，J4、J5 为 1.5 rad/s。下一步：同样的运行，在 J2 上加 0.2 N·m 的力矩抖动对付起步摩擦。"
+      ],
+      "reports": [
+        {
+          "page": "gravity-report",
+          "anchor": "drag-tuning",
+          "label": [
+            "Gravity and friction report, 8.2",
+            "重力与摩擦实验报告 8.2"
+          ]
+        }
       ]
     },
     {
@@ -709,6 +739,16 @@
       "note": [
         "Run 2026-12-02T19-02-06 with the friction deadband and J1–J4 free: stage A 99 % (J2) and 97 % (J3), no abort. The operator turned J4 and was caught at −0.36 rad, 0.06 rad past its −0.30 end. J3 has now read 0.94, 0.97 and 0.92 of the 1.11-scaled model three times in a row, matching the slightly easier lift, so J3's scale is 1.05. The URDF meshes keep the wrist 21 mm from the upper arm at J4 −0.6 with J3 at 0.20 (1 mm at −1.2), so the J4 drag range is −0.50 to 0.90.",
         "运行 2026-12-02T19-02-06，加了摩擦死区、放开 J1–J4：阶段 A 补偿率 J2 99%、J3 97%，没有中止。操作员转了 J4，在 −0.36 rad（超出 −0.30 端点 0.06 rad）处被接住。J3 连续三次为乘 1.11 后模型的 0.94、0.97、0.92，与\"往上抬稍轻\"一致，因此 J3 系数改为 1.05。按 URDF 网格，J3 在 0.20 时 J4 为 −0.6 手腕离大臂 21 mm（−1.2 时 1 mm），所以 J4 拖动范围改为 −0.50 到 0.90。"
+      ],
+      "reports": [
+        {
+          "page": "gravity-report",
+          "anchor": "drag-tuning",
+          "label": [
+            "Gravity and friction report, 8.2",
+            "重力与摩擦实验报告 8.2"
+          ]
+        }
       ]
     },
     {
@@ -720,6 +760,16 @@
       "note": [
         "Run 2026-12-02T18-50-30 with J1–J4 free (J5 held): stage A 99 % (J2) and 92 % (J3). The operator found J2 nearly usable and J3 still a touch easier upwards (the scaled J3 model is now about 3–6 % high, within the method's repeatability). J1 turned once, at up to 0.6 rad/s, and was caught 0.06 rad past its ±0.3 rad range. The CSV showed that at rest the velocity noise (std 0.007, peaks 0.02 rad/s) passed through tanh(v / 0.03) and flipped the friction compensation by ±0.35 N·m on J2, ±0.2 on J3 and ±0.2 on J1. Changes: a 0.02 rad/s deadband in the compensation; J1 drag range ±2.60 rad, since the operator cleared ±160° at prep; after dragging the arm retracts J2–J5 to prep at the current J1 and turns J1 only at prep. J4 not tried yet.",
         "运行 2026-12-02T18-50-30，放开 J1–J4（J5 固定）：阶段 A 补偿率 J2 99%、J3 92%。操作员觉得 J2 差不多可以用了，J3 仍然往上稍微更顺（乘系数后的 J3 模型现在约高 3–6%，在测量重复性以内）。J1 只转了一次，最快 0.6 rad/s，在超出 ±0.3 rad 范围 0.06 rad 时被接住。CSV 显示：静止时的速度噪声（标准差 0.007、峰值 0.02 rad/s）经过 tanh(v / 0.03) 后，使摩擦补偿在 J2 上跳动 ±0.35 N·m，J3 ±0.2，J1 ±0.2。改动：补偿加 0.02 rad/s 死区；操作员确认 prep 下 J1 ±160° 安全，所以 J1 拖动范围改为 ±2.60 rad；拖动结束后先在当前 J1 角度把 J2–J5 收回 prep，只在 prep 转动 J1。J4 还没试。"
+      ],
+      "reports": [
+        {
+          "page": "gravity-report",
+          "anchor": "drag-tuning",
+          "label": [
+            "Gravity and friction report, 8.2",
+            "重力与摩擦实验报告 8.2"
+          ]
+        }
       ]
     },
     {
@@ -731,6 +781,16 @@
       "note": [
         "Run 2026-12-02T18-39-44 with J2 damping 1.5 and 70 % friction compensation: stage A 100 % (J2) and 95 % (J3) compensated. The operator found J3 ideal and J2 now good and smooth, slightly heavier than J3, with some sticking when starting upwards. That is breakaway (static) friction: the compensation tanh(v / eps) is zero at rest and the encoders sit before the gearbox friction, so no command can anticipate a push; the hand has to break the joint loose first. eps lowered from 0.05 to 0.03 rad/s so compensation sets in sooner once the joint creeps; a small torque dither would be the next option if it is still noticeable. J5 stays held and is deferred to the six-axis arm.",
         "运行 2026-12-02T18-39-44，J2 阻尼 1.5、摩擦补偿 70%：阶段 A 补偿率 J2 100%、J3 95%。操作员觉得 J3 很理想，J2 现在也不错、顺滑，比 J3 稍沉，往上起步时有点粘。这是起步（静）摩擦：补偿项 tanh(v / eps) 在静止时为零，而编码器位于减速器摩擦之前，任何指令都无法预知手的推力，只能靠手先把关节推动。eps 从 0.05 降到 0.03 rad/s，让关节一开始蠕动补偿就更快介入；如果仍然明显，下一步可以加小幅力矩抖动。J5 保持固定，推迟到六轴阶段。"
+      ],
+      "reports": [
+        {
+          "page": "gravity-report",
+          "anchor": "drag-tuning",
+          "label": [
+            "Gravity and friction report, 8.2",
+            "重力与摩擦实验报告 8.2"
+          ]
+        }
       ]
     },
     {
@@ -742,6 +802,16 @@
       "note": [
         "Run 2026-12-02T18-23-30 with the measured gravity scale: stage A gave 0.96 (J2) and 0.99 (J3) × the scaled model, 97 % and 98 % compensated. In 23 s of dragging the operator moved J3 between 0.29 and 0.72 rad and J2 between 0.21 and 0.91 rad; every time he let go the arm stayed where it was, so the gravity error stays below the 0.46 N·m of uncompensated J2 friction over that range. The drive output matched tau_ff − D·v within 0.1 N·m. J2 felt light upwards (0.40 rad/s on average) and heavier downwards (0.23 rad/s); with damping 2.0 and half of the 0.91 N·m friction left, J2 was the heaviest joint, so damping is now 1.5 and friction compensation 70 %. The CSV cannot show the hand force, so whether some of the up/down difference comes from the model shape away from the pose remains open. The run ended when J2 was lifted 0.06 rad past its upper end (0.85).",
         "使用实测重力系数的运行 2026-12-02T18-23-30：阶段 A 得到 J2 0.96、J3 0.99（相对于乘系数后的模型），补偿率 97% 和 98%。在 23 秒的拖动中，操作员让 J3 在 0.29–0.72 rad、J2 在 0.21–0.91 rad 之间运动；每次松手机械臂都停在原处，说明在这个范围内重力误差小于 J2 未补偿的 0.46 N·m 摩擦。驱动输出与 tau_ff − D·v 的偏差在 0.1 N·m 以内。J2 往上推很轻（平均 0.40 rad/s），往下推较重（0.23 rad/s）；阻尼 2.0 加上 0.91 N·m 摩擦只补偿一半，J2 是最沉的关节，所以阻尼改为 1.5、摩擦补偿改为 70%。CSV 看不到手的力，因此上下差异是否部分来自远离标定姿态时的模型形状，仍待确认。本次在 J2 被抬过上限（0.85）0.06 rad 时结束。"
+      ],
+      "reports": [
+        {
+          "page": "gravity-report",
+          "anchor": "drag-tuning",
+          "label": [
+            "Gravity and friction report, 8.2",
+            "重力与摩擦实验报告 8.2"
+          ]
+        }
       ]
     },
     {
@@ -753,6 +823,16 @@
       "note": [
         "Run 2026-12-02T18-16-37: stage A gave J2 1.08 and J3 1.12 × the model (three runs now average 1.10 and 1.11). The operator again lifted only the forearm and was caught at J3's upper end (0.90). He found lifting slightly smoother than pushing down. In the previous run's CSV, with gravity at 1.12 × model, the hand supplied about 0.62 N·m lifting at 0.43 rad/s and 0.29 N·m pushing down at 0.33 rad/s, against 0.52 and 0.39 N·m of damping: the model shortfall of about 0.1 N·m resists lifting and pulls downward. Changes (a630b3b): feedforward scaled by 1.10 (J2) and 1.11 (J3); a soft wall of 10 N·m/rad past each range end, with the hard catch 0.06 rad further out. In simulation a steady 0.6 N·m push stops at the wall without a catch.",
         "运行 2026-12-02T18-16-37：阶段 A 得到 J2 为模型的 1.08 倍、J3 为 1.12 倍（三次平均 1.10 和 1.11）。操作员仍只推了小臂，在 J3 上限（0.90）处被接住。他觉得往上抬比往下推稍微顺一点。用上一次运行的 CSV、按重力为模型 1.12 倍计算：以 0.43 rad/s 抬起时手需提供约 0.62 N·m，以 0.33 rad/s 下推时约 0.29 N·m，对应的阻尼分别为 0.52 和 0.39 N·m：模型少算的约 0.1 N·m 在上抬时形成阻力，在下推时往下拉。改动（a630b3b）：前馈乘以 1.10（J2）和 1.11（J3）；每个范围端点之外加 10 N·m/rad 的软墙，硬接住再往外 0.06 rad。模拟中持续 0.6 N·m 的推力会停在软墙处，不会触发接住。"
+      ],
+      "reports": [
+        {
+          "page": "gravity-report",
+          "anchor": "drag-tuning",
+          "label": [
+            "Gravity and friction report, 8.2",
+            "重力与摩擦实验报告 8.2"
+          ]
+        }
       ]
     },
     {
@@ -764,6 +844,16 @@
       "note": [
         "Run 2026-12-02T18-07-10, J2 and J3 free (K = 0), gravity feedforward plus 50 % Coulomb friction, damping 2.0 / 1.2 N·m·s/rad. For the first 8 s untouched, J2 and J3 stayed within 1 mrad: no drift. The operator then lifted the forearm (J3 0.42 → 0.79 rad at about 0.45 rad/s), released it (held at 0.79), pushed it down (to 0.40, held) and lifted it again. While moving, the drive supplied 0.4–0.7 N·m against a 1.1 N·m feedforward, so the hand only had to overcome the damping (about 0.5 N·m at 0.45 rad/s) and the remaining friction. The second lift reached the J3 range limit (pose + 0.4 = 0.84 rad); the stiff spring caught the arm as designed, which the operator felt as \"suddenly cannot be pushed\". Stage A of this run gave gravity ratios 1.18 (J2) and 1.04 (J3), against 1.05 and 1.17 in the previous run: the dither method repeats to about ±0.15 N·m. The symmetric range would have let J3 fold to 0.04 rad (7 mm from the upper arm), so the ranges are now absolute with J3 ≥ 0.20 (66134f6).",
         "运行 2026-12-02T18-07-10，只放开 J2 和 J3（K = 0），前馈为重力加 50% 库仑摩擦，阻尼 2.0 / 1.2 N·m·s/rad。前 8 秒不碰，J2、J3 的变化在 1 mrad 以内，没有漂移。随后操作员抬起小臂（J3 从 0.42 到 0.79 rad，约 0.45 rad/s），松手后停在 0.79；再往下推到 0.40，同样停住；然后又抬起。运动时驱动输出 0.4–0.7 N·m，前馈为 1.1 N·m，所以手只需克服阻尼（0.45 rad/s 时约 0.5 N·m）和剩余摩擦。第二次抬起碰到了 J3 的范围上限（姿态 + 0.4 = 0.84 rad），硬弹簧按设计接住了机械臂，操作员的感觉是\"突然推不动了\"。本次阶段 A 的重力比例为 J2 1.18、J3 1.04，上一次为 1.05 和 1.17：往复测法的重复性约 ±0.15 N·m。原来的对称范围会让 J3 折到 0.04 rad（离大臂 7 mm），所以现在改为绝对范围，J3 ≥ 0.20（66134f6）。"
+      ],
+      "reports": [
+        {
+          "page": "gravity-report",
+          "anchor": "drag-tuning",
+          "label": [
+            "Gravity and friction report, 8.2",
+            "重力与摩擦实验报告 8.2"
+          ]
+        }
       ]
     },
     {
@@ -775,6 +865,16 @@
       "note": [
         "Before the run, candletool showed the drives back at their defaults after a power cycle (maxTorque 24/24/24/7/4.1 N·m, impedance kp 0.75, kd 0.02) and the firmware position limits intact, so md_node writes only RAM. scripts/impedance_test.sh --hold-only (run 2026-12-02T18-03-36) then selected IMPEDANCE once at home, moved to the turned prep pose and back without any jump, and restored maxTorque. With feedforward off the spring carried J2 1.26 N·m and J3 1.06 N·m; the model (URDF + 0.4 kg on link3) predicts 1.20 and 0.90 (ratios 1.05 and 1.17). With feedforward on only −0.02 and +0.06 N·m were left for the spring. The two feedforward-on phases differ by about 0.1 N·m on J2, the remaining friction effect over one dither period. Next: stage B (drag teaching) with J2 and J3 free.",
         "运行前用 candletool 确认：驱动断电后恢复默认（maxTorque 24/24/24/7/4.1 N·m，阻抗 kp 0.75、kd 0.02），固件位置限位完好，说明 md_node 只写 RAM。随后 scripts/impedance_test.sh --hold-only（运行 2026-12-02T18-03-36）在 home 一次性选定 IMPEDANCE，移动到转过 J1 的 prep 再返回，全程没有跳变，结束时恢复了 maxTorque。前馈关闭时弹簧承担 J2 1.26 N·m、J3 1.06 N·m；模型（URDF + link3 上 0.4 kg）预测 1.20 和 0.90（比例 1.05 和 1.17）。前馈打开时弹簧只剩 −0.02 和 +0.06 N·m。两个前馈开启阶段在 J2 上相差约 0.1 N·m，是一个往复周期内残余的摩擦影响。下一步：阶段 B（拖动示教），只放开 J2 和 J3。"
+      ],
+      "reports": [
+        {
+          "page": "gravity-report",
+          "anchor": "impedance-results",
+          "label": [
+            "Gravity and friction report, 8.1",
+            "重力与摩擦实验报告 8.1"
+          ]
+        }
       ]
     },
     {
@@ -786,6 +886,16 @@
       "note": [
         "The md_node log of the J1 swing had no failed writes, so the commands reached the drives and the reset target was simply not re-applied. Mode switching on a loaded, enabled arm is therefore unsafe in principle, not only in this script. scripts/impedance_test.py (e66a394) now zeroes, selects IMPEDANCE while disabled, enables under a low torque ceiling, and performs every later change (moves, stiff hold, drag, catch, abort) as a target or gain write; set_mode is called once per run. The rules are in Actuator control modes, section 3.1. In simulation the run passes with and without the target jitter.",
         "J1 甩动那次的 md_node 日志中没有写入失败，说明指令已经到达驱动，只是复位后的目标没有被重新应用。因此在带负载、已使能的机械臂上切换模式原则上就不安全，不只是这个脚本的问题。scripts/impedance_test.py（e66a394）现在先置零，在失能状态下选定 IMPEDANCE，在低力矩上限下使能，之后的所有变化（移动、硬弹簧保持、拖动、接住、中止）都只写目标或增益；每次运行只调用一次 set_mode。规则写在“执行器控制模式”第 3.1 节。在模拟中，有没有目标微小偏移都能通过。"
+      ],
+      "reports": [
+        {
+          "page": "mab-control-modes",
+          "anchor": "switching",
+          "label": [
+            "Actuator control modes, 3.1",
+            "执行器控制模式 3.1"
+          ]
+        }
       ]
     },
     {
@@ -797,6 +907,24 @@
       "note": [
         "scripts/impedance_test.sh --hold-only: right after set_mode IMPEDANCE at the turned prep pose, J1 swung from 1.85 to 0 rad in about 0.5 s and the script aborted on tracking error. The CSV shows every drive pulled towards actuator position 0 at the switch (J2 −4.4 N·m, dropping 0.08 rad); J2–J4, whose dithered targets changed every cycle, recovered within 40 ms, while J1, whose target stayed constant, kept 0. Root cause: after a mode change the drive's target resets to 0, and a target equal to the previous write is not applied again. The same would have hit the switch back to POSITION_PID. Fix (b17d20f): targets alternate by 2e-5 rad, each switch runs under a torque ceiling of |feedforward| + 0.6 N·m and is watched for 0.5 s (abort above 0.03 rad; a failed switch back disables the drives), and maxTorque, which ImpedanceCmd overwrites, is read before and restored after. Reproduced in simulation with that drive behaviour; the fix keeps J1 at 1.867. The drives keep the maxTorque written by this run until they are power-cycled.",
         "scripts/impedance_test.sh --hold-only：在转过 J1 的 prep 处执行 set_mode IMPEDANCE 后，J1 在约 0.5 秒内从 1.85 甩到 0 rad，脚本因跟踪误差中止。CSV 显示切换瞬间所有驱动都被拉向执行器位置 0（J2 −4.4 N·m，下沉 0.08 rad）；J2–J4 的目标因往复每个周期都在变，40 ms 内恢复，而 J1 的目标恒定，停在了 0。根本原因：模式切换后驱动的目标复位为 0，而与上一次写入相同的目标不会被再次应用。切回 POSITION_PID 时也会出同样的问题。修复（b17d20f）：目标交替偏移 2e-5 rad；每次切换都在 |前馈| + 0.6 N·m 的力矩上限下进行并观察 0.5 秒（超过 0.03 rad 即中止；切回失败则直接失能）；ImpedanceCmd 会覆盖 maxTorque，运行前读取、结束后恢复。在带这种驱动行为的模拟中复现了问题，修复后 J1 保持在 1.867。本次运行写入的 maxTorque 会保留到驱动断电重启。"
+      ],
+      "reports": [
+        {
+          "page": "mab-control-modes",
+          "anchor": "switching",
+          "label": [
+            "Actuator control modes, 3.1",
+            "执行器控制模式 3.1"
+          ]
+        },
+        {
+          "page": "gravity-report",
+          "anchor": "impedance-results",
+          "label": [
+            "Gravity and friction report, 8.1",
+            "重力与摩擦实验报告 8.1"
+          ]
+        }
       ]
     },
     {
@@ -808,6 +936,16 @@
       "note": [
         "Friction identification is complete for J1–J4, so work moved to feat/impedance-control. scripts/impedance_test.sh (f248e73) first checks the gravity feedforward with a stiff spring and a slow dither (feedforward on/off/on), then floats the arm for drag teaching with K = 0, gravity plus 50 % Coulomb friction and damping, catching it outside a box or above 0.8 rad/s. The gravity model uses the 0.4 kg link3 point mass, which predicts the holding test within about 0.1 N·m. A simulation with a heavier true payload (0.5 kg), stiction and the drive's impedance law recovered the 1.10 gravity ratio and showed 91–96 % compensation; the first drag damping (0.6) let a gentle push reach 0.8 rad/s, so it was raised to 1–2 N·m·s/rad. Peiyu proposed one unified calibration script; it is planned for the six-axis arm.",
         "J1–J4 的摩擦辨识已完成，工作转到 feat/impedance-control。scripts/impedance_test.sh（f248e73）先用硬弹簧加慢速往复检查重力前馈（前馈开/关/开），再以 K = 0、重力加 50% 库仑摩擦前馈和阻尼让机械臂浮起进行拖动示教，离开范围或速度超过 0.8 rad/s 时接住。重力模型使用 link3 上 0.4 kg 的质点，它对保持测试的预测误差约 0.1 N·m。在真实负载更重（0.5 kg）、带静摩擦和驱动阻抗律的模拟中，恢复出 1.10 的重力比例，补偿率 91–96%；最初的拖动阻尼（0.6）让轻推就达到 0.8 rad/s，因此提高到 1–2 N·m·s/rad。Peiyu 提议做一个统一的标定脚本，计划在六轴上实现。"
+      ],
+      "reports": [
+        {
+          "page": "gravity-report",
+          "anchor": "compensation",
+          "label": [
+            "Gravity and friction report, 8",
+            "重力与摩擦实验报告 8"
+          ]
+        }
       ]
     },
     {
@@ -819,6 +957,16 @@
       "note": [
         "After a MoveIt preview of the J3/J4 paths (no self-collision, closest 34 mm), scripts/friction_sweep_test.sh --joints joint3,joint4,joint1 ran without abort. Coulomb friction: J1 0.51, J2 0.91 (earlier run), J3 0.41, J4 0.08 N·m; no viscous term above ±0.05 N·m·s/rad between 0.05 and 0.3 rad/s. J3 gravity is 1.31 × the model, matching the holding test. J1's 0.65 N·m hold is consistent with static friction. The reversal-travel metric read zero on J1 and J3, so it does not work on real data yet; the earlier interpretation for J2 is withdrawn until the CSV has been checked.",
         "在 MoveIt 中预演 J3/J4 路径（无自碰撞，最近 34 mm）之后，scripts/friction_sweep_test.sh --joints joint3,joint4,joint1 完整运行，没有中止。库仑摩擦：J1 0.51、J2 0.91（上一次运行）、J3 0.41、J4 0.08 N·m；在 0.05–0.3 rad/s 之间黏滞项都不超过 ±0.05 N·m·s/rad。J3 的重力是模型的 1.31 倍，与保持测试一致。J1 在保持测试中的 0.65 N·m 与静摩擦相符。反向行程指标在 J1 和 J3 上读数为零，说明它在实测数据上还不起作用；之前对 J2 的解释在检查 CSV 之前撤回。"
+      ],
+      "reports": [
+        {
+          "page": "gravity-report",
+          "anchor": "sweep-all",
+          "label": [
+            "Gravity and friction report, 7.2",
+            "重力与摩擦实验报告 7.2"
+          ]
+        }
       ]
     },
     {
@@ -830,6 +978,16 @@
       "note": [
         "scripts/friction_sweep_test.sh --joints joint2 ran without abort. Mean friction was 0.86–0.96 N·m at 0.05–0.3 rad/s with no speed trend (F_c 0.91 N·m, F_v 0.05 N·m·s/rad), so J2 friction is Coulomb-dominated. Gravity along the sweep was 1.86 × the model, matching the 1.82 predicted by the holding-test fit (1.45 × model + 0.22 N·m). Reversal travel was 0.001 rad: gravity keeps J2's gear teeth on one flank, so its backlash is not crossed. The following all-joint run stopped before enabling because add_mds missed two drives in each of three attempts; registration now requests only the missing drives, up to 10 times (c457d1a).",
         "scripts/friction_sweep_test.sh --joints joint2 完整运行，没有中止。0.05–0.3 rad/s 下平均摩擦为 0.86–0.96 N·m，不随速度变化（F_c 0.91 N·m，F_v 0.05 N·m·s/rad），所以 J2 以库仑摩擦为主。扫描范围内的重力为模型的 1.86 倍，与保持测试拟合（1.45 × 模型 + 0.22 N·m）推算的 1.82 一致。反向行程 0.001 rad：重力使 J2 的齿面始终压在一侧，不会穿过间隙。随后的全关节运行在使能前停止，因为 add_mds 三次尝试每次都漏掉两个驱动；现在注册只重新请求漏掉的驱动，最多 10 次（c457d1a）。"
+      ],
+      "reports": [
+        {
+          "page": "gravity-report",
+          "anchor": "first-sweep",
+          "label": [
+            "Gravity and friction report, 7.1",
+            "重力与摩擦实验报告 7.1"
+          ]
+        }
       ]
     },
     {
@@ -841,6 +999,24 @@
       "note": [
         "scripts/friction_sweep_test.sh (commit e4ad148 on feat/gravity-compensation) reuses the holding test's startup, route and aborts. Each joint sweeps a range around prep at four speeds in both directions; the report gives friction per speed, a Coulomb + viscous fit, the gravity scale along the sweep and the reversal travel. Thirteen offline tests and a simulated run with known friction (J2 F_c 0.9 N·m, F_v 2.0 N·m·s/rad, gravity 1.3 × model; J1 with 0.06 rad take-up) recovered the parameters within 0.03 N·m and 0.1 N·m·s/rad and flagged J1's longer reversal travel. A first version mixed the reversal swing into the fit and underestimated J1's Coulomb term (0.49 instead of 0.65); leaving out the first 0.1 rad after each reversal fixed it. Next: run it on the arm, J2 alone first. Later the same afternoon the J1 belt was re-tensioned after all; the play is much smaller, and each actuator's gearbox keeps a little backlash.",
         "scripts/friction_sweep_test.sh（feat/gravity-compensation 上的 e4ad148）沿用保持测试的启动、路线和中止逻辑。每个关节在 prep 附近以四种速度双向扫描；报告给出各速度的摩擦、库仑 + 黏滞拟合、扫描范围内的重力比例和反向行程。13 个离线测试和一次已知摩擦的模拟运行（J2 F_c 0.9 N·m、F_v 2.0 N·m·s/rad、重力为模型 1.3 倍；J1 有 0.06 rad 松弛）都能恢复参数，误差在 0.03 N·m 和 0.1 N·m·s/rad 以内，并识别出 J1 更长的反向行程。第一版把反向时的力矩摆动混进了拟合，J1 的库仑项被低估（0.49 而非 0.65）；去掉每次反向后的前 0.1 rad 后解决。下一步：上机运行，先只测 J2。当天下午 J1 皮带还是重新张紧了，间隙小了很多；每个执行器的减速器仍有少量间隙。"
+      ],
+      "reports": [
+        {
+          "page": "gravity-compensation",
+          "anchor": "friction-sweep",
+          "label": [
+            "Gravity compensation guide, 5.2",
+            "重力补偿指南 5.2"
+          ]
+        },
+        {
+          "page": "gravity-report",
+          "anchor": "friction-plan",
+          "label": [
+            "Gravity and friction report, 7",
+            "重力与摩擦实验报告 7"
+          ]
+        }
       ]
     },
     {
@@ -854,7 +1030,25 @@
         "scripts/gravity_hold_test.sh 在实机上完成了从 prep 到 over_pot 的四个姿态，每个姿态都从上方和下方各接近一次。结论：J2 的平均值跟着模型一起过零变号（实测 ≈ 1.45 × 模型 + 0.22 N·m，残差 < 0.03 N·m）；J3 约为模型的 1.3 倍。之前在 prep 测得 J2 为模型 3.6 倍，是单方向接近带来的静摩擦。摩擦 band：J2 为 0.6–1.35 N·m，J3 约 0.45 N·m，和重力一样大。link3 上缺约 0.4 kg 质量可以解释这个比例（均方根误差 0.24 → 0.07 N·m），待称重或已知砝码测试确认。J1 一直保持 0.65 N·m（转动后保留的摩擦，或线缆拉力）。第一次尝试因担心线缆缠绕按 Ctrl-C 停止，rclpy 随即关闭，保持指令发不出去；已在 c8dd1f8 修复，同时加入注册重试。测试前，discover 每次查询约 16% 会随机漏掉某个 ID，而 md_node 数据流一帧不丢，所以不再用 discover 判断总线。"
       ],
       "branch": "feat/gravity-compensation",
-      "url": "/commit/c8dd1f8"
+      "url": "/commit/c8dd1f8",
+      "reports": [
+        {
+          "page": "gravity-report",
+          "anchor": "results",
+          "label": [
+            "Gravity and friction report, 4",
+            "重力与摩擦实验报告 4"
+          ]
+        },
+        {
+          "page": "gravity-compensation",
+          "anchor": "first-result",
+          "label": [
+            "Gravity compensation guide, 5.1",
+            "重力补偿指南 5.1"
+          ]
+        }
+      ]
     },
     {
       "date": "2026-12-02",
@@ -867,7 +1061,17 @@
         "与一个公开的 ros2_control + Pinocchio 重力补偿与拖动示教演示做了对比。结论：我们的计划已经包含它的核心（由 URDF 计算重力力矩作为前馈）；新增一步明确的摩擦辨识（每个关节按方向做匀速扫描，拟合库仑加黏滞摩擦，零速附近平滑处理），因为 36:1 减速器的摩擦很大；零刚度下的拖动示教作为阻抗模式的第一个实机检查；用 Pinocchio 交叉核对我们自己的重力模型。迁移到 ros2_control 留到六轴重构时再做，现在不做。MD 驱动在内部运行阻抗环，上位机只需更新变化缓慢的前馈力矩，所以对方提到的上位机下发频率导致的抖动，对我们影响较小。"
       ],
       "branch": "gh-pages",
-      "url": "/blob/gh-pages/_data/project.json"
+      "url": "/blob/gh-pages/_data/project.json",
+      "reports": [
+        {
+          "page": "gravity-report",
+          "anchor": "friction-plan",
+          "label": [
+            "Gravity and friction report, 7",
+            "重力与摩擦实验报告 7"
+          ]
+        }
+      ]
     },
     {
       "date": "2026-12-02",
@@ -880,7 +1084,17 @@
         "12 月 1 日与 Rönnau 教授讨论后，本学期的应用定为有距离的协作装配：机械臂准备下一步零件，用相机跟踪人的装配进度，在屏幕上提示错误，最后收拾桌面；语言模型把人的请求转换为成品选择。结论：用专门设计、带标签或颜色的装配件，不做任意物体；语言模型只负责理解，任务图和步骤检查保持确定性；面向装配者的屏幕用网页实现；模型放在适配层后面（原型用托管模型，演示用本地 Qwen3-VL 8B）；工作分成三条线（机器人与集成、感知与装配件、任务/语言/屏幕）。装配件、截止时间和两条工作线的负责人尚待确定。设计页面：guides/assembly-demo。"
       ],
       "branch": "gh-pages",
-      "url": "/blob/gh-pages/guides/assembly-demo.md"
+      "url": "/blob/gh-pages/guides/assembly-demo.md",
+      "reports": [
+        {
+          "page": "assembly-demo",
+          "anchor": "",
+          "label": [
+            "Assembly demo",
+            "装配演示"
+          ]
+        }
+      ]
     },
     {
       "date": "2026-11-30",

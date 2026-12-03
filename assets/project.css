@@ -101,6 +101,11 @@ html:has(.board-page) { overflow-y:scroll; scrollbar-gutter:stable; }
 #drawing [data-role=accessory] rect { stroke:#9d83a3; }
 #drawing .belt-label { fill:#964e32; font:11px var(--mono); }
 #drawing [data-role]:not([data-role=electrical]) .part-name { font-size:13px; }
+.log-links { display:flex; flex-wrap:wrap; gap:6px 8px; margin-top:6px; }
+.log-links a { display:inline-flex; align-items:center; gap:5px; padding:2px 9px; border:1px solid var(--line); border-radius:999px; font-size:12px; line-height:1.6; color:var(--blue); text-decoration:none; background:#fff; }
+.log-links a:hover { background:var(--blue-wash); border-color:#bcd2ec; }
+.log-links a.log-report::before { content:"§"; font-weight:700; opacity:.65; }
+.log-links a.log-branch { color:var(--muted); font-family:var(--mono); font-size:11.5px; }
 .log-row { display:grid; grid-template-columns:100px 1fr; gap:14px; border-top:1px solid var(--line); padding:14px 0; font-size:14px; }.log-row time { font:12px/1.7 var(--mono); color:var(--muted); }.prose .log-row p { margin:2px 0; }
 #task-detail { margin-top:13px; }.detail-head { justify-content:space-between; }.task-attrs { display:grid; grid-template-columns:auto 1fr; gap:3px 14px; font-size:13px; }
 .task-attrs dt { color:var(--muted); }.task-attrs dd { margin:0; }.panel .text-link { display:inline; border:0; padding:0; background:transparent; text-decoration:underline; color:var(--blue); }
@@ -110,9 +115,9 @@ html:has(.board-page) { overflow-y:scroll; scrollbar-gutter:stable; }
 .phase { flex-wrap:wrap; row-gap:2px; }.phase-window { flex-basis:100%; font:10px/1.4 var(--sans); color:#526172; }
 .branch-tag { display:table; margin-top:5px; padding:0 4px; border:1px solid #b3c1d1; border-radius:3px; background:#ffffff9e; color:#39485a; font:10px/1.5 var(--mono); overflow-wrap:anywhere; }
 
-.group-label { display:flex; align-items:center; gap:7px; border-bottom:1px solid #cbd4df; margin:0 6px 5px; padding:0 2px 6px; font-weight:740; color:#36485a; }
-.group-label span { font-size:14px; line-height:1; }
-.nav-group .nav-item { margin-left:6px; }
+.group-label { gap:7px; font-weight:740; color:#36485a; }
+.group-label span[aria-hidden] { font-size:14px; line-height:1; }
+.nav-group .nav-item { margin-left:0; }
 .heading-icon { display:inline-block; margin:0 .32em 0 0; font:normal .7em/1 "Apple Color Emoji","Segoe UI Emoji",sans-serif; vertical-align:.05em; letter-spacing:0; }
 .guide { justify-content:initial; align-items:flex-start; gap:10px; }.guide-copy { flex:1; }.guide-icon { font-size:19px; line-height:1.5; }
 .stack-spec { position:relative; }.stack-spec dd { display:flex; align-items:center; justify-content:space-between; gap:8px; }

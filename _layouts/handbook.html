@@ -40,12 +40,16 @@
       </div>
       <nav aria-label="{{ ui.chapters }}">
         <a class="nav-item" href="{{ home.url | relative_url }}"{% if page.home %} aria-current="page"{% endif %}>{{ home_label }}</a>
-        {% for group in ui.sections %}
-        <div class="nav-group">{% assign section_key = group[0] %}<div class="group-label"><span aria-hidden="true">{{ site.data.icons.sections[section_key] }}</span>{{ group[1] }}</div>
-          {% for item in guides %}{% if item.section == group[0] %}
+        {% for group in ui.sections %}{% assign section_key = group[0] %}
+        {% assign members = guides | where: 'section', section_key %}{% assign here = members | where: 'url', page.url | size %}
+        <details class="nav-group{% if here > 0 %} has-current{% endif %}" data-group="{{ section_key | slugify }}"{% if here > 0 %} open{% endif %}>
+          <summary class="group-label"><span aria-hidden="true">{{ site.data.icons.sections[section_key] }}</span>{{ group[1] }}<span class="group-count">{{ members | size }}</span></summary>
+          <div class="group-items">
+          {% for item in members %}
           <a class="nav-item" data-chapter{% if item.legacy %} data-legacy="{{ item.legacy }}"{% endif %} href="{{ item.url | relative_url }}"{% if item.url == page.url %} aria-current="page"{% endif %}>{{ item.title | escape }}</a>
-          {% endif %}{% endfor %}
-        </div>
+          {% endfor %}
+          </div>
+        </details>
         {% endfor %}
       </nav>
       <footer class="side-footer"><span>{{ ui.updated }}</span><time datetime="{{ site.time | date: '%Y-%m-%d' }}">{{ site.time | date: '%Y-%m-%d' }}</time></footer>

@@ -16,6 +16,24 @@ function followOldLink() {
 followOldLink();
 window.addEventListener("hashchange", followOldLink);
 
+// Sidebar sections fold open and closed; the reader's choices persist across pages.
+(() => {
+  const groups = Array.from(sidebar.querySelectorAll("details.nav-group"));
+  if (!groups.length) return;
+  const KEY = "remibot-nav-open";
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(KEY) || "null"); } catch { saved = null; }
+  if (Array.isArray(saved)) {
+    groups.forEach(g => { if (saved.includes(g.dataset.group)) g.open = true; });
+  } else if (!groups.some(g => g.open)) {
+    groups[0].open = true;   // first visit on the overview: show where to start
+  }
+  const store = () => {
+    try { localStorage.setItem(KEY, JSON.stringify(groups.filter(g => g.open).map(g => g.dataset.group))); } catch {}
+  };
+  groups.forEach(g => g.addEventListener("toggle", store));
+})();
+
 function showMenu(open) {
   sidebar.classList.toggle("js-closed", !open);
   menu.setAttribute("aria-expanded", String(open));
@@ -243,15 +261,23 @@ if (navigator.clipboard) {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "copy";
-    button.textContent = labels.copy;
     button.setAttribute("aria-label", labels.block);
-    button.setAttribute("aria-live", "polite");
+    button.title = labels.block;
+    const ICON_COPY = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M10.5 3.6V3.2c0-.9-.7-1.6-1.6-1.6H3.2c-.9 0-1.6.7-1.6 1.6v5.7c0 .9.7 1.6 1.6 1.6h.4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>';
+    const ICON_DONE = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8.4l3 3 6.6-6.8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    const show = (icon, text, done) => {
+      button.innerHTML = icon + '<span class="copy-text" aria-live="polite"></span>';
+      button.querySelector(".copy-text").textContent = text;
+      button.classList.toggle("done", done);
+    };
+    show(ICON_COPY, labels.copy, false);
     button.addEventListener("click", async () => {
       try {
         await navigator.clipboard.writeText(code.textContent);
-        button.textContent = labels.copied;
-      } catch { button.textContent = labels.select; }
-      setTimeout(() => { button.textContent = labels.copy; }, 1800);
+        show(ICON_DONE, labels.copied, true);
+      } catch { show(ICON_COPY, labels.select, false); }
+      clearTimeout(button._reset);
+      button._reset = setTimeout(() => show(ICON_COPY, labels.copy, false), 1600);
     });
     block.prepend(button);
   }

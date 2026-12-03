@@ -220,6 +220,45 @@ Gravity changes slowly with q, so 100 Hz updates are enough. Friction feedforwar
 3. `K_p = 0`, small `K_d`: drag teaching. The joint floats and follows a light push.
 4. Repeat for J3 and J4, then all joints together.
 
+### 8.1 Results: gravity feedforward in IMPEDANCE (2 Dec)
+{: #impedance-results}
+
+`scripts/impedance_test.sh` holds the turned prep pose with a stiff spring (J2 30, J3 25 N·m/rad) and dithers the target by ±0.05 rad at 0.25 Hz, so friction acts both ways and averages out, as in the holding test. With feedforward off the mean spring torque is the true gravity; with it on, what is left is the model error.
+
+| Run | Model | J2 measured / model | J3 measured / model | Compensated (J2 / J3) |
+| --- | --- | --- | --- | --- |
+| 18:03 | URDF + 0.4 kg on link3 | 1.05 | 1.17 | 98 % / 95 % |
+| 18:07 | same | 1.18 | 1.04 | 88 % / 90 % |
+| 18:16 | same | 1.08 | 1.12 | 85 % / 90 % |
+| 18:23 | × 1.10 (J2), × 1.11 (J3) | 0.96 | 0.99 | 97 % / 98 % |
+| 18:39 | same | 1.01 | 0.94 | 100 % / 95 % |
+| 18:50 | same | 1.03 | 0.97 | 99 % / 92 % |
+| 19:02 | same | 0.99 | 0.92 | 99 % / 97 % |
+| 19:11 | × 1.10 (J2), × 1.05 (J3) | 0.96 | 1.04 | 95 % / 97 % |
+| 19:19 | same | 1.01 | 1.05 | 96 % / 96 % |
+
+The method repeats to about ±0.15 N·m. Measured over all runs the point-mass model needs a factor of about 1.10 on J2 and 1.05–1.09 on J3, the values now in `scripts/impedance_test.yaml`.
+
+The first run (17:41) never reached stage A: switching to IMPEDANCE at the prep pose reset every drive's target to 0 and J1 swung back from 1.85 rad. Since then the mode is chosen once, at home; see [Actuator control modes, 3.1](../mab-control-modes/#switching).
+
+### 8.2 Results: drag teaching tuning (2 Dec)
+{: #drag-tuning}
+
+Stage B sets K = 0 on the free joints, feeds forward gravity plus a fraction of the Coulomb friction, and adds damping.
+
+| Run | Free joints | Change before the run | Operator's impression | Finding |
+| --- | --- | --- | --- | --- |
+| 18:07 | J2, J3 | first drag, damping J2 2.0 / J3 1.2, 50 % friction | forearm smooth, then "cannot push" | released arm stays put (no drift within 1 mrad); "cannot push" was the catch at the range end |
+| 18:16 | J2, J3 | absolute ranges, J3 ≥ 0.20 | lifting slightly easier than pushing down | model about 10 % low on J3: it resists lifting and pulls down |
+| 18:23 | J2, J3 | gravity scale, soft walls | J2 down heavier than up | drive output = feedforward − D·v within 0.1 N·m; J2 had the most damping and leftover friction |
+| 18:39 | J2, J3 | J2 damping 1.5, friction 70 % | J3 ideal, J2 good; sticks when starting upwards | breakaway friction: compensation is zero at rest |
+| 18:50 | J1–J4 | eps 0.05 → 0.03 | J2 nearly usable | velocity noise flipped the compensation at rest (J2 ±0.35 N·m) |
+| 19:02 | J1–J4 | 0.02 rad/s deadband, J1 range ±2.60 | J4 tried | J3 scale too high (1.11 → 1.05), J4 range widened |
+| 19:11 | J1–J4 | — | J1 and J4 smooth | J4 caught at 0.83 rad/s: per-joint speed limits |
+| 19:19 | J1–J4 | 0.2 N·m, 25 Hz torque dither on J2 | J2 strange | dither below breakaway friction does nothing useful; not adopted |
+
+Final five-axis settings: damping 1.0 / 1.5 / 1.2 / 0.3, 70 % Coulomb compensation with eps 0.03 and a 0.02 rad/s deadband, soft walls of 10 N·m/rad, J1–J4 free and J5 held. The remaining shortcoming is J2's breakaway friction, which cannot be anticipated without a joint torque sensor. The console integration is described in [Drag teaching in the console](../drag-teaching/).
+
 ## 9. Next steps
 {: #next}
 

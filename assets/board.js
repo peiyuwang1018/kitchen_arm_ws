@@ -155,9 +155,15 @@ function matchesOwner(task) {
     const entries=data.log.filter(matches).sort((a,b)=>b.date.localeCompare(a.date));
     entries.forEach(x=>{const row=node("div","log-row"),date=node("time","",x.date);date.dateTime=x.date;
       const copy=node("div");copy.append(node("strong","",local(x.title)),node("p","",local(x.note)));
+      const links=node("div","log-links");
+      (x.reports||[]).forEach(r=>{
+        const a=node("a","log-report",local(r.label));
+        a.href=root.dataset.guides+r.page+(cn?"_CN":"")+"/"+(r.anchor?"#"+r.anchor:"");links.append(a);
+      });
       if(x.branch&&x.url){
-        const link=node("a","",x.branch+" ↗");link.href=root.dataset.repo+x.url;copy.append(link);
+        const link=node("a","log-branch",x.branch+" ↗");link.href=root.dataset.repo+x.url;links.append(link);
       }
+      if(links.childElementCount)copy.append(links);
       row.append(date,copy);target.append(row);});
     if(!entries.length)target.append(node("p","muted",t("No dated events for this branch.","该分支尚无带日期的日志。")));
     return entries.length;

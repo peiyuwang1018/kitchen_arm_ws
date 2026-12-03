@@ -1,5 +1,5 @@
 {% assign cn = false %}{% if page.lang == 'zh-CN' %}{% assign cn = true %}{% endif %}
-<div id="board" data-repo="{{ site.repo_url }}">
+<div id="board" data-repo="{{ site.repo_url }}" data-guides="{{ '/guides/' | relative_url }}">
 <div class="board-heading">
   <h2 id="project-views">{% if cn %}项目工作台{% else %}Project workspace{% endif %}</h2>
   <div class="board-tools">
