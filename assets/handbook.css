@@ -184,3 +184,29 @@ code, kbd { font-family: var(--mono); }
 @media print { .prose .key-eq { background: none; } }
 .prose .tfig.narrow img { max-width: 640px; margin: 0 auto; }
 .prose .tfig.narrow figcaption { max-width: 640px; margin-left: auto; margin-right: auto; }
+
+.ss26-plate { container-type: inline-size; }
+.ss26-panels { display: grid; gap: .9rem; align-items: start; }
+.ss26-panels.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ss26-panels.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ss26-panel, .ss26-clip { display: grid; gap: .35rem; min-width: 0; }
+.prose .ss26-panel { color: var(--body); text-decoration: none; }
+.prose .ss26-panel img { aspect-ratio: 4 / 3; object-fit: contain; padding: 5px; }
+.ss26-panel span, .ss26-clip span { font-size: .87rem; line-height: 1.4; }
+.ss26-single > a, .ss26-panel { cursor: zoom-in; }
+.ss26-single > a { display: block; }
+.ss26-single.narrow > a { max-width: 640px; margin-inline: auto; }
+.ss26-panel:hover span { text-decoration: underline; text-underline-offset: .15em; }
+.ss26-clip video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: contain; background: #202325; border-radius: 6px; }
+.prose .ss26-flow { max-width: 680px; margin-inline: auto; }
+@container (max-width: 38rem) {
+  .ss26-panels.cols-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (max-width: 27rem) {
+  .ss26-panels.cols-2, .ss26-panels.cols-3 { grid-template-columns: 1fr; }
+  .prose .ss26-panel img { max-height: 270px; }
+}
+@media print {
+  .ss26-plate { container-type: normal; }
+  .ss26-panel, .ss26-clip, .ss26-single { break-inside: avoid; }
+}

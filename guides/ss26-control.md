@@ -18,11 +18,26 @@ permalink: /guides/ss26-control/
 <li><strong>Today</strong>What changed since is listed in <a href="#then-and-now">section 8</a>; the current stack is in <a href="../control-architecture/">Control architecture</a>.</li>
 </ul>
 
-The course demonstration was a pre-planned stirring motion: the operator starts the task from a joystick or the console, the arm moves over the pot and stirs in repeated Cartesian circles. The demonstration is simple; the stack behind it was built to be extended, and most of it is still in use.
+For the course demonstration the operator started a stirring cycle with the joystick in AUTO mode. The arm moved above an empty pot and traced a circle. The recordings show the planned motion and the test setup.
 
-<figure class="tfig">
-<img src="{{ '/assets/ss26/ctl-stirring-demo.jpg' | relative_url }}" alt="Slide 3.2.1 of the final presentation. Left: the node chain from joy_node and joy_arm_control.py through MoveIt2 and kitchen_scene.py to trajectory_bridge.py, arm_joint_mapper_filtered.py, motor_init.py and md_node. Right: RViz with a planned stirring motion above a pot and pan, a terminal, and a photo of the arm on the lab bench.">
-<figcaption><b>Figure 1.</b> Final presentation, slide 3.2.1: the node chain from input to hardware, the planned stirring motion in RViz, and the arm on the bench.</figcaption>
+<figure class="tfig ss26-plate">
+  <div class="ss26-panels cols-2">
+    <div class="ss26-clip">
+      <video controls="controls" playsinline="playsinline" preload="none" width="478" height="470" aria-label="Planned motion in RViz" poster="{{ '/assets/ss26/ctl-stirring-rviz.jpg' | relative_url }}">
+        <source src="{{ '/assets/ss26/ctl-stirring-rviz.mp4' | relative_url }}" type="video/mp4">
+        <a href="{{ '/assets/ss26/ctl-stirring-rviz.mp4' | relative_url }}">Planned motion in RViz</a>
+      </video>
+      <span>Planned motion in RViz</span>
+    </div>
+    <div class="ss26-clip">
+      <video controls="controls" playsinline="playsinline" preload="none" width="800" height="450" aria-label="Arm on the test bench" poster="{{ '/assets/ss26/ctl-stirring-bench.jpg' | relative_url }}">
+        <source src="{{ '/assets/ss26/ctl-stirring-bench.mp4' | relative_url }}" type="video/mp4">
+        <a href="{{ '/assets/ss26/ctl-stirring-bench.mp4' | relative_url }}">Arm on the test bench</a>
+      </video>
+      <span>Arm on the test bench</span>
+    </div>
+  </div>
+  <figcaption><b>Figure 1.</b> Stirring demonstration. The final presentation pairs a recording of the planner with footage from the bench (slide 15). <a href="{{ '/assets/ss26/ctl-slide15-nodes.png' | relative_url }}">Original node diagram</a>.</figcaption>
 </figure>
 
 ## 1. Five layers
@@ -37,11 +52,11 @@ The course demonstration was a pre-planned stirring motion: the operator starts 
 | L5 | Hardware | five CAN actuators through candle_ros2; lift column with stepper and limit-switch homing |
 {: .notation}
 
-The point of the split is that "deciding what to do" never touches "how to drive the hardware": L2 only produces state transitions and requests, L3 turns goals into trajectories, L4 turns trajectories into bus messages.
+The state manager requests the task. MoveIt plans the motion, and the trajectory bridge dispatches the waypoints. The mapper converts joint angles into drive commands.
 
-<figure class="tfig narrow">
-<img src="{{ '/assets/ss26/ctl-architecture.jpg' | relative_url }}" alt="Diagram: MoveIt2 move_group and joy_arm_control.py send goals to trajectory_bridge.py, which publishes to arm_joint_mapper.py, which publishes /md/motion_command to candle_ros2 md_node; feedback flows back from md_node. Annotations: receives trajectory goals, sends signal to the motors, status feedback from the motors.">
-<figcaption><b>Figure 2.</b> Motion planning to hardware mapping, as presented in the final presentation.</figcaption>
+<figure class="tfig ss26-single ss26-flow">
+  <a href="{{ '/assets/ss26/position-path-en.svg' | relative_url }}"><img src="{{ '/assets/ss26/position-path-en.svg' | relative_url }}" width="520" height="435" alt="Joint targets pass through the trajectory bridge and mapper to the drives. Encoder feedback returns through a separate bridge to MoveIt and the state manager." decoding="async"></a>
+  <figcaption><b>Figure 2.</b> Position control in the <a href="https://github.com/peiyuwang1018/remibot/blob/a11ee42e2f510c31d7e328ab0f4e94f5cbead5a5/scripts/trajectory_bridge.py">course release</a>. Slide 14 labels the outgoing topic <code>/joint_states</code>. The released bridge sends each waypoint on <code>/arm/joint_targets</code> at its scheduled time. <a href="{{ '/assets/ss26/ctl-slide14-original.png' | relative_url }}">Original slide diagram</a>.</figcaption>
 </figure>
 
 ## 2. From CAD to a planning model
@@ -49,32 +64,39 @@ The point of the split is that "deciding what to do" never touches "how to drive
 
 The planning model was derived from CAD, not written by hand. Each link was first reduced to a simple body that keeps the joint axes and outer envelope and drops fasteners, internal features and belt drives, so that every collision query stays cheap. Fusion's URDF exporter had compatibility problems, so the SolidWorks exporter (SW2URDF) generated the URDF and meshes. Axes, limits and frames were checked against the DH table before the model went into the MoveIt Setup Assistant.
 
-<figure class="tfig">
-<img src="{{ '/assets/ss26/ctl-urdf-pipeline.jpg' | relative_url }}" alt="Three screenshots: the simplified arm in CAD with joint frames, the exported URDF in a web viewer with joint sliders, and the MoveIt setup in RViz with the arm next to a pot and pan.">
-<figcaption><b>Figure 3.</b> (a) Simplified CAD model, (b) checking the exported URDF, (c) MoveIt 2 configuration (report Fig. 36).</figcaption>
+<figure class="tfig ss26-plate">
+  <div class="ss26-panels cols-3">
+    <a class="ss26-panel" href="{{ '/assets/ss26/ctl-urdf-pipeline-cad.webp' | relative_url }}">
+      <img src="{{ '/assets/ss26/ctl-urdf-pipeline-cad.webp' | relative_url }}" alt="Simplified CAD model" width="687" height="564" loading="lazy" decoding="async">
+      <span>(a) Simplified CAD model</span>
+    </a>
+    <a class="ss26-panel" href="{{ '/assets/ss26/ctl-urdf-pipeline-urdf.webp' | relative_url }}">
+      <img src="{{ '/assets/ss26/ctl-urdf-pipeline-urdf.webp' | relative_url }}" alt="Joint frames in the URDF viewer" width="1510" height="1051" loading="lazy" decoding="async">
+      <span>(b) Joint frames in the URDF viewer</span>
+    </a>
+    <a class="ss26-panel" href="{{ '/assets/ss26/ctl-urdf-pipeline-moveit.webp' | relative_url }}">
+      <img src="{{ '/assets/ss26/ctl-urdf-pipeline-moveit.webp' | relative_url }}" alt="MoveIt planning scene" width="1620" height="1030" loading="lazy" decoding="async">
+      <span>(c) MoveIt planning scene</span>
+    </a>
+  </div>
+  <figcaption><b>Figure 3.</b> From CAD to collision checking. The simplified bodies retain the joint axes and outer envelope. The last view places them in the cooktop scene (report Fig. 36).</figcaption>
 </figure>
 
-<figure class="tfig narrow">
-<img src="{{ '/assets/ss26/ctl-rviz-plan.jpg' | relative_url }}" alt="RViz view of a planned arm motion shown as a swept series of coloured arm poses next to a pot, a pan and a back wall.">
-<figcaption><b>Figure 4.</b> A collision-aware plan in RViz, with the trajectory's swept volume against the simplified collision bodies (report Fig. 37).</figcaption>
+<figure class="tfig narrow ss26-single">
+  <a href="{{ '/assets/ss26/ctl-rviz-plan.jpg' | relative_url }}"><img src="{{ '/assets/ss26/ctl-rviz-plan.jpg' | relative_url }}" alt="RViz view of a planned arm motion shown as a swept series of coloured arm poses next to a pot, a pan and a back wall." width="852" height="679" loading="lazy" decoding="async"></a>
+  <figcaption><b>Figure 4.</b> A collision-aware plan in RViz, with the trajectory's swept volume against the simplified collision bodies (report Fig. 37).</figcaption>
 </figure>
 
 ## 3. The execution chain
 {: #execution}
 
-Commands and feedback travel on separate paths:
+Figure 2 shows the two paths. The ROS action is `/arm_controller/follow_joint_trajectory`.
 
-```text
-command:   move_group → /arm_controller/follow_joint_trajectory → trajectory_bridge
-           → /arm/joint_targets → arm_joint_mapper → /md/motion_command → candle_ros2 → CAN-FD → motors
-feedback:  motors → candle_ros2 → /md/joint_states → arm_feedback_bridge (20 Hz) → /joint_states → MoveIt, state manager
-```
-
-**The bridge stands in for a controller.** On the hardware path no ros2_control controller manager is loaded. `trajectory_bridge.py` serves the standard `FollowJointTrajectory` action itself, so MoveIt hands its trajectory to "a controller named `arm_controller`" and does not know the other end is a custom node. Anything that speaks the same interface (MoveIt, the joystick node, the state manager) can drive the arm.
+**Trajectory action server.** On the arm, `trajectory_bridge.py` provides the standard `FollowJointTrajectory` action. MoveIt, the joystick node and the state manager can each send trajectories through this interface.
 
 **Whole-goal pre-check.** Every waypoint of every joint is checked against the limits when the goal arrives; one violation rejects the whole goal. Executing up to the bad point would leave the arm in an unplanned pose with no guaranteed safe way back; rejecting leaves it where it was.
 
-**Time-driven, open loop.** The bridge waits for each waypoint's `time_from_start` and republishes it unchanged, polling at 50 Hz for the time and for cancellation. It does not interpolate. This is deliberate: position, velocity and current loops are already closed inside the MD20 drives in position-PID mode, and a second position loop on the host would fight the first. The host schedules; the drive servos. The consequence is that the bridge cannot notice a tracking failure: it always reports success unless cancelled.
+**Time-driven, open loop.** The bridge checks the clock and cancellation requests at 50 Hz. It sends each waypoint unchanged at its `time_from_start`. The MD20 drives close the position, velocity and current loops locally. The bridge reports success after sending the last waypoint. Checking that the arm reached the target requires encoder feedback.
 
 **All-or-nothing feedback.** The feedback bridge publishes `/joint_states` at 20 Hz, but drops the whole frame if any joint is missing or older than 0.5 s. A missing frame is better than a partly stale one, which would make MoveIt plan from a wrong start state.
 
@@ -112,9 +134,9 @@ Implementation choices worth keeping:
 - **Stirring is atomic per rotation.** One 36-point circle is the smallest unit; stop or stow requests are taken at the boundary between rotations.
 - **Tool changing was defined but not implemented.** Its states exist in the design document and are explicitly rejected in code.
 
-<figure class="tfig">
-<img src="{{ '/assets/ss26/ctl-state-graph.jpg' | relative_url }}" alt="Dark-themed state graph with Layer 2 system states in the upper row and Layer 3 READY substates in the lower row, connected by arrows.">
-<figcaption><b>Figure 5.</b> The three-layer state model; Layer 3 is active only while Layer 2 is READY (report Fig. 38).</figcaption>
+<figure class="tfig ss26-single">
+  <a href="{{ '/assets/ss26/ctl-state-graph.webp' | relative_url }}"><img src="{{ '/assets/ss26/ctl-state-graph.webp' | relative_url }}" alt="Dark-themed state graph with Layer 2 system states in the upper row and Layer 3 READY substates in the lower row, connected by arrows." width="1850" height="850" loading="lazy" decoding="async"></a>
+  <figcaption><b>Figure 5.</b> The three-layer state model; Layer 3 is active only while Layer 2 is READY (report Fig. 38).</figcaption>
 </figure>
 
 ## 5. Safety mechanisms
@@ -138,9 +160,9 @@ Implementation choices worth keeping:
 
 The firmware layer hides a defect: a lower limit of exactly 0 is stored as "limits disabled", and a non-negative lower limit on J2 produced a calibration error that could not be cleared. The script therefore writes −0.01 instead, defaults to a dry run and reads the registers back.
 
-<figure class="tfig narrow">
-<img src="{{ '/assets/ss26/ctl-joystick.jpg' | relative_url }}" alt="PS4 controller operating guide with labels for the shoulder buttons, square, triangle, circle, cross and both sticks, each with AUTO and MANUAL functions.">
-<figcaption><b>Figure 6.</b> Joystick mapping: presets in AUTO, continuous control in MANUAL, Options is the emergency stop in both (report Fig. 39).</figcaption>
+<figure class="tfig ss26-single">
+  <a href="{{ '/assets/ss26/ctl-joystick.webp' | relative_url }}"><img src="{{ '/assets/ss26/ctl-joystick.webp' | relative_url }}" alt="PS4 controller operating guide with labels for the shoulder buttons, square, triangle, circle, cross and both sticks, each with AUTO and MANUAL functions." width="1672" height="941" loading="lazy" decoding="async"></a>
+  <figcaption><b>Figure 6.</b> Joystick mapping: presets in AUTO, continuous control in MANUAL, Options is the emergency stop in both (report Fig. 39).</figcaption>
 </figure>
 
 ## 6. Commissioning on real hardware
@@ -156,9 +178,9 @@ The actuators arrived about a month before the end of the course, and connector 
 6. full physical integration;
 7. closing the loop back from task states to prep, zero and the stowed pose.
 
-<figure class="tfig">
-<img src="{{ '/assets/ss26/ctl-bringup.jpg' | relative_url }}" alt="Three photos: a single actuator on the desk next to a gamepad and a laptop, the arm and lift on the bench connected to a laptop, and the assembled arm above a pot on the bench.">
-<figcaption><b>Figure 7.</b> Stages 3, 5 and 6 of the bring-up (report Fig. 41).</figcaption>
+<figure class="tfig ss26-single">
+  <a href="{{ '/assets/ss26/ctl-bringup.jpg' | relative_url }}"><img src="{{ '/assets/ss26/ctl-bringup.jpg' | relative_url }}" alt="Three photos: a single actuator on the desk next to a gamepad and a laptop, the arm and lift on the bench connected to a laptop, and the assembled arm above a pot on the bench." width="1801" height="377" loading="lazy" decoding="async"></a>
+  <figcaption><b>Figure 7.</b> Stages 3, 5 and 6 of the bring-up (report Fig. 41).</figcaption>
 </figure>
 
 **Direction before motion.** At the zero pose several joints rest on end stops, so a wrong sign would drive a joint into its own stop. A passive script read the joint angles while the arm was moved by hand and the signs were taken from that.
@@ -173,9 +195,9 @@ The actuators arrived about a month before the end of the course, and connector 
 
 **Connector failures.** On two occasions three joints lost contact: on J2 and J1 the daisy-chain connector broke off the drive PCB and the wires were soldered to the pads; on J3 the cable terminal failed under bending and a new wire was spliced in. Causes: a small, unreinforced connector, stiff cable heads, and cable lengths that left loops which loaded the connectors. Lesson: retain cables with compliant clips along the route, and keep the angle at each connector as constant as possible over the working range.
 
-<figure class="tfig">
-<img src="{{ '/assets/ss26/ctl-connectors.jpg' | relative_url }}" alt="Close-up of a drive PCB with a red circle around a broken connector pin, and a hand holding an actuator with a spliced cable.">
-<figcaption><b>Figure 8.</b> (a) J2: fractured pin, connector detached from the board; (b) J3: spliced replacement wire (report Fig. 42).</figcaption>
+<figure class="tfig ss26-single">
+  <a href="{{ '/assets/ss26/ctl-connectors.jpg' | relative_url }}"><img src="{{ '/assets/ss26/ctl-connectors.jpg' | relative_url }}" alt="Close-up of a drive PCB with a red circle around a broken connector pin, and a hand holding an actuator with a spliced cable." width="1083" height="440" loading="lazy" decoding="async"></a>
+  <figcaption><b>Figure 8.</b> (a) J2: fractured pin, connector detached from the board; (b) J3: spliced replacement wire (report Fig. 42).</figcaption>
 </figure>
 
 ## 7. Known limitations at the end of the course

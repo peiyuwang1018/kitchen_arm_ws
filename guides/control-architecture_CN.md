@@ -13,6 +13,11 @@ summary: 跟随一个关节目标从 MoveIt 走到 CAN 总线，再沿编码器�
 
 ## 指令如何下发，实测值如何返回？
 
+<figure class="tfig ss26-single ss26-flow">
+  <a href="{{ '/assets/ss26/position-path-zh.svg' | relative_url }}"><img src="{{ '/assets/ss26/position-path-zh.svg' | relative_url }}" width="520" height="435" alt="左侧从轨迹桥和关节映射节点向驱动器发送目标，右侧经反馈桥向 MoveIt 和状态管理器返回实测关节角。" decoding="async"></a>
+  <figcaption>位置模式下的指令和反馈。轨迹桥也读取驱动器原始反馈，用于报告动作状态。MoveIt 使用反馈桥发布的实测关节角。</figcaption>
+</figure>
+
 | 问题 | 接口与实现 |
 | --- | --- |
 | 谁选择任务？ | Qt 控制台和手柄传达操作意图；课程版状态机协调启动、升降台、预设姿态和搅拌流程（2026 年 11 月 30 日起 `main` 已去掉升降台，见[启动模式](../launch-profiles_CN/)）。[状态机](https://github.com/peiyuwang1018/remibot/blob/a11ee42e2f510c31d7e328ab0f4e94f5cbead5a5/src/remibot_console/remibot_console/system_state_manager.py) |

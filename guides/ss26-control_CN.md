@@ -18,11 +18,26 @@ permalink: /guides/ss26-control_CN/
 <li><strong>现在</strong>之后的变化见<a href="#then-and-now">第 8 节</a>；当前架构见<a href="../control-architecture_CN/">控制架构</a>。</li>
 </ul>
 
-课程演示是一段预先规划好的搅拌动作：操作员通过手柄或控制台启动任务，机械臂移动到锅上方，按笛卡尔圆反复搅拌。演示本身很简单；背后的软件是为扩展而搭建的，其中大部分至今仍在使用。
+课程演示中，操作员在手柄的自动模式下启动搅拌。机械臂先移到空锅上方，再沿圆形轨迹运动。下面两段录像分别是规划画面和台架实录。
 
-<figure class="tfig">
-<img src="{{ '/assets/ss26/ctl-stirring-demo.jpg' | relative_url }}" alt="终期汇报 3.2.1 页。左：从 joy_node、joy_arm_control.py 经 MoveIt2 和 kitchen_scene.py 到 trajectory_bridge.py、arm_joint_mapper_filtered.py、motor_init.py 和 md_node 的节点链。右：RViz 中锅具上方规划好的搅拌动作、一个终端，以及实验台上机械臂的照片。">
-<figcaption><b>图 1.</b> 终期汇报第 3.2.1 页：从输入到硬件的节点链、RViz 中规划的搅拌动作，以及台架上的机械臂。</figcaption>
+<figure class="tfig ss26-plate">
+  <div class="ss26-panels cols-2">
+    <div class="ss26-clip">
+      <video controls="controls" playsinline="playsinline" preload="none" width="478" height="470" aria-label="RViz 中的规划轨迹" poster="{{ '/assets/ss26/ctl-stirring-rviz.jpg' | relative_url }}">
+        <source src="{{ '/assets/ss26/ctl-stirring-rviz.mp4' | relative_url }}" type="video/mp4">
+        <a href="{{ '/assets/ss26/ctl-stirring-rviz.mp4' | relative_url }}">RViz 中的规划轨迹</a>
+      </video>
+      <span>RViz 中的规划轨迹</span>
+    </div>
+    <div class="ss26-clip">
+      <video controls="controls" playsinline="playsinline" preload="none" width="800" height="450" aria-label="台架上的机械臂" poster="{{ '/assets/ss26/ctl-stirring-bench.jpg' | relative_url }}">
+        <source src="{{ '/assets/ss26/ctl-stirring-bench.mp4' | relative_url }}" type="video/mp4">
+        <a href="{{ '/assets/ss26/ctl-stirring-bench.mp4' | relative_url }}">台架上的机械臂</a>
+      </video>
+      <span>台架上的机械臂</span>
+    </div>
+  </div>
+  <figcaption><b>图 1.</b> 搅拌演示。终期汇报第 15 页分别记录了规划画面和台架动作。<a href="{{ '/assets/ss26/ctl-slide15-nodes.png' | relative_url }}">查看同页的节点图</a>。</figcaption>
 </figure>
 
 ## 1. 五层架构
@@ -37,11 +52,11 @@ permalink: /guides/ss26-control_CN/
 | L5 | 硬件 | 经 candle_ros2 连接的五个 CAN 执行器；带步进电机和限位开关归零的升降柱 |
 {: .notation}
 
-分层的目的是让"决定做什么"完全不接触"怎样驱动硬件"：L2 只产生状态转移和请求，L3 把目标变成轨迹，L4 把轨迹变成总线消息。
+状态管理器发起任务，MoveIt 规划轨迹。轨迹桥按时间发送路点，映射节点把关节角换成驱动器指令。
 
-<figure class="tfig narrow">
-<img src="{{ '/assets/ss26/ctl-architecture.jpg' | relative_url }}" alt="示意图：MoveIt2 move_group 和 joy_arm_control.py 向 trajectory_bridge.py 发送目标，后者发布给 arm_joint_mapper.py，再由它向 candle_ros2 md_node 发布 /md/motion_command；反馈从 md_node 返回。标注：接收轨迹目标、向电机发送信号、来自电机的状态反馈。">
-<figcaption><b>图 2.</b> 终期汇报中的"运动规划 → 硬件映射"。</figcaption>
+<figure class="tfig ss26-single ss26-flow">
+  <a href="{{ '/assets/ss26/position-path-zh.svg' | relative_url }}"><img src="{{ '/assets/ss26/position-path-zh.svg' | relative_url }}" width="520" height="435" alt="左侧从轨迹桥和关节映射节点向驱动器发送目标，右侧经反馈桥向 MoveIt 和状态管理器返回实测关节角。" decoding="async"></a>
+  <figcaption><b>图 2.</b> <a href="https://github.com/peiyuwang1018/remibot/blob/a11ee42e2f510c31d7e328ab0f4e94f5cbead5a5/scripts/trajectory_bridge.py">课程归档版本</a>的位置控制链。终期汇报第 14 页把指令话题标为 <code>/joint_states</code>。归档代码按路点时间向 <code>/arm/joint_targets</code> 发布目标。<a href="{{ '/assets/ss26/ctl-slide14-original.png' | relative_url }}">查看汇报原图</a>。</figcaption>
 </figure>
 
 ## 2. 从 CAD 到规划模型
@@ -49,32 +64,39 @@ permalink: /guides/ss26-control_CN/
 
 规划模型是从 CAD 导出的，而不是手写的。先把每根连杆简化为保留关节轴和外包络、去掉紧固件、内部特征和同步带的简单实体，这样每次碰撞查询都很便宜。Fusion 的 URDF 导出插件有兼容性问题，所以改用 SolidWorks 的 SW2URDF 生成 URDF 和网格。轴向、限位和坐标系都对照 DH 表检查过，再交给 MoveIt Setup Assistant。
 
-<figure class="tfig">
-<img src="{{ '/assets/ss26/ctl-urdf-pipeline.jpg' | relative_url }}" alt="三张截图：CAD 中带关节坐标系的简化机械臂、网页查看器中带关节滑块的导出 URDF，以及 RViz 中锅具旁的机械臂 MoveIt 配置。">
-<figcaption><b>图 3.</b> (a) 简化的 CAD 模型，(b) 检查导出的 URDF，(c) MoveIt 2 配置（报告图 36）。</figcaption>
+<figure class="tfig ss26-plate">
+  <div class="ss26-panels cols-3">
+    <a class="ss26-panel" href="{{ '/assets/ss26/ctl-urdf-pipeline-cad.webp' | relative_url }}">
+      <img src="{{ '/assets/ss26/ctl-urdf-pipeline-cad.webp' | relative_url }}" alt="简化的 CAD 模型" width="687" height="564" loading="lazy" decoding="async">
+      <span>(a) 简化的 CAD 模型</span>
+    </a>
+    <a class="ss26-panel" href="{{ '/assets/ss26/ctl-urdf-pipeline-urdf.webp' | relative_url }}">
+      <img src="{{ '/assets/ss26/ctl-urdf-pipeline-urdf.webp' | relative_url }}" alt="在 URDF 查看器中检查关节坐标系" width="1510" height="1051" loading="lazy" decoding="async">
+      <span>(b) 在 URDF 查看器中检查关节坐标系</span>
+    </a>
+    <a class="ss26-panel" href="{{ '/assets/ss26/ctl-urdf-pipeline-moveit.webp' | relative_url }}">
+      <img src="{{ '/assets/ss26/ctl-urdf-pipeline-moveit.webp' | relative_url }}" alt="MoveIt 规划场景" width="1620" height="1030" loading="lazy" decoding="async">
+      <span>(c) MoveIt 规划场景</span>
+    </a>
+  </div>
+  <figcaption><b>图 3.</b> 从 CAD 到碰撞检查。简化模型保留关节轴线和外轮廓，最后放入灶台场景做规划（报告图 36）。</figcaption>
 </figure>
 
-<figure class="tfig narrow">
-<img src="{{ '/assets/ss26/ctl-rviz-plan.jpg' | relative_url }}" alt="RViz 中规划好的机械臂运动，以一串彩色姿态显示，旁边是汤锅、平底锅和后墙。">
-<figcaption><b>图 4.</b> RViz 中的避碰规划，轨迹扫掠体积与简化碰撞体同时显示（报告图 37）。</figcaption>
+<figure class="tfig narrow ss26-single">
+  <a href="{{ '/assets/ss26/ctl-rviz-plan.jpg' | relative_url }}"><img src="{{ '/assets/ss26/ctl-rviz-plan.jpg' | relative_url }}" alt="RViz 中规划好的机械臂运动，以一串彩色姿态显示，旁边是汤锅、平底锅和后墙。" width="852" height="679" loading="lazy" decoding="async"></a>
+  <figcaption><b>图 4.</b> RViz 中的避碰规划，轨迹扫掠体积与简化碰撞体同时显示（报告图 37）。</figcaption>
 </figure>
 
 ## 3. 执行链
 {: #execution}
 
-指令和反馈走两条独立的路径：
+图 2 给出了指令和反馈两条路径。轨迹桥的 ROS action 名为 `/arm_controller/follow_joint_trajectory`。
 
-```text
-指令：  move_group → /arm_controller/follow_joint_trajectory → trajectory_bridge
-        → /arm/joint_targets → arm_joint_mapper → /md/motion_command → candle_ros2 → CAN-FD → 电机
-反馈：  电机 → candle_ros2 → /md/joint_states → arm_feedback_bridge (20 Hz) → /joint_states → MoveIt、状态管理器
-```
-
-**轨迹桥冒充控制器。** 硬件路径上不加载 ros2_control 控制器管理器，而由 `trajectory_bridge.py` 自己提供标准的 `FollowJointTrajectory` action。MoveIt 把轨迹交给"一个叫 `arm_controller` 的控制器"，并不知道另一端是自定义节点。凡是使用同一接口的上层（MoveIt、手柄节点、状态管理器）都能直接驱动机械臂。
+**轨迹桥的接口。** 实机使用自定义的 `trajectory_bridge.py` 提供标准 `FollowJointTrajectory` action。MoveIt、手柄节点和状态管理器都可以通过这个接口发送轨迹。
 
 **整体预检查。** 目标到达时，逐个检查每个关节每个路点的限位；只要有一处越界，整个目标就被拒绝。如果执行到越界点再中止，机械臂会停在一个没有规划过的中间姿态，无法保证能安全退回；拒绝则让它留在原处。
 
-**按时间驱动的开环执行。** 轨迹桥等待每个路点的 `time_from_start` 到达后原样发布，以 50 Hz 轮询时间和取消请求，不做插值。这是有意为之：在位置 PID 模式下，MD20 驱动器内部已经闭合了位置、速度和电流环，上位机再加一个位置环只会与之打架。上位机负责调度，驱动器负责伺服。代价是轨迹桥无法发现跟踪失败：只要没被取消，它总是报告成功。
+**按时间驱动的开环执行。** 轨迹桥以 50 Hz 检查时间和取消请求。到达路点的 `time_from_start` 时，直接发送该点。位置、速度和电流环在 MD20 驱动器内闭合。轨迹桥发完最后一个路点就报告成功，是否到位需要另查编码器反馈。
 
 **全有或全无的反馈。** 反馈桥以 20 Hz 发布 `/joint_states`，但只要有一个关节缺失或超过 0.5 s 未更新，就丢弃整帧。没有数据比部分过时的数据好，后者会让 MoveIt 从错误的起始状态规划。
 
@@ -112,9 +134,9 @@ J4 同步带的大带轮在电机侧，所以是 1.5 倍增速，可用峰值力
 - **搅拌以圈为原子单位。** 一个 36 点的圆是最小单位；停止或收纳请求在两圈之间的边界处才执行。
 - **换刀已定义但未实现。** 相关状态存在于设计文档中，代码中明确拒绝。
 
-<figure class="tfig">
-<img src="{{ '/assets/ss26/ctl-state-graph.jpg' | relative_url }}" alt="深色主题的状态图，上排是第 2 层系统状态，下排是第 3 层 READY 子状态，以箭头相连。">
-<figcaption><b>图 5.</b> 三层状态模型；第 3 层只在第 2 层处于 READY 时激活（报告图 38）。</figcaption>
+<figure class="tfig ss26-single">
+  <a href="{{ '/assets/ss26/ctl-state-graph.webp' | relative_url }}"><img src="{{ '/assets/ss26/ctl-state-graph.webp' | relative_url }}" alt="深色主题的状态图，上排是第 2 层系统状态，下排是第 3 层 READY 子状态，以箭头相连。" width="1850" height="850" loading="lazy" decoding="async"></a>
+  <figcaption><b>图 5.</b> 三层状态模型；第 3 层只在第 2 层处于 READY 时激活（报告图 38）。</figcaption>
 </figure>
 
 ## 5. 安全机制
@@ -138,9 +160,9 @@ J4 同步带的大带轮在电机侧，所以是 1.5 倍增速，可用峰值力
 
 固件这一层有一个缺陷：下限恰好写 0 会被当作"关闭限位"，而 J2 写入非负下限会产生无法清除的标定错误。所以脚本改写 −0.01，默认只做演练（dry run），写入后再读回校验。
 
-<figure class="tfig narrow">
-<img src="{{ '/assets/ss26/ctl-joystick.jpg' | relative_url }}" alt="PS4 手柄操作指南，标出肩键、方块、三角、圆圈、叉键和两个摇杆在 AUTO 和 MANUAL 下的功能。">
-<figcaption><b>图 6.</b> 手柄映射：AUTO 下触发预设，MANUAL 下连续控制，Options 在两种模式下都是急停（报告图 39）。</figcaption>
+<figure class="tfig ss26-single">
+  <a href="{{ '/assets/ss26/ctl-joystick.webp' | relative_url }}"><img src="{{ '/assets/ss26/ctl-joystick.webp' | relative_url }}" alt="PS4 手柄操作指南，标出肩键、方块、三角、圆圈、叉键和两个摇杆在 AUTO 和 MANUAL 下的功能。" width="1672" height="941" loading="lazy" decoding="async"></a>
+  <figcaption><b>图 6.</b> 手柄映射：AUTO 下触发预设，MANUAL 下连续控制，Options 在两种模式下都是急停（报告图 39）。</figcaption>
 </figure>
 
 ## 6. 在真实硬件上调试
@@ -156,9 +178,9 @@ J4 同步带的大带轮在电机侧，所以是 1.5 倍增速，可用峰值力
 6. 完整的物理集成；
 7. 闭合回路：从任务状态回到 prep、零位，再到收纳姿态。
 
-<figure class="tfig">
-<img src="{{ '/assets/ss26/ctl-bringup.jpg' | relative_url }}" alt="三张照片：桌上单个执行器旁边放着手柄和笔记本电脑；台架上连着笔记本的机械臂与升降柱；装配完成、位于锅上方的机械臂。">
-<figcaption><b>图 7.</b> 上机过程的第 3、5、6 阶段（报告图 41）。</figcaption>
+<figure class="tfig ss26-single">
+  <a href="{{ '/assets/ss26/ctl-bringup.jpg' | relative_url }}"><img src="{{ '/assets/ss26/ctl-bringup.jpg' | relative_url }}" alt="三张照片：桌上单个执行器旁边放着手柄和笔记本电脑；台架上连着笔记本的机械臂与升降柱；装配完成、位于锅上方的机械臂。" width="1801" height="377" loading="lazy" decoding="async"></a>
+  <figcaption><b>图 7.</b> 上机过程的第 3、5、6 阶段（报告图 41）。</figcaption>
 </figure>
 
 **先确认方向，再让它动。** 在零位时有几个关节靠在限位挡块上，方向写反就会把关节推向自己的挡块。所以先用一个被动脚本，在手动扳动机械臂的同时读取关节角，从中确定方向。
@@ -173,9 +195,9 @@ J4 同步带的大带轮在电机侧，所以是 1.5 倍增速，可用峰值力
 
 **接插件故障。** 两次共有三个关节失去接触：J2 和 J1 的菊花链接插件从驱动板上断裂脱落，只能把导线直接焊到焊盘上；J3 的线端端子在弯曲应力下失效，剪掉后接了一段新线。原因：接插件小且没有加固、线头太硬、线长估计不准留下的线圈给接插件施加了载荷。经验：沿走线路径用柔性线夹固定线缆，并让每个接插件处的线缆角度在工作范围内尽量不变。
 
-<figure class="tfig">
-<img src="{{ '/assets/ss26/ctl-connectors.jpg' | relative_url }}" alt="驱动板特写，红圈标出断裂的接插件针脚；手持执行器，可见接续过的线缆。">
-<figcaption><b>图 8.</b> (a) J2：针脚断裂，接插件从板上脱落；(b) J3：接续的替换导线（报告图 42）。</figcaption>
+<figure class="tfig ss26-single">
+  <a href="{{ '/assets/ss26/ctl-connectors.jpg' | relative_url }}"><img src="{{ '/assets/ss26/ctl-connectors.jpg' | relative_url }}" alt="驱动板特写，红圈标出断裂的接插件针脚；手持执行器，可见接续过的线缆。" width="1083" height="440" loading="lazy" decoding="async"></a>
+  <figcaption><b>图 8.</b> (a) J2：针脚断裂，接插件从板上脱落；(b) J3：接续的替换导线（报告图 42）。</figcaption>
 </figure>
 
 ## 7. 课程结束时已知的局限

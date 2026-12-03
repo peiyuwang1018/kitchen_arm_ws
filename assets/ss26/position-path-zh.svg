@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" xml:lang="zh-CN" viewBox="0 0 520 435" role="img" aria-labelledby="title desc">
+  <title id="title">位置指令与编码器反馈</title><desc id="desc">左侧是 MoveIt 或手柄、轨迹桥和关节映射节点的指令链。右侧是经反馈桥返回 MoveIt 和状态管理器的编码器数据。</desc>
+  <defs>
+    <marker id="command" viewBox="0 0 9 9" refX="8" refY="4.5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="#326482"/></marker>
+    <marker id="return" viewBox="0 0 9 9" refX="8" refY="4.5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="#497566"/></marker>
+  </defs>
+  <style>
+    text { text-anchor:middle; font-family:Arial,"PingFang SC","Microsoft YaHei",sans-serif; fill:#243845 }
+    .head { font-size:19px; font-weight:700 }
+    .node { font-size:17px; font-weight:600 }
+    .sub { font-size:13px; fill:#455562 }
+    .topic { font:13px ui-monospace,Menlo,Consolas,monospace }
+    .box { fill:#fff; stroke:#c9d4db }
+    .hardware { fill:#f2f4f4; stroke:#a6b5ba }
+    .command,.return { fill:none; stroke-width:2 }
+    .command { stroke:#326482 }
+    .return { stroke:#497566; stroke-dasharray:4 3 }
+  </style>
+  <rect x="4" y="4" width="512" height="427" rx="8" fill="#fff"/>
+  <rect x="10" y="10" width="244" height="338" rx="8" fill="#eff5f8"/>
+  <rect x="266" y="10" width="244" height="338" rx="8" fill="#f1f6f3"/>
+<text class="head" x="132" y="39">关节指令</text>
+<text class="head" x="388" y="39">编码器反馈</text>
+<rect class="box" x="19" y="55" width="226" height="48" rx="6"/><text class="node" x="132" y="76">MoveIt 2 或手柄</text><text class="sub" x="132" y="94">发送轨迹目标</text>
+<path class="command" d="M132 103 V118.5 M132 140.5 V156" marker-end="url(#command)"/><text class="topic" x="132" y="133.5">FollowJointTrajectory</text>
+<rect class="box" x="19" y="156" width="226" height="48" rx="6"/><text class="node" x="132" y="177">trajectory_bridge</text><text class="sub" x="132" y="195">按路点时间发送</text>
+<path class="command" d="M132 204 V220.0 M132 242.0 V258" marker-end="url(#command)"/><text class="topic" x="132" y="235.0">/arm/joint_targets</text>
+<rect class="box" x="19" y="258" width="226" height="48" rx="6"/><text class="node" x="132" y="279">关节映射</text><text class="sub" x="132" y="297">arm_joint_mapper_filtered.py</text>
+<rect class="box" x="275" y="55" width="226" height="48" rx="6"/><text class="node" x="388" y="76">MoveIt 2 · 状态管理器</text><text class="sub" x="388" y="94">读取实测关节角</text>
+<path class="return" d="M388 156 V140.5 M388 118.5 V103" marker-end="url(#return)"/><text class="topic" x="388" y="133.5">/joint_states</text>
+<rect class="box" x="275" y="156" width="226" height="48" rx="6"/><text class="node" x="388" y="177">arm_feedback_bridge</text><text class="sub" x="388" y="195">20 Hz 发布五轴反馈</text>
+<path class="return" d="M388 368 V282 M388 252 V205" marker-end="url(#return)"/>
+<text class="topic" x="388" y="272">/md/joint_states</text>
+<path class="command" d="M132 306 V323 M132 346 V368" marker-end="url(#command)"/>
+<text class="topic" x="132" y="339">/md/motion_command</text>
+<rect class="hardware" x="19" y="369" width="482" height="52" rx="6"/>
+<text class="node" x="260" y="392">candle_ros2 / md_node</text>
+<text class="sub" x="260" y="411">CANdle · CAN-FD · 五个关节驱动器</text>
+</svg>

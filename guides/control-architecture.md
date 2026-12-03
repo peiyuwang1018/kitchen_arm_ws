@@ -13,6 +13,11 @@ summary: Trace a joint target from MoveIt to CAN and follow the measured angle b
 
 ## Command and feedback paths
 
+<figure class="tfig ss26-single ss26-flow">
+  <a href="{{ '/assets/ss26/position-path-en.svg' | relative_url }}"><img src="{{ '/assets/ss26/position-path-en.svg' | relative_url }}" width="520" height="435" alt="Joint targets pass through the trajectory bridge and mapper to the drives. Encoder feedback returns through a separate bridge to MoveIt and the state manager." decoding="async"></a>
+  <figcaption>Position-mode path. The trajectory bridge also reads raw drive feedback for action status. The feedback bridge supplies measured angles to MoveIt.</figcaption>
+</figure>
+
 | Question | Interface and implementation |
 | --- | --- |
 | Who chooses the task? | The Qt console and joystick send operator intent. The course state manager coordinates startup, lift, poses and stirring (the lift has been removed from `main` since 30 Nov 2026; see [launch profiles](../launch-profiles/)). [State machine](https://github.com/peiyuwang1018/remibot/blob/a11ee42e2f510c31d7e328ab0f4e94f5cbead5a5/src/remibot_console/remibot_console/system_state_manager.py) |
