@@ -15,6 +15,11 @@ Drag: K = 0 on the free joints, feedforward = gravity + part of the Coulomb
   caught: stiff spring, target pulled back inside the range, then drag resumes.
 Record: while dragging, joint angles at 50 Hz to ~/remibot_teach/<name>.json.
 Hold: stiff spring where the arm is (used for ESTOP), until exit.
+Lost drive: a drive silent for 0.3 s, or one that answers but whose torque has not
+  followed its command for 0.4 s (3 Dec: J3 at its firmware position limit), ends
+  teaching. The other joints stay held by the stiff spring, the lost one gets no
+  spring and no feedforward, until the supply is cut (all drives silent) or the
+  state manager releases the controller with exit. Then the drives need Initialize.
 Exit: stiff spring, J2..J5 back to prep at the current J1, J1 turned at prep, home,
   low ceiling, set_mode POSITION_PID at home, watch, drive maxTorque restored.
 
@@ -53,6 +58,15 @@ CATCH_MISS = 0.03          # rad; a range catch that recovered < 40 % of its pul
 RECORD_EVERY = 2          # ticks: 50 Hz
 MOVE_SPEED = 0.2          # rad/s peak for positioning moves
 DEFAULT_DRIVE_MAX = (24.0, 24.0, 24.0, 7.0, 4.1)   # actuator side, read with candletool on 2 Dec
+# A drive that answers but ignores its commands. Its measured torque is its own
+# output, so it equals K (target - q) - D dq + feedforward, clipped, whatever the
+# hand does. Checked on 3 Dec data: healthy drives stayed below 0.4 N*m for at most
+# 0.18 s in a row; J3 after its firmware limit was found 1.8 s after it stopped.
+OBEY_TOL = 0.4            # N*m joint side, on |measured - expected| low-passed with OBEY_TAU
+OBEY_TAU = 0.1            # s
+OBEY_SEC = 0.4            # s above OBEY_TOL -> the drive counts as lost
+OBEY_SETTLE = 0.3         # s after new gains before the check resumes
+OBEY_PHASES = {"DRAG", "CATCH", "HOLD"}   # IMPEDANCE with known gains and a target that is not ramping
 
 
 @dataclass
@@ -124,6 +138,14 @@ class TeachCore:
     _ticks: int = 0
     _stale_since: float | None = None
     _phase_started: bool = False
+    _lost: tuple = ()
+    _all_silent_since: float | None = None
+    _last_out: Output | None = None
+    _gains: tuple | None = None
+    _gains_at: float = 0.0
+    _obey_t: float | None = None
+    _obey_ema: list = field(default_factory=lambda: [0.0] * 5)
+    _obey_since: list = field(default_factory=lambda: [None] * 5)
 
     # --- helpers ---------------------------------------------------------------
 
@@ -156,7 +178,12 @@ class TeachCore:
     def status(self) -> dict:
         return {"phase": self.phase, "active": self.active, "recording": self.recording,
                 "samples": len(self.samples), "last_file": self.last_file, "detail": self.detail,
-                "event": self.event, "event_seq": self.event_seq}
+                "event": self.event, "event_seq": self.event_seq,
+                "lost": [JOINTS[k] for k in self._lost]}
+
+    def _joint_label(self, k: int) -> str:
+        motor_id = self.motors[k].get("id") if k < len(self.motors) else None
+        return f"{JOINTS[k]} (drive {motor_id})" if motor_id is not None else JOINTS[k]
 
     # --- requests (return accepted, reason) -------------------------------------
 
@@ -177,6 +204,11 @@ class TeachCore:
     def request_exit(self, q, now: float) -> tuple:
         if self.phase in {"IDLE", "FAULT"}:
             return False, f"teaching is {self.phase}"
+        if self.phase == "LOST":
+            # No route home without every drive. Stop publishing so that
+            # re-initialisation owns the drives; they keep the last hold command.
+            self._release(now, "released after a lost drive; cut the supply, then initialise at the home markers")
+            return True, "teaching released after a lost drive"
         if self.phase.startswith("EXIT"):
             return True, "already exiting"
         if self.phase in {"ENTER_SWITCH", "ENTER_WATCH"}:
@@ -187,6 +219,8 @@ class TeachCore:
         return True, "exiting teaching"
 
     def request_hold(self, q, now: float) -> tuple:
+        if self.phase == "LOST":
+            return True, "already holding the joints whose drives answer"
         if not self.active or self.phase.startswith("ENTER_S") or self.phase.startswith("EXIT_S") \
                 or self.phase == "EXIT_WATCH":
             return False, f"nothing to hold in {self.phase}"
@@ -229,22 +263,112 @@ class TeachCore:
 
     # --- control tick -------------------------------------------------------------
 
-    def tick(self, now: float, q, dq, fresh: bool) -> Output:
+    def tick(self, now: float, q, dq, fresh: bool, alive=None, tau=None) -> Output:
+        """One control step.
+
+        fresh: every drive answered within FEEDBACK_TIMEOUT. alive: the same per
+        joint (defaults to fresh for all). tau: measured joint-side torque per joint,
+        None where unknown; enables the check that each drive obeys its command.
+        """
         self._ticks += 1
         if not self.active:
             return Output()
-        if not fresh:
+        alive = tuple(bool(a) for a in alive) if alive is not None else (bool(fresh),) * 5
+        q, dq = tuple(q), tuple(dq)
+        if self.phase == "LOST":
+            return self._remember(now, self._tick_lost(now, q, alive))
+        if not all(alive):
             self._stale_since = self._stale_since or now
             if now - self._stale_since > FEEDBACK_TIMEOUT and self.phase != "FAULT":
-                self.recording = False
-                self.active = False
-                self._go("FAULT", now, "drive feedback lost while teaching")
-                self._emit("fault")
+                lost = [k for k in range(5) if not alive[k]]
+                return self._remember(now, self._lose(now, q, lost, "silent for more than 0.3 s"))
             return Output()
         self._stale_since = None
-        q = tuple(q)
+        k, measured, expected = self._check_obey(now, q, dq, tau)
+        if k >= 0:
+            why = (f"not following its commands ({measured:+.2f} N*m measured, {expected:+.2f} expected); "
+                   "it may have reached its firmware position limit")
+            return self._remember(now, self._lose(now, q, [k], why))
         handler = getattr(self, f"_tick_{self.phase.lower()}")
-        return handler(now, q, tuple(dq))
+        return self._remember(now, handler(now, q, dq))
+
+    def _remember(self, now: float, out: Output) -> Output:
+        if out.target is not None:
+            self._last_out = out
+        if out.gains is not None:
+            self._gains = out.gains
+            self._gains_at = now
+        return out
+
+    # --- lost drive ------------------------------------------------------------------
+
+    def _check_obey(self, now, q, dq, tau) -> tuple:
+        """(joint, measured, expected) of a drive that stopped obeying, else (-1, 0, 0)."""
+        last, gains = self._last_out, self._gains
+        if tau is None or self.phase not in OBEY_PHASES or last is None or gains is None \
+                or now - self._gains_at < OBEY_SETTLE:
+            self._obey_t = None
+            self._obey_ema = [0.0] * 5
+            self._obey_since = [None] * 5
+            return -1, 0.0, 0.0
+        K, D, limit = gains
+        ramping = self.phase == "CATCH" and now - self._since < CATCH_RETURN_SEC
+        a = 1.0 if self._obey_t is None else min(1.0, (now - self._obey_t) / OBEY_TAU)
+        self._obey_t = now
+        for k in range(5):
+            measured = tau[k]
+            if measured is None or math.isnan(measured) or (ramping and K[k] > 0):
+                self._obey_ema[k], self._obey_since[k] = 0.0, None
+                continue
+            expected = K[k] * (last.target[k] - q[k]) - D[k] * dq[k] + last.tau[k]
+            expected = max(-limit[k], min(limit[k], expected))
+            self._obey_ema[k] += a * (abs(measured - expected) - self._obey_ema[k])
+            if self._obey_ema[k] <= OBEY_TOL:
+                self._obey_since[k] = None
+                continue
+            self._obey_since[k] = self._obey_since[k] or now
+            if now - self._obey_since[k] >= OBEY_SEC:
+                return k, measured, expected
+        return -1, 0.0, 0.0
+
+    def _lose(self, now, q, lost: list, why: str) -> Output:
+        self._stop_recording(now)
+        self._route = []
+        names = ", ".join(self._joint_label(k) for k in lost)
+        if len(lost) >= 5:
+            self.recording = False
+            self.active = False
+            self._go("FAULT", now, "drive feedback lost while teaching")
+            self._emit("fault")
+            return Output()
+        self._lost = tuple(lost)
+        self._hold = tuple(q)
+        self._all_silent_since = None
+        self._go("LOST", now, f"{names}: {why}. The other joints are held by the stiff spring; "
+                              "support the arm, cut the supply, then initialise at the home markers")
+        self._emit("fault")
+        return self._lost_output(with_gains=True)
+
+    def _lost_output(self, with_gains: bool) -> Output:
+        K, D, limit = self._hold_gains()
+        K = tuple(0.0 if k in self._lost else v for k, v in enumerate(K))
+        tau = tuple(0.0 if k in self._lost else v for k, v in enumerate(self.g_hat(self._hold)))
+        return Output(target=self._hold, tau=tau, gains=(K, tuple(D), tuple(limit)) if with_gains else None)
+
+    def _tick_lost(self, now, q, alive) -> Output:
+        if any(alive):
+            self._all_silent_since = None
+            return self._lost_output(with_gains=False)
+        self._all_silent_since = self._all_silent_since or now
+        if now - self._all_silent_since > FEEDBACK_TIMEOUT:
+            self._release(now, "all drives silent (supply cut); initialise at the home markers")
+            return Output()
+        return self._lost_output(with_gains=False)
+
+    def _release(self, now, detail: str) -> None:
+        self.recording = False
+        self.active = False
+        self._go("FAULT", now, detail)
 
     def _tick_fault(self, now, q, dq) -> Output:
         return Output()
@@ -458,6 +582,7 @@ def main() -> None:
             self.core = TeachCore(cfg, model, motors=motors)
             self.q = [math.nan] * 5
             self.dq = [0.0] * 5
+            self.tau = [math.nan] * 5
             self.seen = [0.0] * 5
             self.flip = 1.0
             self.motion_pub = self.create_publisher(MotionCmd, "/md/motion_command", 10)
@@ -472,6 +597,7 @@ def main() -> None:
                 self.create_service(Trigger, f"/remibot/teach/{name}", handler)
             self._last_active = None
             self._last_status = ""
+            self._logged_lost = ""
             self.create_timer(1.0 / RATE_HZ, self.tick)
             self.create_timer(0.2, self.publish_status)
             self.publish_status()
@@ -492,11 +618,15 @@ def main() -> None:
                 m = motors[k]
                 self.q[k] = m["d"] * m["g"] * pos
                 self.dq[k] = m["d"] * m["g"] * vel
+                self.tau[k] = m["d"] * eff / m["g"]     # actuator torque -> joint side
                 self.seen[k] = now
 
-        def fresh(self) -> bool:
+        def alive(self) -> list:
             now = time.monotonic()
-            return all(now - s <= FEEDBACK_TIMEOUT for s in self.seen)
+            return [now - s <= FEEDBACK_TIMEOUT for s in self.seen]
+
+        def fresh(self) -> bool:
+            return all(self.alive())
 
         def respond(self, response, result):
             response.success, response.message = bool(result[0]), str(result[1])
@@ -521,22 +651,33 @@ def main() -> None:
             return self.respond(res, self.core.request_record(False, time.monotonic()))
 
         def tick(self):
-            out = self.core.tick(time.monotonic(), self.q, self.dq, self.fresh())
+            alive = self.alive()
+            out = self.core.tick(time.monotonic(), self.q, self.dq, all(alive), alive=alive, tau=list(self.tau))
+            # Leave a lost drive out: every write to a silent drive waits for a
+            # timeout in md_node and slows the bus loop for the drives that still answer.
+            use = [k for k in range(len(ids)) if k not in self.core._lost]
             if out.gains is not None:
                 K, D, limit = out.gains
                 kp, kd, mx = it.actuator_gains(motors, K, D, limit)
                 msg = ImpedanceCmd()
-                msg.device_ids = list(ids)
-                msg.kp, msg.kd, msg.max_output = [float(v) for v in kp], [float(v) for v in kd], [float(v) for v in mx]
+                msg.device_ids = [ids[k] for k in use]
+                msg.kp = [float(kp[k]) for k in use]
+                msg.kd = [float(kd[k]) for k in use]
+                msg.max_output = [float(mx[k]) for k in use]
                 self.gains_pub.publish(msg)
             if out.target is not None:
                 self.flip = -self.flip   # never repeat a target (impedance_test.JITTER)
+                pos = it.to_actuator(motors, q=out.target)
+                torque = it.to_actuator(motors, tau=out.tau)
                 cmd = MotionCmd()
-                cmd.device_ids = list(ids)
-                cmd.target_position = [float(v + self.flip * it.JITTER) for v in it.to_actuator(motors, q=out.target)]
-                cmd.target_velocity = [0.0] * 5
-                cmd.target_torque = [float(v) for v in it.to_actuator(motors, tau=out.tau)]
+                cmd.device_ids = [ids[k] for k in use]
+                cmd.target_position = [float(pos[k] + self.flip * it.JITTER) for k in use]
+                cmd.target_velocity = [0.0] * len(use)
+                cmd.target_torque = [float(torque[k]) for k in use]
                 self.motion_pub.publish(cmd)
+            if self.core.phase == "LOST" and self._logged_lost != self.core.detail:
+                self._logged_lost = self.core.detail
+                self.get_logger().error(self.core.detail)
             if out.mode:
                 self.call_mode(out.mode)
             if out.disable:

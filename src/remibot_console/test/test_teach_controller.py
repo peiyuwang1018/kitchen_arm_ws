@@ -44,13 +44,33 @@ class CoreTest(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def run_for(self, seconds, fresh=True, mode_ok=True):
+    def run_for(self, seconds, fresh=True, mode_ok=True, alive=None, torque=None):
         for _ in range(int(round(seconds / DT))):
             self.now += DT
-            out = self.core.tick(self.now, self.plant.q, self.plant.dq, fresh)
+            tau = torque() if torque else None
+            out = self.core.tick(self.now, self.plant.q, self.plant.dq, fresh, alive=alive, tau=tau)
             if out.mode:
                 self.core.mode_result(mode_ok)
             self.plant.apply(out)
+
+    def drive_torque(self, broken=None, brake=11.6):
+        """Measured joint torque: the impedance law of the last command, as a drive
+        computes it; a broken drive only brakes (3 Dec: about -11.6 N*m per rad/s)."""
+        def torque():
+            last = next((o for o in reversed(self.plant.outputs) if o.target is not None), None)
+            gains = next((o.gains for o in reversed(self.plant.outputs) if o.gains is not None), None)
+            if last is None or gains is None:
+                return None
+            K, D, limit = gains
+            out = []
+            for k in range(5):
+                if k == broken:
+                    out.append(-brake * self.plant.dq[k])
+                    continue
+                t = K[k] * (last.target[k] - self.plant.q[k]) - D[k] * self.plant.dq[k] + last.tau[k]
+                out.append(max(-limit[k], min(limit[k], t)))
+            return out
+        return torque
 
     def enter(self):
         ok, _ = self.core.request_enter(self.plant.q, True, self.now)
@@ -179,6 +199,95 @@ class CoreTest(unittest.TestCase):
         self.run_for(0.5, fresh=False)
         self.assertEqual(self.core.phase, "FAULT")
         self.assertEqual(self.core.event, "fault")
+
+    def test_a_silent_drive_leaves_the_others_held(self):
+        # 3 Dec run 3: drive 12 went silent mid-drag. The controller used to stop
+        # publishing, so J1, J3 and J4 kept the last drag command (K = 0).
+        self.enter()
+        self.core.request_record(True, self.now)
+        self.run_for(0.2)
+        q0 = list(self.plant.q)
+        alive = [True, False, True, True, True]
+        self.run_for(tc.FEEDBACK_TIMEOUT + 0.05, fresh=False, alive=alive)
+        self.assertEqual(self.core.phase, "LOST")
+        self.assertTrue(self.core.active)
+        self.assertEqual(self.core.event, "fault")
+        self.assertIn("joint2 (drive 12)", self.core.detail)
+        self.assertEqual(self.core.status()["lost"], ["joint2"])
+        self.assertTrue(self.core.last_file)              # the open recording was saved
+        K, _, _ = [o.gains for o in self.plant.outputs if o.gains][-1]
+        hold_K = self.core.cfg["hold"]["K"]
+        self.assertEqual(K[1], 0.0)
+        for k in (0, 2, 3, 4):
+            self.assertEqual(K[k], hold_K[k])
+        last = self.plant.outputs[-1]
+        self.assertEqual(last.tau[1], 0.0)
+        for a, b in zip(last.target, q0):
+            self.assertAlmostEqual(a, b, places=6)
+        # Still holding a while later, also if the drive answers again.
+        self.run_for(1.0, fresh=False, alive=alive)
+        self.run_for(0.5)
+        self.assertEqual(self.core.phase, "LOST")
+        self.assertIsNotNone(self.plant.outputs[-1].target)
+        self.assertTrue(self.core.request_hold(self.plant.q, self.now)[0])
+        self.assertEqual(self.core.phase, "LOST")
+        # Supply cut: every drive silent -> released, nothing more is sent.
+        self.run_for(tc.FEEDBACK_TIMEOUT + 0.05, fresh=False, alive=[False] * 5)
+        self.assertEqual(self.core.phase, "FAULT")
+        self.assertFalse(self.core.active)
+        self.run_for(0.1, fresh=False, alive=[False] * 5)
+        self.assertIsNone(self.plant.outputs[-1].target)
+
+    def test_exit_releases_the_controller_after_a_lost_drive(self):
+        self.enter()
+        self.run_for(tc.FEEDBACK_TIMEOUT + 0.05, fresh=False, alive=[True, True, True, False, True])
+        self.assertEqual(self.core.phase, "LOST")
+        ok, msg = self.core.request_exit(self.plant.q, self.now)
+        self.assertTrue(ok, msg)
+        self.assertEqual(self.core.phase, "FAULT")
+        self.assertFalse(self.core.active)
+        self.run_for(0.1)
+        self.assertIsNone(self.plant.outputs[-1].target)
+
+    def test_all_drives_silent_is_still_a_plain_fault(self):
+        self.enter()
+        self.run_for(tc.FEEDBACK_TIMEOUT + 0.05, fresh=False, alive=[False] * 5)
+        self.assertEqual(self.core.phase, "FAULT")
+        self.assertFalse(self.core.active)
+        self.assertEqual(self.core.event, "fault")
+
+    def test_obeying_drives_pass_the_torque_check(self):
+        self.enter()
+        torque = self.drive_torque()
+        start = list(self.plant.q)
+        for k in range(300):          # drag J1..J4 back and forth for 3 s
+            s = 0.15 * (1 - abs((k % 100) - 50) / 50)
+            self.plant.hand = [start[0] + s, start[1] + 0.5 * s, start[2] - 0.5 * s, start[3] + s, start[4]]
+            self.run_for(DT, torque=torque)
+        self.plant.hand = None
+        self.assertTrue(self.core.request_hold(self.plant.q, self.now)[0])
+        self.run_for(2.0, torque=torque)
+        self.assertEqual(self.core.phase, "HOLD")
+        self.assertEqual(self.core.status()["lost"], [])
+
+    def test_a_drive_that_stops_obeying_counts_as_lost(self):
+        # 3 Dec run 2: J3's drive kept answering after its firmware position limit,
+        # but its torque only braked; the catch could not move it.
+        self.enter()
+        self.plant.hand = list(self.plant.q)
+        torque = self.drive_torque(broken=2)
+        t0 = self.now
+        while self.core.phase == "DRAG" and self.now - t0 < 3.0:
+            # Standing still it gives no torque at all (0.02 N*m for 0.59 commanded
+            # at 40.3 s), then sinks slowly under gravity.
+            if self.now - t0 > 0.3:
+                self.plant.hand[2] -= 0.04 * DT
+            self.run_for(DT, torque=torque)
+        self.assertEqual(self.core.phase, "LOST")
+        self.assertLess(self.now - t0, 1.0)
+        self.assertIn("joint3 (drive 13)", self.core.detail)
+        self.assertIn("not following its commands", self.core.detail)
+        self.assertEqual(self.core.status()["lost"], ["joint3"])
 
     def test_exit_saves_an_open_recording(self):
         self.enter()

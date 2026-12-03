@@ -1549,6 +1549,7 @@ class SystemStateManager(Node):
         if effect.name == "SHUTDOWN":
             return self._start_shutdown()
         if effect.name == "RECHECK_MOTORS":
+            self._release_teach_controller()
             if self._motors_ready:
                 self._apply_result(self.machine.on_motors_ready(True), internal=True)
             return True
@@ -1604,6 +1605,14 @@ class SystemStateManager(Node):
             return bool(response.success), str(response.message)
         except Exception as exc:  # noqa: BLE001
             return False, f"service call failed: {exc}"
+
+    def _release_teach_controller(self) -> bool:
+        """Ask a teach controller that still holds the arm after a lost drive to stop
+        publishing, so re-initialisation owns the drives. True while it is still active."""
+        if not self._teach_status.get("active", False) or self._teach_status.get("phase") != "LOST":
+            return False
+        self._call_teach("exit", self._on_teach_simple_response)
+        return True
 
     def _on_teach_enter_response(self, name: str, future) -> None:
         ok, message = self._trigger_result(future)
@@ -1894,6 +1903,9 @@ class SystemStateManager(Node):
     def _start_drive_reinit(self) -> bool:
         if self._reinit is not None:
             return True
+        if self._release_teach_controller():
+            # Still publishing hold commands after a lost drive; retried every 0.25 s.
+            return False
         try:
             from candle_ros2.msg import MotionCmd
             from candle_ros2.srv import Generic, SetMode
