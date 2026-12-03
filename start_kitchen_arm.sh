@@ -123,6 +123,11 @@ elif enabled start_trajectory_bridge; then
         "${KITCHEN_PREFIX} && sleep 10 && echo '启动 trajectory bridge...' && ${PYTHON} ${WS}/scripts/trajectory_bridge.py"
 fi
 
+if enabled start_mapper; then
+    add_pane "Teach controller" \
+        "${MOTOR_PREFIX} && sleep 13 && echo '启动 teach controller...' && ${PYTHON} ${WS}/scripts/teach_controller.py"
+fi
+
 if enabled start_joy_node; then
     add_pane "Joy node" \
         "source /opt/ros/humble/setup.bash && sleep 9 && echo '启动手柄节点...' && ros2 run joy joy_node --ros-args -p device_id:=0"
