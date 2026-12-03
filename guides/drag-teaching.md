@@ -78,17 +78,32 @@ Keep one hand near the supply switch for every step that moves the arm. Stop at 
 
 | # | Action | Expected | Cut power or ESTOP if | Result |
 | --- | --- | --- | --- | --- |
-| 0 | Offline tests on the lab PC | all OK (first run in the real ROS environment) | — | pending |
-| 1 | Start, **Initialize → Zero** to STOWED | pane 06 prints `teach controller idle`; top bar `Feedback OK` | not all five drives found: restart | pending |
-| 2 | **Enter Teaching** | `TEACH_ENTERING`: IMPEDANCE switched at home (0.5 s watch), then prep → J1 to 1.867 → teach pose; then `TEACHING` | a joint jumps at the switch; J1 turns outside prep | pending |
-| 3 | Drag J1–J4 gently, let go | same feel as the 2 Dec bench test; J5 held; arm stays where released | the arm sags or drifts when released | pending |
-| 4 | **Exit Teaching** | J2–J5 retract to prep at the current J1, J1 turns back at prep, then home, POSITION_PID and `STOWED` | as step 2 | pending |
+| 0 | Offline tests on the lab PC | all OK (first run in the real ROS environment) | — | passed: 201/202; the one failure was test isolation, fixed |
+| 1 | Start, **Initialize → Zero** to STOWED | pane 06 prints `teach controller idle`; top bar `Feedback OK` | not all five drives found: restart | passed; needs the joystick on (3 s heartbeat → ESTOP) |
+| 2 | **Enter Teaching** | `TEACH_ENTERING`: IMPEDANCE switched at home (0.5 s watch), then prep → J1 to 1.867 → teach pose; then `TEACHING` | a joint jumps at the switch; J1 turns outside prep | passed |
+| 3 | Drag J1–J4 gently, let go | same feel as the 2 Dec bench test; J5 held; arm stays where released | the arm sags or drifts when released | passed (run 1) |
+| 4 | **Exit Teaching** | J2–J5 retract to prep at the current J1, J1 turns back at prep, then home, POSITION_PID and `STOWED` | as step 2 | run 1 passed; run 2 ESTOP, see findings |
 | 5 | Enter again, **Emergency Stop** while dragging, then **Reset from ESTOP** | stiff spring holds the arm (still IMPEDANCE); after reset the normal exit to `STOWED` | the arm drops after ESTOP | pending |
-| 6 | Push J2 or J3 slowly towards its limit, then past it | soft wall felt first; 0.06 rad beyond, the arm is pulled back within 1 s and released after 0.5 s | the pull-back is violent | pending |
-| 7 | Enter, **Start Recording**, drag slowly 10–20 s, **Stop Recording**, exit | new `~/remibot_teach/teach_<date>_<time>.json` | — | pending |
+| 6 | Push J2 or J3 slowly towards its limit, then past it | soft wall felt first; 0.06 rad beyond, the arm is pulled back within 1 s and released after 0.5 s | the pull-back is violent | run 1: walls too tight; see findings |
+| 7 | Enter, **Start Recording**, drag slowly 10–20 s, **Stop Recording**, exit | new `~/remibot_teach/teach_<date>_<time>.json` | — | passed (teach_20261203_143319, 68.6 s) |
 | 8 | **Enter Working State → Enter Prep Pose → Replay Latest** | J1 turns to the start angle at prep, MoveIt to the first point, replay at ≤ 0.5 rad/s, back to prep | the MoveIt segment is faster than expected (see below) | pending |
 {: .test-record}
 
 **Watch the MoveIt segment in step 8.** With no velocity limits in the URDF, TOTG falls back to 1 rad/s and 1 rad/s² and ignores the scaling factor ([Motion planning, section 6](../motion-planning/)). Check the *MoveIt* pane for a warning that joint velocity limits are not defined; this closes the open item on the board either way.
 
 **Keep after the run:** the recording file, the newest file in `data/recordings`, and the state manager and teach controller panes if anything fails.
+
+### Findings (3 Dec)
+{: #findings}
+
+**Run 1 (14:30).** Entry, drag, exit and recording worked. The drag ranges were the box around prep from the 2 Dec bench test: J2 spent 36 s of the 69 s recording against its wall at 0.85 and was caught five times, J3 five times, J4 twice. The ranges were widened from a URDF self-collision scan, with J4's lower end following J3.
+
+**Run 2 (15:13, `teach_20261203_151313`, 211 s).** Three symptoms: J3 "stopped moving", J2 got hard to drag, and Exit Teaching ended in ESTOP (`tracking error … rad`, the 0.3 rad tracking check during the return). Probable root cause, to be confirmed on the drive:
+
+1. At 40 s J3 reached +2.127 rad. That is exactly the position limit `set_hardware_limits.py` writes into the drive (95 % of the 0…2.182 software band). The widened J3 range (wall 2.10, catch 2.16) lay past it.
+2. From then on J3 behaved like a joint without torque: it sagged at a steady 0.03–0.04 rad/s whenever gravity pulled it (it had held still for 28 s before), went through its wall at 0.20 down to 0.006, and did not follow any catch.
+3. With J3 below its catch point the controller re-caught it every 1.5 s, and a catch holds all joints with the stiff spring. Over those 37 s J2 moved a third as fast as before: that was "J2 hard to drag". The apparent J2–J3 coupling was the limp forearm swinging with J2.
+4. J4's lower end was tight because it follows J3, and J3 had sagged to about 0.24. J4 also passed its firmware limit (+1.146) once, at +1.19.
+5. On exit the limp J3 could not follow the return path: tracking error, hold, ESTOP.
+
+**Changes (feat/impedance-control).** Every drag range plus its catch margin now stays 0.03 rad inside the firmware limits, checked when the settings load: J3 0.20–2.00, J4 −1.65–1.00. The J4-follows-J3 table comes from a finer scan (15 mm at the wall, 10 mm at the catch). A range catch that does not bring the joint back now holds and reports the joint instead of looping.

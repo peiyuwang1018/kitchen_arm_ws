@@ -78,17 +78,32 @@ python3 -m unittest discover -s src/remibot_console/test -p "test_*.py"
 
 | # | 操作 | 预期 | 出现以下情况立即断电或急停 | 结果 |
 | --- | --- | --- | --- | --- |
-| 0 | 在实验室电脑上跑离线测试 | 全部 OK（第一次在真实 ROS 环境中运行） | — | 待测 |
-| 1 | 启动，**Initialize → Zero** 到 STOWED | 06 窗格打印 `teach controller idle`；顶栏显示 `Feedback OK` | 五个驱动没找全：重启 | 待测 |
-| 2 | **Enter Teaching** | `TEACH_ENTERING`：在 home 切到 IMPEDANCE（观察 0.5 s），然后走到 prep → J1 转到 1.867 → 示教姿态；之后显示 `TEACHING` | 切模式时有关节甩动；J1 不在 prep 时转动 | 待测 |
-| 3 | 轻拖 J1–J4，然后松手 | 手感与 12 月 2 日台架测试一致；J5 固定；松手后停在原处 | 松手后下坠或漂移 | 待测 |
-| 4 | **Exit Teaching** | 在当前 J1 下把 J2–J5 收回 prep，J1 在 prep 转回，然后回 home、切回 POSITION_PID，显示 `STOWED` | 同第 2 步 | 待测 |
+| 0 | 在实验室电脑上跑离线测试 | 全部 OK（第一次在真实 ROS 环境中运行） | — | 通过：201/202，唯一失败是测试隔离问题，已修 |
+| 1 | 启动，**Initialize → Zero** 到 STOWED | 06 窗格打印 `teach controller idle`；顶栏显示 `Feedback OK` | 五个驱动没找全：重启 | 通过；需开手柄（3 s 心跳超时会急停） |
+| 2 | **Enter Teaching** | `TEACH_ENTERING`：在 home 切到 IMPEDANCE（观察 0.5 s），然后走到 prep → J1 转到 1.867 → 示教姿态；之后显示 `TEACHING` | 切模式时有关节甩动；J1 不在 prep 时转动 | 通过 |
+| 3 | 轻拖 J1–J4，然后松手 | 手感与 12 月 2 日台架测试一致；J5 固定；松手后停在原处 | 松手后下坠或漂移 | 通过（第一轮） |
+| 4 | **Exit Teaching** | 在当前 J1 下把 J2–J5 收回 prep，J1 在 prep 转回，然后回 home、切回 POSITION_PID，显示 `STOWED` | 同第 2 步 | 第一轮通过；第二轮急停，见下 |
 | 5 | 再次进入，拖动中按 **Emergency Stop**，再按 **Reset from ESTOP** | 硬弹簧保持住机械臂（仍为 IMPEDANCE）；复位后走正常退出流程回 `STOWED` | 急停后机械臂下坠 | 待测 |
-| 6 | 把 J2 或 J3 慢慢推向限位，再推过去 | 先感到软墙；越过 0.06 rad 后 1 s 内被拉回，0.5 s 后恢复可拖动 | 拉回动作过猛 | 待测 |
-| 7 | 进入，**Start Recording**，慢拖 10–20 s，**Stop Recording**，退出 | 生成新的 `~/remibot_teach/teach_<日期>_<时间>.json` | — | 待测 |
+| 6 | 把 J2 或 J3 慢慢推向限位，再推过去 | 先感到软墙；越过 0.06 rad 后 1 s 内被拉回，0.5 s 后恢复可拖动 | 拉回动作过猛 | 第一轮：墙太窄；见下 |
+| 7 | 进入，**Start Recording**，慢拖 10–20 s，**Stop Recording**，退出 | 生成新的 `~/remibot_teach/teach_<日期>_<时间>.json` | — | 通过（teach_20261203_143319，68.6 s） |
 | 8 | **Enter Working State → Enter Prep Pose → Replay Latest** | J1 在 prep 转到起始角，MoveIt 走到第一个点，以 ≤ 0.5 rad/s 回放，回到 prep | MoveIt 那一段比预期快（见下） | 待测 |
 {: .test-record}
 
 **第 8 步注意 MoveIt 那一段。** URDF 里没有速度限制，TOTG 会退回到 1 rad/s、1 rad/s²，并且忽略速度缩放系数（见[运动规划第 6 节](../motion-planning_CN/)）。看一下 *MoveIt* 窗格里有没有"关节速度限制未定义"的警告；无论有没有，任务板上那条待确认项都可以就此关闭。
 
 **测试后保留：** 录制文件、`data/recordings` 里最新的文件；如果有失败，再保留状态管理器和 teach controller 两个窗格的输出。
+
+### 结果与发现（12 月 3 日）
+{: #findings}
+
+**第一轮（14:30）。** 进入、拖动、退出和录制都正常。拖动范围还是 12 月 2 日台架测试时围着 prep 划的小框：69 秒的录制里 J2 有 36 秒顶在 0.85 的墙上，被接住 5 次，J3 5 次，J4 2 次。之后按 URDF 自碰撞扫描放宽了范围，J4 下限改为随 J3 变化。
+
+**第二轮（15:13，`teach_20261203_151313`，211 秒）。** 三个现象：J3"不动了"，J2 越来越拽不动，Exit Teaching 最后急停（`tracking error … rad`，即返回途中 0.3 rad 的跟踪检查）。可能的根因（待在驱动上确认）：
+
+1. 40 秒时 J3 到达 +2.127 rad，正好是 `set_hardware_limits.py` 写进驱动的位置限位（0…2.182 软件范围的 95%）。放宽后的 J3 范围（墙 2.10、接住 2.16）超过了它。
+2. 此后 J3 表现得像没有力矩：只要重力往下拉，它就以 0.03–0.04 rad/s 匀速下沉（之前它静止了 28 秒），穿过 0.20 的墙一直沉到 0.006，接住也拉不回来。
+3. J3 低于接住点后，控制器每 1.5 秒重新接住一次，而接住时所有关节都被硬弹簧固定。这 37 秒里 J2 的平均速度只有之前的三分之一，这就是"J2 拽不动"。看起来 J2 和 J3 耦合，其实是松掉的前臂跟着 J2 晃。
+4. J4 下限紧，是因为它随 J3 变化，而 J3 已经沉到 0.24 左右。J4 也有一次越过了它的固件限位（+1.146），到了 +1.19。
+5. 退出时松掉的 J3 跟不上返回路径：跟踪误差、保持、急停。
+
+**修改（feat/impedance-control）。** 所有拖动范围加上接住余量，现在都至少离固件限位 0.03 rad，读取设置时会检查：J3 0.20–2.00，J4 −1.65–1.00。J4 随 J3 的表格换成了更细的扫描（墙处 15 mm、接住处 10 mm）。范围接住后关节回不来时，现在会保持并报出是哪个关节，不再循环接住。

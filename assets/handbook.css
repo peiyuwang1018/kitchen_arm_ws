@@ -210,4 +210,4 @@ code, kbd { font-family: var(--mono); }
   .ss26-plate { container-type: normal; }
   .ss26-panel, .ss26-clip, .ss26-single { break-inside: avoid; }
 }
-.prose table.test-record td:last-child, .prose table.test-record th:last-child { white-space: nowrap; }
+.prose table.test-record td:last-child, .prose table.test-record th:last-child { min-width: 7.5em; }

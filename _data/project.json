@@ -670,22 +670,22 @@
     {
       "date": "2026-12-03",
       "title": [
-        "Drag teaching: first run on the arm started",
-        "拖动示教：开始第一次实机测试"
+        "Drag teaching: first runs on the arm; J3 went limp at its firmware limit",
+        "拖动示教：首次实机测试；J3 到达固件限位后失去力矩"
       ],
       "note": [
-        "Before the run, a launcher gap was found: start_kitchen_arm.sh hardware never started teach_controller.py (only the ROS launch file did), so Enter Teaching would have failed for lack of the /remibot/teach services. The script now opens a Teach controller pane whenever the mapper runs. The test follows nine steps with pass and abort criteria; results are added to the guide and to this entry when the run is done.",
-        "测试前发现启动脚本的缺口：start_kitchen_arm.sh hardware 从未启动 teach_controller.py（只有 ROS launch 文件会启动），Enter Teaching 会因为找不到 /remibot/teach 服务而失败。现在只要映射器在运行，脚本就会多开一个 Teach controller 窗格。测试按九个步骤进行，每步都有通过和中止条件；测完后把结果补到指南和这条日志里。"
+        "Before the run, start_kitchen_arm.sh hardware was found not to start teach_controller.py; fixed (01160b2). Run 1 (14:30): entry, drag, exit and recording worked; the drag box around prep was too tight (J2 against its wall 36 of 69 s), so the ranges were widened from a URDF self-collision scan (6ede610). Run 2 (15:13): J3 reached +2.127 rad, exactly the position limit set_hardware_limits.py writes into the drive, and from then on behaved like a joint without torque: it sagged through its wall to 0.006, ignored the catch, the repeated catches locked J2, and Exit Teaching ended in ESTOP on the 0.3 rad tracking check. Probable cause, to confirm on the drive. Fix: drag ranges plus catch margin are checked to stay 0.03 rad inside the firmware limits (J3 0.20-2.00, J4 -1.65-1.00), the J4-follows-J3 table comes from a finer scan, and a catch that does not bring the joint back now holds instead of looping. Also added: Shut Down button, light console theme, angles in degrees (55a2581).",
+        "测试前发现 start_kitchen_arm.sh hardware 不会启动 teach_controller.py，已修复（01160b2）。第一轮（14:30）：进入、拖动、退出和录制都正常；围着 prep 的拖动范围太窄（69 秒里 J2 有 36 秒顶在墙上），于是按 URDF 自碰撞扫描放宽了范围（6ede610）。第二轮（15:13）：J3 到达 +2.127 rad，正好是 set_hardware_limits.py 写进驱动的位置限位，此后表现得像没有力矩：穿过墙沉到 0.006，接住拉不回来，反复接住把 J2 也锁住了，Exit Teaching 在 0.3 rad 跟踪检查处急停。可能的根因，待在驱动上确认。修复：读取设置时检查拖动范围加接住余量离固件限位至少 0.03 rad（J3 0.20–2.00，J4 −1.65–1.00），J4 随 J3 的表格改用更细的扫描，接住后关节回不来时改为保持而不是循环接住。另外新增：Shut Down 按钮、浅色界面、角度以度显示（55a2581）。"
       ],
       "branch": "feat/impedance-control",
       "url": null,
       "reports": [
         {
           "page": "drag-teaching",
-          "anchor": "test",
+          "anchor": "findings",
           "label": [
-            "Drag teaching, test record",
-            "拖动示教测试记录"
+            "Drag teaching, findings",
+            "拖动示教测试发现"
           ]
         }
       ]
