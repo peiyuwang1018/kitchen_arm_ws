@@ -98,12 +98,14 @@ Keep one hand near the supply switch for every step that moves the arm. Stop at 
 
 **Run 1 (14:30).** Entry, drag, exit and recording worked. The drag ranges were the box around prep from the 2 Dec bench test: J2 spent 36 s of the 69 s recording against its wall at 0.85 and was caught five times, J3 five times, J4 twice. The ranges were widened from a URDF self-collision scan, with J4's lower end following J3.
 
-**Run 2 (15:13, `teach_20261203_151313`, 211 s).** Three symptoms: J3 "stopped moving", J2 got hard to drag, and Exit Teaching ended in ESTOP (`tracking error … rad`, the 0.3 rad tracking check during the return). Probable root cause, to be confirmed on the drive:
+**Run 2 (15:13, `teach_20261203_151313`, 211 s).** Three symptoms: J3 "stopped moving", J2 got hard to drag, and Exit Teaching ended in ESTOP (`tracking error … rad`, the 0.3 rad tracking check during the return). Root cause, confirmed from the drive's torque data:
 
 1. At 40 s J3 reached +2.127 rad. That is exactly the position limit `set_hardware_limits.py` writes into the drive (95 % of the 0…2.182 software band). The widened J3 range (wall 2.10, catch 2.16) lay past it.
-2. From then on J3 behaved like a joint without torque: it sagged at a steady 0.03–0.04 rad/s whenever gravity pulled it (it had held still for 28 s before), went through its wall at 0.20 down to 0.006, and did not follow any catch.
+2. From then on drive 13 kept answering but executed no command: its torque followed only the speed (−11.6 N·m per rad/s, a braking motor), not the feedforward or the catch spring. J3 sank at a steady 0.03–0.04 rad/s, went through its wall at 0.20 down to 0.006, and could hardly be pulled back by hand ([report, section 3](../teach-report/#run2)).
 3. With J3 below its catch point the controller re-caught it every 1.5 s, and a catch holds all joints with the stiff spring. Over those 37 s J2 moved a third as fast as before: that was "J2 hard to drag". The apparent J2–J3 coupling was the limp forearm swinging with J2.
 4. J4's lower end was tight because it follows J3, and J3 had sagged to about 0.24. J4 also passed its firmware limit (+1.146) once, at +1.19.
 5. On exit the limp J3 could not follow the return path: tracking error, hold, ESTOP.
 
 **Changes (feat/impedance-control).** Every drag range plus its catch margin now stays 0.03 rad inside the firmware limits, checked when the settings load: J3 0.20–2.00, J4 −1.65–1.00. The J4-follows-J3 table comes from a finer scan (15 mm at the wall, 10 mm at the catch). A range catch that does not bring the joint back now holds and reports the joint instead of looping.
+
+**Run 3 (15:32, `teach_20261203_153209`).** J2 fell forward and the supply was cut by hand. J2's drive (ID 12) stopped answering at 118.6 s and came back 5.7 s later with its position counter restarted, so it had reset; the software protections fired only after that. A gap showed up as well: when one drive is lost, the teach controller stops publishing, so the other joints were not held. Timeline, evidence and open causes: [report of 3 Dec](../teach-report/#run3).

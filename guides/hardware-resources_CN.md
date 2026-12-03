@@ -39,6 +39,38 @@ permalink: /guides/hardware-resources_CN/
 
 做实验时一并记录实验室电脑上的 ROS 驱动版本和板卡固件版本。厂商接口会随版本变化，五轴课设实际接入的话题可对照[控制架构](../control-architecture_CN/)。
 
+## 用 candletool 读驱动
+{: #candletool}
+
+`candletool` 是 MAB 的命令行工具，可以直接和驱动通信，例如读取限位、温度和错误寄存器：
+
+```bash
+candletool md -i 12 info
+```
+
+`-i 12` 是驱动的 CAN ID（见本页第一张表）。驱动必须上电，否则不会应答。
+
+**"Resource busy … Segmentation fault"。** CANdle 适配器（USB 转 CAN）同一时间只能被一个程序使用。Remibot 系统运行时，ROS 驱动 `candle_ros2` 占着它，`candletool` 打不开就会崩溃。崩溃本身没有危害。先停掉系统：
+
+```bash
+bash ~/kitchen_arm_ws/scripts/stop_kitchen_arm.sh
+pgrep -af candle
+```
+
+`pgrep -af candle` 会列出命令里带 `candle` 的所有正在运行的程序，一行一个，开头是进程号。**没有输出就说明没有程序占着适配器**，`candletool` 可以用了。如果还有 `… candle_container` 这样的行，就关掉放各个窗格的 tmux 会话，结束残留进程，然后再检查一次：
+
+```bash
+tmux kill-session -t kitchen_arm
+pkill -f candle_container
+pgrep -af candle
+```
+
+用完后用 `./start_kitchen_arm.sh` 重新启动系统；不要在机械臂受控运动时运行 `candletool`。
+
+**启动脚本时提示 "Permission denied"。** 直接输入脚本路径（例如 `~/kitchen_arm_ws/scripts/stop_kitchen_arm.sh`）运行，要求这个文件有可执行权限。像上面那样用 `bash` 运行，有没有权限都能用。
+
+**读数说明了什么。** `ERRORS` 部分列出驱动的错误寄存器，`0x0 (OK)` 表示没有错误。断电会清空这些寄存器，所以想知道驱动为什么停下，要在**断电之前**读。这台臂上的 MD20 没有输出端编码器（`auxiliary encoder: NONE`）：上电后 `position` 从电机轴当时停的位置算起，所以角度和驱动里存的位置限位只有在 home 标记处 Initialize 之后才有意义。
+
 ## 六轴台架的 USB 外设
 {: #usb-peripherals}
 

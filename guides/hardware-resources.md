@@ -40,6 +40,38 @@ The five-axis bench uses **MD20** controllers. For the position PID baseline, im
 
 Record the driver revision from the lab PC alongside the firmware version. Upstream interfaces can change. Consult the [Remibot control architecture](../control-architecture/) for the topics used by the course checkout.
 
+## Reading a drive with candletool
+{: #candletool}
+
+`candletool` is MAB's command-line tool for talking to a drive directly, for example to read its limits, temperatures and error registers:
+
+```bash
+candletool md -i 12 info
+```
+
+`-i 12` is the drive's CAN ID (first table on this page). The drive must be powered, otherwise it does not answer.
+
+**"Resource busy … Segmentation fault".** The CANdle adapter (USB to CAN) can be used by only one program at a time. While the Remibot system runs, the ROS driver `candle_ros2` holds it, so `candletool` cannot open it and then crashes. The crash itself is harmless. Stop the system first:
+
+```bash
+bash ~/kitchen_arm_ws/scripts/stop_kitchen_arm.sh
+pgrep -af candle
+```
+
+`pgrep -af candle` lists every running program whose command contains `candle`, one per line, with its process number first. **No output means nothing holds the adapter**, and `candletool` will work. If lines like `… candle_container` are still listed, close the tmux session that holds the panes and end the leftover processes, then check again:
+
+```bash
+tmux kill-session -t kitchen_arm
+pkill -f candle_container
+pgrep -af candle
+```
+
+Start the system again with `./start_kitchen_arm.sh` when you are done; never run `candletool` while the arm is being controlled.
+
+**"Permission denied" when starting a script.** Typing the path of a script, such as `~/kitchen_arm_ws/scripts/stop_kitchen_arm.sh`, only works if the file is marked executable. Run it through `bash`, as above, and it works either way.
+
+**What the readout tells you.** The `ERRORS` block lists the drive's error registers; `0x0 (OK)` means none is set. A power cycle clears them, so read the drive **before** switching it off if you want to know why it stopped. The MD20 on this arm has no output encoder (`auxiliary encoder: NONE`): after power-on its `position` counts from wherever the motor shaft stands, so the angle and the stored position limits only mean something after Initialize at the home markers.
+
 ## USB peripherals on the six-axis bench
 {: #usb-peripherals}
 
