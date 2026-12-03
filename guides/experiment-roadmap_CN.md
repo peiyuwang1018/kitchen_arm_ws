@@ -3,8 +3,9 @@ layout: handbook
 lang: zh-CN
 translation_key: experiment-roadmap
 title: 实验路线图
-section: Experiments
-nav_order: 8
+section: Project
+subgroup: current
+nav_order: 16
 permalink: /guides/experiment-roadmap_CN/
 legacy: experiment-roadmap
 summary: 从五轴拆机前的基线出发，记录通往第一个学习策略的每一步及其验收依据。

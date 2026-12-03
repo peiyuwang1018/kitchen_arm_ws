@@ -3,9 +3,10 @@ layout: handbook
 lang: en
 translation_key: gripper-servo
 title: Arduino Uno gripper servo
+nav_title: "Gripper servo (Arduino)"
 summary: Wire a three-wire servo, jog the horn over USB serial and calibrate the gap between the fingers.
 section: Learning
-nav_order: 16
+nav_order: 9
 permalink: /guides/gripper-servo/
 ---
 

@@ -5,7 +5,7 @@ translation_key: mab-control-modes
 title: Actuator control modes
 summary: The five-axis arm runs in position PID mode. This tutorial covers MD20 drive modes, J4 command mapping and gravity feedforward tests.
 section: Learning
-nav_order: 15
+nav_order: 8
 permalink: /guides/mab-control-modes/
 ---
 

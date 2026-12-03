@@ -16,24 +16,6 @@ function followOldLink() {
 followOldLink();
 window.addEventListener("hashchange", followOldLink);
 
-// Sidebar sections fold open and closed; the reader's choices persist across pages.
-(() => {
-  const groups = Array.from(sidebar.querySelectorAll("details.nav-group"));
-  if (!groups.length) return;
-  const KEY = "remibot-nav-open";
-  let saved = null;
-  try { saved = JSON.parse(localStorage.getItem(KEY) || "null"); } catch { saved = null; }
-  if (Array.isArray(saved)) {
-    groups.forEach(g => { if (saved.includes(g.dataset.group)) g.open = true; });
-  } else if (!groups.some(g => g.open)) {
-    groups[0].open = true;   // first visit on the overview: show where to start
-  }
-  const store = () => {
-    try { localStorage.setItem(KEY, JSON.stringify(groups.filter(g => g.open).map(g => g.dataset.group))); } catch {}
-  };
-  groups.forEach(g => g.addEventListener("toggle", store));
-})();
-
 function showMenu(open) {
   sidebar.classList.toggle("js-closed", !open);
   menu.setAttribute("aria-expanded", String(open));
@@ -110,7 +92,7 @@ function buildIndex(data) {
   return rows;
 }
 
-let entries = chapterLinks.map(link => record({key: link.pathname, url: link.href, title: tidy(link.textContent), lang: language}, "page", tidy(link.textContent), ""));
+let entries = chapterLinks.map(link => record({key: link.pathname, url: link.href, title: tidy(link.title || link.textContent), lang: language}, "page", tidy(link.title || link.textContent), ""));
 let manifest, loading, reportLoading, reportRows = [], missingIndex = false, reportPartial = false;
 search.hidden = false;
 

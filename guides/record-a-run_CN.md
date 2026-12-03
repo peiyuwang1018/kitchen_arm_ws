@@ -4,7 +4,8 @@ lang: zh-CN
 translation_key: record-a-run
 title: 记录一次实验
 section: Experiments
-nav_order: 6
+subgroup: methods
+nav_order: 10
 permalink: /guides/record-a-run_CN/
 legacy: record-a-run
 summary: 开始和结束一个数据片段，找到输出文件，并判断关节跟踪图能说明什么。

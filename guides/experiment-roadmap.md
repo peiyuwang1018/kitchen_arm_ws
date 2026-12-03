@@ -3,8 +3,9 @@ layout: handbook
 lang: en
 translation_key: experiment-roadmap
 title: Experiment roadmap
-section: Experiments
-nav_order: 8
+section: Project
+subgroup: current
+nav_order: 16
 permalink: /guides/experiment-roadmap/
 legacy: experiment-roadmap
 summary: Track the work from the five-axis baseline to the first learned policy.

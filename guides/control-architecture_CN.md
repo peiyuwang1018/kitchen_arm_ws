@@ -4,6 +4,7 @@ lang: zh-CN
 translation_key: control-architecture
 title: 控制架构
 section: Robot reference
+subgroup: system
 nav_order: 4
 permalink: /guides/control-architecture_CN/
 legacy: control-architecture

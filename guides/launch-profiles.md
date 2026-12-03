@@ -4,6 +4,7 @@ lang: en
 translation_key: launch-profiles
 title: Launch profiles
 section: Robot reference
+subgroup: system
 nav_order: 3
 permalink: /guides/launch-profiles/
 legacy: launch-profiles

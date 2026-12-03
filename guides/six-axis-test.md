@@ -4,7 +4,8 @@ lang: en
 translation_key: six-axis-test
 title: Six-axis recorder test
 section: Experiments
-nav_order: 7
+subgroup: methods
+nav_order: 12
 permalink: /guides/six-axis-test/
 legacy: tracking-recordings-on-the-development-branch
 summary: Verify a known tracking error with synthetic ROS messages on the lab PC.

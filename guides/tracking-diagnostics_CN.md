@@ -4,7 +4,8 @@ lang: zh-CN
 translation_key: tracking-diagnostics
 title: 关节跟踪排错
 section: Experiments
-nav_order: 12
+subgroup: methods
+nav_order: 11
 permalink: /guides/tracking-diagnostics_CN/
 summary: 从 ROS 话题追踪到录制片段，逐步定位参考值缺失、反馈异常和静态偏差。
 ---

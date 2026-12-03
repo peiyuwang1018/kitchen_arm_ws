@@ -5,7 +5,8 @@ translation_key: project-board
 title: Project board
 summary: Follow the rebuild, baseline reproduction and application experiment across five workstreams.
 section: Project
-nav_order: 11
+subgroup: current
+nav_order: 15
 widget: board
 permalink: /guides/project-board/
 ---

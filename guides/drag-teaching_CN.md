@@ -3,8 +3,10 @@ layout: handbook
 lang: zh-CN
 translation_key: drag-teaching
 title: 控制台中的拖动示教
+nav_title: "拖动示教"
 section: Robot reference
-nav_order: 19
+subgroup: features
+nav_order: 7
 permalink: /guides/drag-teaching_CN/
 summary: 从 STOWED 进入示教，在重力和摩擦补偿下用手拖动机械臂、录制，并从 PREP_POSE 回放。包括原理、安全设计和测试方法。
 ---

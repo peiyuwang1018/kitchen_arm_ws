@@ -5,8 +5,9 @@ translation_key: semester-one
 title: 第一学期项目回顾
 summary: 2026 夏季学期 · CAD Engineering Project for Intelligent Systems。一个收进灶台吸风槽的五轴机械臂，从第一张装配图到空锅搅拌实机演示。
 section: Project
+subgroup: archive
 widget: report
-nav_order: 9
+nav_order: 18
 permalink: /guides/semester-one_CN/
 ---
 

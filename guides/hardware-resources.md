@@ -3,9 +3,11 @@ layout: handbook
 lang: en
 translation_key: hardware-resources
 title: Hardware and documentation
+nav_title: "Hardware & docs"
 summary: Identify a joint actuator, find its controller manual and trace it to the ROS interface used on the bench.
 section: Robot reference
-nav_order: 5
+subgroup: system
+nav_order: 6
 permalink: /guides/hardware-resources/
 ---
 

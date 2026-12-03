@@ -18,6 +18,13 @@ en:
     Learning: Tutorials
     Experiments: Experiments
     Project: Project
+  subgroups:
+    system: System
+    features: Features
+    methods: Methods
+    reports: Reports
+    current: This semester · WS 2026/27
+    archive: Last semester · SS 2026
   lead: A hands-on guide to our five-axis research arm. Set up the ROS workspace, follow a joint command and measure how the physical arm responds.
   quick: Quick start
   resources: Hardware resources
@@ -51,6 +58,13 @@ zh-CN:
     Learning: 教程
     Experiments: 实验
     Project: 课程项目
+  subgroups:
+    system: 系统
+    features: 功能
+    methods: 方法
+    reports: 报告
+    current: 本学期 · WS 2026/27
+    archive: 上学期 · SS 2026
   lead: 从配置 ROS 工作空间开始，跟随一条关节指令穿过控制栈，再用实测数据检查五轴机械臂的响应。
   quick: 快速开始
   resources: 硬件资料

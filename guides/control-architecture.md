@@ -4,6 +4,7 @@ lang: en
 translation_key: control-architecture
 title: Control architecture
 section: Robot reference
+subgroup: system
 nav_order: 4
 permalink: /guides/control-architecture/
 legacy: control-architecture

@@ -4,7 +4,8 @@ lang: zh-CN
 translation_key: six-axis-test
 title: 六轴记录器测试
 section: Experiments
-nav_order: 7
+subgroup: methods
+nav_order: 12
 permalink: /guides/six-axis-test_CN/
 legacy: tracking-recordings-on-the-development-branch
 summary: 在实验室电脑上发送合成 ROS 消息，检查能否还原一个已知的跟踪误差。

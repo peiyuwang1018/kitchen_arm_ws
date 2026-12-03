@@ -5,8 +5,9 @@ translation_key: semester-one
 title: First-semester project
 summary: Summer 2026 · CAD Engineering Project for Intelligent Systems. From the first packaging study to a five-axis arm stirring an empty pot on a real cooktop.
 section: Project
+subgroup: archive
 widget: report
-nav_order: 9
+nav_order: 18
 permalink: /guides/semester-one/
 ---
 

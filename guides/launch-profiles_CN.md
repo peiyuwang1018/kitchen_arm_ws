@@ -4,6 +4,7 @@ lang: zh-CN
 translation_key: launch-profiles
 title: 启动模式
 section: Robot reference
+subgroup: system
 nav_order: 3
 permalink: /guides/launch-profiles_CN/
 legacy: launch-profiles

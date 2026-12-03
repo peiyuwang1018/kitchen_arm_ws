@@ -4,7 +4,8 @@ lang: en
 translation_key: tracking-diagnostics
 title: Diagnose joint tracking
 section: Experiments
-nav_order: 12
+subgroup: methods
+nav_order: 11
 permalink: /guides/tracking-diagnostics/
 summary: Trace a missing or biased measurement from ROS topics to an experiment segment.
 ---

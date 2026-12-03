@@ -41,15 +41,23 @@
       <nav aria-label="{{ ui.chapters }}">
         <a class="nav-item" href="{{ home.url | relative_url }}"{% if page.home %} aria-current="page"{% endif %}>{{ home_label }}</a>
         {% for group in ui.sections %}{% assign section_key = group[0] %}
-        {% assign members = guides | where: 'section', section_key %}{% assign here = members | where: 'url', page.url | size %}
-        <details class="nav-group{% if here > 0 %} has-current{% endif %}" data-group="{{ section_key | slugify }}"{% if here > 0 %} open{% endif %}>
-          <summary class="group-label"><span aria-hidden="true">{{ site.data.icons.sections[section_key] }}</span>{{ group[1] }}<span class="group-count">{{ members | size }}</span></summary>
-          <div class="group-items">
-          {% for item in members %}
-          <a class="nav-item" data-chapter{% if item.legacy %} data-legacy="{{ item.legacy }}"{% endif %} href="{{ item.url | relative_url }}"{% if item.url == page.url %} aria-current="page"{% endif %}>{{ item.title | escape }}</a>
-          {% endfor %}
+        {% assign members = guides | where: 'section', section_key %}
+        <div class="nav-group"><div class="group-label"><span aria-hidden="true">{{ site.data.icons.sections[section_key] }}</span>{{ group[1] }}</div>
+          {% assign subs = members | group_by: 'subgroup' %}
+          {% for sub in subs %}
+          {% if sub.name == nil or sub.name == '' %}
+            {% for item in sub.items %}{% include nav-link.html item=item %}{% endfor %}
+          {% elsif sub.name == 'archive' %}{% assign here = sub.items | where: 'url', page.url | size %}
+          <details class="nav-sub archive"{% if here > 0 %} open{% endif %}><summary class="sub-label">{{ ui.subgroups[sub.name] }}</summary>
+            <div class="sub-items">{% for item in sub.items %}{% include nav-link.html item=item %}{% endfor %}</div>
+          </details>
+          {% else %}
+          <div class="nav-sub"><div class="sub-label">{{ ui.subgroups[sub.name] }}</div>
+            <div class="sub-items">{% for item in sub.items %}{% include nav-link.html item=item %}{% endfor %}</div>
           </div>
-        </details>
+          {% endif %}
+          {% endfor %}
+        </div>
         {% endfor %}
       </nav>
       <footer class="side-footer"><span>{{ ui.updated }}</span><time datetime="{{ site.time | date: '%Y-%m-%d' }}">{{ site.time | date: '%Y-%m-%d' }}</time></footer>
@@ -65,7 +73,7 @@
       {% include overview.html %}
     {% else %}
       <div class="reading-grid">
-      {% include outline.html %}
+      {% unless page.widget == 'board' %}{% include outline.html %}{% endunless %}
       <article>
         <header class="article-intro"><h1><span class="heading-icon" aria-hidden="true">{{ site.data.icons.pages[page.translation_key] }}</span>{{ page.title | escape }}</h1><p>{{ page.summary | escape }}</p></header>
         <div class="prose">{{ content }}</div>

@@ -5,7 +5,8 @@ translation_key: hardware-resources
 title: 硬件与文档索引
 summary: 从某个关节出发，找到执行器参数、驱动器手册及实验室实际使用的 ROS 接口。
 section: Robot reference
-nav_order: 5
+subgroup: system
+nav_order: 6
 permalink: /guides/hardware-resources_CN/
 ---
 

@@ -3,8 +3,10 @@ layout: handbook
 lang: en
 translation_key: drag-teaching
 title: Drag teaching in the console
+nav_title: "Drag teaching"
 section: Robot reference
-nav_order: 19
+subgroup: features
+nav_order: 7
 permalink: /guides/drag-teaching/
 summary: Enter teaching from STOWED, move the arm by hand with gravity and friction compensation, record, and replay the recording from PREP_POSE. How it works, what is safe, and how to test it.
 ---
