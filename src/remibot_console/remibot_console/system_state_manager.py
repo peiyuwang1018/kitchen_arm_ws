@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import json
 import math
+import subprocess
 import time
 from collections import OrderedDict
 from dataclasses import dataclass, field
@@ -190,6 +191,9 @@ class DemoStateMachine:
         # drives back in POSITION_PID at home (or a fault).
         self.teach_active = False
         self.teach_recording = False
+        # Shut Down from READY first stows; the stack stops once home is reached.
+        self._shutdown_after_stow = False
+        self.shutting_down = False
 
     def snapshot(self) -> dict[str, Any]:
         return {
@@ -204,6 +208,7 @@ class DemoStateMachine:
             "drive_reinit_required": self.drive_reinit_required,
             "teach_active": self.teach_active,
             "teach_recording": self.teach_recording,
+            "shutting_down": self.shutting_down,
             "limited_demo": True,
         }
 
@@ -257,8 +262,12 @@ class DemoStateMachine:
                 "recording requested" if start else "recording stop requested",
                 Effect("TEACH_RECORD", {"start": start}),
             )
+        if self.shutting_down:
+            return self._reject("the stack is shutting down")
         if target == "REPLAYING":
             return self._request_replay(name)
+        if target == "SHUTDOWN":
+            return self._request_shutdown()
         if target in UNSUPPORTED_DEMO_STATES or target.startswith("APPROACHING_TOOL_"):
             return self._reject(f"{target} is not available in the limited demo (tool is fixed to NONE)")
         if self.layer2_state == "EMERGENCY_STOP":
@@ -324,6 +333,28 @@ class DemoStateMachine:
         return self._reject(
             f"transition {self.layer3_state} -> {target} is not in the limited Layer 3 table"
         )
+
+    def _request_shutdown(self) -> TransitionResult:
+        """Stop the whole stack, only with the arm at home or on its way there.
+
+        STOWED: stop now. READY at IDLE or PREP_POSE: stow first (MoveIt to
+        home), then stop. Anything else (teaching, stirring, ESTOP, a pose
+        motion in progress) is refused so the arm is never left mid-task.
+        """
+        if self.layer2_state == "STOWED":
+            self.shutting_down = True
+            self.next_action = "SHUTDOWN"
+            return self._accept("arm at home; stopping the stack", Effect("SHUTDOWN"))
+        if self.layer2_state == "READY":
+            if self._pending_layer3_target is not None:
+                return self._reject(f"arm is still moving toward {self._pending_layer3_target}")
+            if self.layer3_state not in {"IDLE", "PREP_POSE"}:
+                return self._reject("shut down from STOWED, or from READY at IDLE or PREP_POSE")
+            self._shutdown_after_stow = True
+            result = self._start_layer2_action("STOW")
+            self.next_action = "TO_STOWED_THEN_SHUTDOWN"
+            return self._accept("shutting down: stowing first, then stopping the stack", *result.effects)
+        return self._reject("shut down from STOWED, or from READY at IDLE or PREP_POSE")
 
     def _request_replay(self, name: str) -> TransitionResult:
         if self.layer2_state != "READY":
@@ -479,6 +510,11 @@ class DemoStateMachine:
                 return self.request_estop("MoveIt failed while moving home to stow")
             self.next_action = ""
             self._set_layer2("STOWED")
+            if self._shutdown_after_stow:
+                self._shutdown_after_stow = False
+                self.shutting_down = True
+                self.next_action = "SHUTDOWN"
+                return self._accept("home reached; stopping the stack", Effect("SHUTDOWN"))
             return self._accept("home reached; entered STOWED")
 
         return self._reject("arm completion ignored because no arm transition is active")
@@ -549,6 +585,7 @@ class DemoStateMachine:
         self.next_action = ""
         self.current_tool = 0
         self._stow_after_stir = False
+        self._shutdown_after_stow = False
         self._set_layer2("EMERGENCY_STOP")
         if self.teach_active:
             self.teach_recording = False
@@ -1066,6 +1103,26 @@ def ordered_joint_positions(message: JointState) -> tuple[float, ...]:
     return tuple(float(message.position[indexes[name]]) for name in JOINT_NAMES)
 
 
+STOP_SCRIPT_NAME = "stop_kitchen_arm.sh"
+
+
+def find_stop_script(poses_file: str | Path, home: Optional[Path] = None) -> Optional[Path]:
+    """Locate scripts/stop_kitchen_arm.sh of the workspace that started us.
+
+    start_kitchen_arm.sh passes poses_file from the source tree
+    (<ws>/src/remibot_bringup/config/poses.yaml), so the workspace is an
+    ancestor of it; ~/kitchen_arm_ws is the fallback.
+    """
+    candidates = []
+    if str(poses_file).strip():
+        candidates += [parent / "scripts" / STOP_SCRIPT_NAME for parent in Path(poses_file).resolve().parents]
+    candidates.append((home or Path.home()) / "kitchen_arm_ws" / "scripts" / STOP_SCRIPT_NAME)
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    return None
+
+
 @dataclass
 class _PendingEffect:
     effect: Effect
@@ -1082,6 +1139,7 @@ class SystemStateManager(Node):
         self.declare_parameter("dependency_timeout_sec", 30.0)
         self.declare_parameter("calibration_settle_sec", 0.25)
         self.declare_parameter("drive_ids", list(DEFAULT_DRIVE_IDS))
+        self.declare_parameter("stop_script", "")
 
         poses_file = str(self.get_parameter("poses_file").value).strip()
         if not poses_file:
@@ -1098,6 +1156,9 @@ class SystemStateManager(Node):
                     "poses_file is empty and remibot_bringup cannot be resolved"
                 ) from exc
         self.pose_config = load_pose_configuration(poses_file)
+        stop_script = str(self.get_parameter("stop_script").value).strip()
+        self._stop_script = Path(stop_script) if stop_script else find_stop_script(poses_file)
+        self._shutdown_timer = None
         self.machine = DemoStateMachine()
         self._dependency_timeout_sec = float(
             self.get_parameter("dependency_timeout_sec").value
@@ -1485,12 +1546,46 @@ class SystemStateManager(Node):
             # A stirring FollowJointTrajectory rotation is intentionally not
             # cancelled mid-circle; ESTOP prevents the next rotation instead.
             return True
+        if effect.name == "SHUTDOWN":
+            return self._start_shutdown()
         if effect.name == "RECHECK_MOTORS":
             if self._motors_ready:
                 self._apply_result(self.machine.on_motors_ready(True), internal=True)
             return True
         self.get_logger().error(f"Unknown state-machine effect: {effect.name}")
         return True
+
+    # --- shutdown -----------------------------------------------------------
+
+    def _start_shutdown(self) -> bool:
+        script = self._stop_script
+        if script is None or not script.is_file():
+            self.get_logger().error(
+                f"Shut Down: {STOP_SCRIPT_NAME} not found (set the stop_script parameter); "
+                "the stack keeps running"
+            )
+            self.machine.shutting_down = False
+            self.machine.next_action = ""
+            self._publish_state()
+            return True
+        self.get_logger().warning(f"Shut Down: arm at home, running {script} in 1 s")
+        # Give the GUI one state update before everything stops.
+        self._shutdown_timer = self.create_timer(1.0, self._run_stop_script)
+        return True
+
+    def _run_stop_script(self) -> None:
+        if self._shutdown_timer is not None:
+            self._shutdown_timer.cancel()
+            self._shutdown_timer = None
+        log = open("/tmp/remibot_shutdown.log", "w")
+        # Own session: tmux kill-session and the script's pkill must not take it down.
+        subprocess.Popen(
+            ["bash", str(self._stop_script)],
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            stdin=subprocess.DEVNULL,
+            start_new_session=True,
+        )
 
     # --- teaching -----------------------------------------------------------
 

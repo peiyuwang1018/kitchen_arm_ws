@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
@@ -24,25 +26,31 @@ from ..feedback import (
     torque_rows,
 )
 
-LEVEL_COLORS = {
-    "ok": ("#1f6f4a", "#d7ffe9"),
-    "info": ("#25466e", "#d8e8ff"),
-    "warn": ("#7a5a12", "#fff2cc"),
-    "error": ("#9b1c1c", "#ffffff"),
-    "na": ("#343b48", "#a5b0c2"),
+LEVEL_COLORS = {  # (background, text), light theme
+    "ok": ("#e6f4ea", "#1e6b3a"),
+    "info": ("#e8f0fb", "#1d4f91"),
+    "warn": ("#fff4d6", "#7a5a12"),
+    "error": ("#c62828", "#ffffff"),
+    "na": ("#f3f4f6", "#6b7280"),
 }
-COLUMNS = ["Joint", "q", "dq", "τ meas", "τ model", "Δτ"]
+RESIDUAL_COLORS = {"none": "#6b7280", "ok": "#1e7a46", "large": "#a16207"}
+COLUMNS = ["Joint", "q (°)", "dq (°/s)", "τ meas", "τ model", "Δτ"]
 
 
 def _fmt(value: float | None, digits: int = 3) -> str:
     return "--" if value is None else f"{value:+.{digits}f}"
 
 
+def _fmt_deg(value: float | None) -> str:
+    """Joint angle or rate, stored in rad, shown in degrees."""
+    return "--" if value is None else f"{math.degrees(value):+.1f}"
+
+
 def verdict_style(verdict: FeedbackVerdict) -> str:
     background, foreground = LEVEL_COLORS.get(verdict.level, LEVEL_COLORS["na"])
     return (
-        f"background:{background};color:{foreground};border-radius:6px;"
-        "padding:6px 10px;font-weight:700;"
+        f"background:{background};color:{foreground};border-radius:4px;"
+        "padding:5px 9px;font-weight:600;"
     )
 
 
@@ -73,7 +81,7 @@ class FeedbackTorquePanel(QFrame):
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.setSelectionMode(QAbstractItemView.NoSelection)
         self.table.setToolTip(
-            "Units: q rad, dq rad/s, torques N·m (joint side).\n"
+            "Units: q degrees, dq degrees/s, torques N·m (joint side).\n"
             "τ meas: joint-side effort from /joint_states (arm_feedback_bridge).\n"
             "τ model: static holding torque from scripts/gravity_model.py.\n"
             "Δ = τ meas − τ model; only meaningful during a still hold."
@@ -97,7 +105,7 @@ class FeedbackTorquePanel(QFrame):
                 if self.model is not None
                 else f"Model unavailable: {self.model_description}"
             )
-            + "\nUnits: q rad, dq rad/s, τ N·m (joint side); Δτ = τ meas − τ model"
+            + "\nUnits: q °, dq °/s, τ N·m (joint side); Δτ = τ meas − τ model"
         )
         self.model_label.setObjectName("Muted")
         self.model_label.setWordWrap(True)
@@ -125,8 +133,8 @@ class FeedbackTorquePanel(QFrame):
             residual = row.residual
             values = (
                 row.joint,
-                _fmt(row.position),
-                _fmt(row.velocity),
+                _fmt_deg(row.position),
+                _fmt_deg(row.velocity),
                 _fmt(row.measured),
                 _fmt(row.model),
                 _fmt(residual),
@@ -135,16 +143,18 @@ class FeedbackTorquePanel(QFrame):
                 item = self.table.item(index, column)
                 item.setText(value)
                 if column == 5:
-                    color = "#8c99ad"
+                    color = RESIDUAL_COLORS["none"]
                     if residual is not None and row.model is not None:
                         scale = max(0.1, abs(row.model))
-                        color = "#66c9a4" if abs(residual) <= 0.15 * scale else "#e8b955"
+                        color = RESIDUAL_COLORS["ok" if abs(residual) <= 0.15 * scale else "large"]
                     item.setForeground(QColor(color))
         if model_error:
             self.hold_label.setText(f"Model input invalid: {model_error}")
         elif not measured_ok:
             self.hold_label.setText("Still hold: -- (no valid measured feedback)")
         elif is_static(rows):
-            self.hold_label.setText(f"Still hold: yes (all |dq| ≤ {STATIC_VELOCITY_TOL} rad/s) — Δ is interpretable")
+            self.hold_label.setText(
+                f"Still hold: yes (all |dq| ≤ {math.degrees(STATIC_VELOCITY_TOL):.1f}°/s) — Δ is interpretable"
+            )
         else:
             self.hold_label.setText("Still hold: no — Δ includes dynamics and friction")

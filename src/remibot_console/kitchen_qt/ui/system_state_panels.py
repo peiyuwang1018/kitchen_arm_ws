@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
     QLabel,
+    QMessageBox,
     QPushButton,
     QScrollArea,
     QVBoxLayout,
@@ -110,12 +111,12 @@ class StatePillStrip(QWidget):
     def _style(active: bool) -> str:
         if active:
             return (
-                "background:#2865a6;color:#ffffff;border:1px solid #66a9e8;"
-                "border-radius:6px;padding:3px 7px;font-weight:700;font-size:10px;"
+                "background:#e8f0fb;color:#1d4f91;border:1px solid #2f6fb3;"
+                "border-radius:4px;padding:3px 7px;font-weight:700;font-size:10px;"
             )
         return (
-            "background:#202a3a;color:#738198;border:1px solid #35445c;"
-            "border-radius:6px;padding:3px 7px;font-size:10px;"
+            "background:#f6f7f9;color:#9aa3ae;border:1px solid #e3e6ea;"
+            "border-radius:4px;padding:3px 7px;font-size:10px;"
         )
 
     def set_current(self, state: str | None) -> None:
@@ -248,6 +249,11 @@ class StateControlPanel(QFrame):
             "From PREP_POSE (AUTO): replay the newest recording in POSITION_PID, then back to prep. "
             "Joystick: Share."
         )
+        self.shutdown_button = self._button("Shut Down", grid, 6, 0, 1, 3)
+        self.shutdown_button.setToolTip(
+            "Stop the whole stack (all tmux panes). From STOWED it stops at once; from READY at "
+            "IDLE or PREP_POSE the arm is stowed first."
+        )
         self.result_label = QLabel("Ready for state requests")
         self.result_label.setWordWrap(True)
         self.result_label.setObjectName("Muted")
@@ -270,6 +276,7 @@ class StateControlPanel(QFrame):
         self.teach_button.clicked.connect(self._teach)
         self.record_button.clicked.connect(self._record)
         self.replay_button.clicked.connect(lambda: self._request("REPLAYING"))
+        self.shutdown_button.clicked.connect(self._shutdown)
         state_backend.subscribe_state(self.update_state)
         state_backend.subscribe_request_result(self._show_result)
 
@@ -323,6 +330,38 @@ class StateControlPanel(QFrame):
         self.record_button.setText("Stop Recording" if snapshot.teach_recording else "Start Recording")
         self.record_button.setEnabled(teaching)
         self.replay_button.setEnabled(ready and layer3 == "PREP_POSE" and auto)
+        self.shutdown_button.setEnabled(self.can_shut_down(snapshot))
+        self.shutdown_button.setText("Shutting Down..." if snapshot.shutting_down else "Shut Down")
+
+    @staticmethod
+    def can_shut_down(snapshot: SystemStateSnapshot) -> bool:
+        if snapshot.shutting_down:
+            return False
+        if snapshot.layer2_state == "STOWED":
+            return True
+        return (
+            snapshot.layer2_state == "READY"
+            and snapshot.layer3_state in {"IDLE", "PREP_POSE"}
+            and snapshot.mode == "AUTO"
+        )
+
+    def _shutdown(self) -> None:
+        stow_first = self.snapshot.layer2_state == "READY"
+        text = (
+            "The arm moves home first (Stow), then every process of the stack stops."
+            if stow_first
+            else "The arm is at home. Every process of the stack stops (MoveIt, drives "
+            "bridge, state manager, this console)."
+        )
+        answer = QMessageBox.question(
+            self,
+            "Shut down the stack?",
+            text + "\n\nThe drives stay powered; switch the supply off afterwards if you are done.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Cancel,
+        )
+        if answer == QMessageBox.StandardButton.Yes:
+            self._request("SHUTDOWN")
 
     def _confirm_init(self) -> None:
         self.init_dialog.accept()
@@ -369,7 +408,7 @@ class EmergencyStopPanel(QFrame):
         self.reset_button.clicked.connect(state_backend.reset_from_estop)
         self.reason_label = QLabel("")
         self.reason_label.setWordWrap(True)
-        self.reason_label.setStyleSheet("color:#ffb4a9;")
+        self.reason_label.setStyleSheet("color:#b42318;")
         layout.addWidget(self.indicator)
         layout.addWidget(self.reason_label, 1)
         layout.addWidget(self.emergency_button)
@@ -396,9 +435,9 @@ class EmergencyStopPanel(QFrame):
             self.reset_button.setText("Reset from ESTOP")
             self.reset_button.setToolTip("")
         self.indicator.setStyleSheet(
-            "background:#c62828;color:white;border-radius:6px;padding:7px;font-weight:800;"
+            "background:#c62828;color:white;border-radius:4px;padding:7px;font-weight:800;"
             if active
-            else "background:#343b48;color:#8994a6;border-radius:6px;padding:7px;"
+            else "background:#e6f4ea;color:#1e6b3a;border:1px solid #cfe8d6;border-radius:4px;padding:7px;"
         )
         self.emergency_button.setEnabled(not active)
         self.reset_button.setEnabled(active)

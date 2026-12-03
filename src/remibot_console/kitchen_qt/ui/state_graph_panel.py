@@ -124,18 +124,18 @@ def _svg_graph(
 
 HTML = f"""<!doctype html>
 <html><head><meta charset="utf-8"><style>
-html, body {{ margin:0; background:#121821; color:#c8d3e5;
+html, body {{ margin:0; background:#ffffff; color:#1f2328;
   font-family:'Segoe UI','Noto Sans',sans-serif; }}
-section {{ margin:5px 8px 12px; border:1px solid #2e3a4d; border-radius:8px;
-  background:#151b25; }}
-h3 {{ margin:7px 12px 0; font-size:14px; color:#b7c5dc; }}
+section {{ margin:5px 8px 12px; border:1px solid #e1e4e8; border-radius:4px;
+  background:#fafbfc; }}
+h3 {{ margin:7px 12px 0; font-size:13px; color:#374151; }}
 svg {{ width:100%; height:245px; }}
-.edge {{ stroke:#526176; stroke-width:1.4; opacity:.72; }}
-marker path {{ fill:#526176; }}
-.node rect {{ fill:#202a3a; stroke:#4a5a70; stroke-width:1.2; }}
-.node text {{ fill:#8c99ad; text-anchor:middle; font-size:11px; }}
-.node.active rect {{ fill:#2865a6; stroke:#77b7f2; stroke-width:2.4; }}
-.node.active text {{ fill:white; font-weight:700; }}
+.edge {{ stroke:#b4bcc6; stroke-width:1.3; }}
+marker path {{ fill:#b4bcc6; }}
+.node rect {{ fill:#ffffff; stroke:#c9ced6; stroke-width:1.1; }}
+.node text {{ fill:#4b5563; text-anchor:middle; font-size:11px; }}
+.node.active rect {{ fill:#e8f0fb; stroke:#2f6fb3; stroke-width:2; }}
+.node.active text {{ fill:#1d4f91; font-weight:700; }}
 </style></head><body>
 {_svg_graph('layer2', 'Layer 2 — System State', LAYER2_POSITIONS, LAYER2_EDGES)}
 {_svg_graph('layer3', 'Layer 3 — READY Substate', LAYER3_POSITIONS, LAYER3_EDGES)}
@@ -167,7 +167,7 @@ class StateGraphPanel(QFrame):
         layout.addWidget(title)
         self.view = QWebEngineView()
         self.view.setMinimumHeight(500)
-        self.view.page().setBackgroundColor(QColor("#121821"))
+        self.view.page().setBackgroundColor(QColor("#ffffff"))
         self.view.loadFinished.connect(self._loaded)
         self.view.setHtml(HTML)
         layout.addWidget(self.view, 1)

@@ -100,6 +100,7 @@ class SystemStateSnapshot:
     calibration_valid: bool = False
     drive_reinit_required: bool = False
     teach_recording: bool = False
+    shutting_down: bool = False
 
 
 StateCallback = Callable[[SystemStateSnapshot], None]

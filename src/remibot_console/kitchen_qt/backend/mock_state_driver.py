@@ -109,6 +109,8 @@ class MockStateDriver(StateBackend):
                 self._stop_stirring = True
                 return True, "Stirring will stop after the current rotation"
             return False, f"Transition in progress: {self.system_state}"
+        if target == "SHUTDOWN":
+            return self._request_shutdown()
         if self.mode == "MANUAL":
             return False, "Motion transitions are disabled in MANUAL mode"
 
@@ -219,6 +221,28 @@ class MockStateDriver(StateBackend):
     def _finish_moving_home(self) -> None:
         self.next_action = None
         self._set_layer2("STOWED")
+        if getattr(self, "_shutdown_after_stow", False):
+            self._shutdown_after_stow = False
+            self._quit_soon()
+
+    def _request_shutdown(self) -> tuple[bool, str]:
+        # ui-dev stand-in for the state manager's SHUTDOWN: close the GUI.
+        if self.system_state == "STOWED":
+            self._quit_soon()
+            return True, "Mock: closing the console"
+        if self.system_state == "READY" and self.substate in {"IDLE", "PREP_POSE"} and self.mode == "AUTO":
+            accepted, reason = self.request_transition("STOWED")
+            if accepted:
+                self._shutdown_after_stow = True
+                return True, "Mock: stowing, then closing the console"
+            return accepted, reason
+        return False, "Shut down from STOWED, or from READY at IDLE or PREP_POSE"
+
+    @staticmethod
+    def _quit_soon() -> None:
+        from PySide6.QtWidgets import QApplication
+
+        QTimer.singleShot(800, QApplication.quit)
 
     def _arrive_at_tool(self) -> None:
         action_states = {"DOCK": "DOCKING", "UNDOCK": "UNDOCKING"}

@@ -2,6 +2,7 @@
 
 import io
 import math
+import subprocess
 import sys
 import unittest
 from contextlib import redirect_stdout
@@ -122,7 +123,24 @@ class DryRunTest(unittest.TestCase):
         with redirect_stdout(out):
             self.assertEqual(gh.main(["--dry-run"]), 0)
         self.assertIn("over_pot", out.getvalue())
-        self.assertNotIn("rclpy", sys.modules)
+
+    def test_dry_run_does_not_import_rclpy(self):
+        # Checked in a fresh interpreter: in a combined test run other test
+        # files import rclpy first, so sys.modules here proves nothing.
+        code = (
+            "import sys, io, contextlib; sys.path.insert(0, sys.argv[1]); "
+            "import gravity_hold_test as gh; "
+            "contextlib.redirect_stdout(io.StringIO()).__enter__(); "
+            "rc = gh.main(['--dry-run']); "
+            "sys.stderr.write('RCLPY' if 'rclpy' in sys.modules else 'CLEAN'); "
+            "sys.exit(rc)"
+        )
+        proc = subprocess.run(
+            [sys.executable, "-c", code, str(SCRIPTS)],
+            capture_output=True, text=True, timeout=60,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr[-2000:])
+        self.assertTrue(proc.stderr.endswith("CLEAN"), proc.stderr[-2000:])
 
 
 class RegisterTest(unittest.TestCase):

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+from functools import partial
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer
@@ -45,9 +47,12 @@ from .system_state_panels import (
     StateControlPanel,
     SystemStateHeader,
 )
-from .theme import LIGHT_STYLE_SHEET, STYLE_SHEET
+from .theme import LIGHT_STYLE_SHEET
 from .widgets.mujoco_viewport import MujocoViewport
 from .widgets.plot import MultiLinePlot
+
+# Scope signals: history key, label with the unit shown (angles in degrees).
+SIGNALS = [("Current", "Current (A)"), ("Position", "Position (°)"), ("Velocity", "Velocity (°/s)")]
 
 
 STATUS_COLORS = {"READY": "#66c9a4", "HOMING": "#e8b955", "ESTOP": "#d66c75", "TEACHING": "#7ab2f0"}
@@ -81,10 +86,10 @@ class MainWindow(QMainWindow):
         self.store = store
         self.data_dir = data_dir
         self.mjcf_path = mjcf_path
-        self.dark_theme = True
+        self.dark_theme = False
         self.setWindowTitle("Kitchen Arm Operator Console - Qt")
         self._apply_window_geometry()
-        self.setStyleSheet(STYLE_SHEET)
+        self.setStyleSheet(LIGHT_STYLE_SHEET)
 
         self.backend.state_changed.connect(self.refresh)
         self.backend.visualization_frame.connect(self._set_visualization_frame)
@@ -93,6 +98,7 @@ class MainWindow(QMainWindow):
         self.refresh_timer.start(int(1000 / UI_HZ))
 
         self._build()
+        self._apply_plot_theme()
         self.backend.start()
         if self.state_backend is not None and self.state_backend is not self.backend:
             start_state_backend = getattr(self.state_backend, "start", None)
@@ -233,8 +239,6 @@ class MainWindow(QMainWindow):
         self.mode_combo.setToolTip("Low-level motor control algorithm")
         self.mode_combo.setMaximumWidth(190)
         self.mode_combo.currentIndexChanged.connect(self._request_motor_mode)
-        self.theme_button = QPushButton("Light")
-        self.theme_button.clicked.connect(self._toggle_theme)
 
         for widget in [
             self.world_label,
@@ -254,7 +258,6 @@ class MainWindow(QMainWindow):
             layout.addWidget(widget)
         self.hardware_label.setMaximumWidth(210)
         layout.addStretch(1)
-        layout.addWidget(self.theme_button)
         return bar
 
     def _pill(self, text: str) -> QLabel:
@@ -267,7 +270,7 @@ class MainWindow(QMainWindow):
         label.setObjectName("SectionTitle")
         return label
 
-    def _state_color(self, dark: dict[str, str], light: dict[str, str], key: str, default: str = "#e6ebf4") -> str:
+    def _state_color(self, dark: dict[str, str], light: dict[str, str], key: str, default: str = "#1f2328") -> str:
         return (dark if self.dark_theme else light).get(key, default)
 
     def _short_world(self, value: str) -> str:
@@ -326,7 +329,7 @@ class MainWindow(QMainWindow):
     def _build_joint_telemetry_panel(self, layout: QVBoxLayout) -> None:
         layout.addWidget(self._subhead("Joint State"))
         self.joint_table = QTableWidget(len(JOINTS), 6)
-        self.joint_table.setHorizontalHeaderLabels(["Joint", "I", "q", "dq", "Temp", "Fault"])
+        self.joint_table.setHorizontalHeaderLabels(["Joint", "I (A)", "q (°)", "dq (°/s)", "T (°C)", "Fault"])
         self.joint_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         self.joint_table.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.joint_table.verticalHeader().setVisible(False)
@@ -338,7 +341,8 @@ class MainWindow(QMainWindow):
         self.pose_label.setObjectName("Pill")
         layout.addWidget(self.pose_label)
         self.signal_combo = QComboBox()
-        self.signal_combo.addItems(["Current", "Position", "Velocity"])
+        for key, label in SIGNALS:
+            self.signal_combo.addItem(label, key)
         layout.addWidget(self.signal_combo)
 
     def _build_scope_visualization_panel(self, layout: QVBoxLayout) -> None:
@@ -408,6 +412,7 @@ class MainWindow(QMainWindow):
     def _build_joint_command_panel(self, layout: QVBoxLayout) -> None:
         layout.addWidget(self._subhead("Joint Command"))
         self.manual_sliders: dict[str, QSlider] = {}
+        self.manual_slider_angles: dict[str, QLabel] = {}
         for joint in JOINTS:
             row = QHBoxLayout()
             label = QLabel(joint)
@@ -416,10 +421,16 @@ class MainWindow(QMainWindow):
             slider = QSlider(Qt.Horizontal)
             lower, upper = JOINT_LIMITS_RAD[joint]
             slider.setRange(int(lower * 1000), int(upper * 1000))
-            slider.setToolTip(f"{joint}: {lower:.4f} to {upper:.4f} rad")
+            slider.setToolTip(f"{joint}: {math.degrees(lower):+.1f}° to {math.degrees(upper):+.1f}°")
             slider.sliderReleased.connect(self._preview_slider_pose)
+            slider.valueChanged.connect(partial(self._show_slider_angle, joint))
             self.manual_sliders[joint] = slider
             row.addWidget(slider, 1)
+            angle = QLabel(f"{math.degrees(slider.value() / 1000.0):+.1f}°")
+            angle.setFixedWidth(56)
+            angle.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            self.manual_slider_angles[joint] = angle
+            row.addWidget(angle)
             layout.addLayout(row)
         preview = QPushButton("Preview Sliders in Sim")
         preview.clicked.connect(self._preview_slider_pose)
@@ -429,8 +440,10 @@ class MainWindow(QMainWindow):
         self.manual_joint.addItems(JOINTS)
         self.manual_joint.currentTextChanged.connect(self._update_manual_target_range)
         self.manual_target = QDoubleSpinBox()
-        self.manual_target.setDecimals(3)
-        self.manual_target.setSingleStep(0.01)
+        self.manual_target.setDecimals(1)
+        self.manual_target.setSingleStep(1.0)
+        self.manual_target.setSuffix("°")
+        self.manual_target.setButtonSymbols(QDoubleSpinBox.NoButtons)
         self._update_manual_target_range(self.manual_joint.currentText())
         send = QPushButton("Send Target")
         send.clicked.connect(self._send_manual_target)
@@ -831,7 +844,8 @@ class MainWindow(QMainWindow):
 
         for row, joint in enumerate(JOINTS):
             js = snap["joints"][joint]
-            values = [joint, f"{js.current:+.2f}", f"{js.position:+.2f}", f"{js.velocity:+.2f}", f"{js.temperature:.1f}", js.fault]
+            values = [joint, f"{js.current:+.2f}", f"{math.degrees(js.position):+.1f}",
+                      f"{math.degrees(js.velocity):+.1f}", f"{js.temperature:.1f}", js.fault]
             for col, value in enumerate(values):
                 item = self.joint_table.item(row, col)
                 if item is None:
@@ -851,10 +865,13 @@ class MainWindow(QMainWindow):
         pose = snap["pose"]
         self.pose_label.setText(
             f"xyz: {pose.xyz[0]:+.3f}, {pose.xyz[1]:+.3f}, {pose.xyz[2]:+.3f} m\n"
-            f"rpy: {pose.rpy[0]:+.3f}, {pose.rpy[1]:+.3f}, {pose.rpy[2]:+.3f} rad"
+            f"rpy: {math.degrees(pose.rpy[0]):+.1f}°, {math.degrees(pose.rpy[1]):+.1f}°, {math.degrees(pose.rpy[2]):+.1f}°"
         )
-        signal = self.signal_combo.currentText()
-        self.signal_plot.set_series(snap["histories"][signal])
+        signal = self.signal_combo.currentData() or self.signal_combo.currentText()
+        series = snap["histories"][signal]
+        if signal in {"Position", "Velocity"}:
+            series = {name: [math.degrees(v) for v in values] for name, values in series.items()}
+        self.signal_plot.set_series(series)
         self.step_plot.set_series(snap["step_history"])
 
         self.teaching_mode_label.setText("Teaching: active" if snap["teaching_active"] else "Teaching: inactive")
@@ -928,8 +945,13 @@ class MainWindow(QMainWindow):
 
     def _update_manual_target_range(self, joint: str) -> None:
         lower, upper = JOINT_LIMITS_RAD.get(joint, (-3.1416, 3.1416))
-        self.manual_target.setRange(lower, upper)
-        self.manual_target.setToolTip(f"{joint}: {lower:.4f} to {upper:.4f} rad")
+        self.manual_target.setRange(math.degrees(lower), math.degrees(upper))
+        self.manual_target.setToolTip(f"{joint}: {math.degrees(lower):+.1f}° to {math.degrees(upper):+.1f}° (sent in rad)")
+
+    def _show_slider_angle(self, joint: str, value: int) -> None:
+        label = self.manual_slider_angles.get(joint)
+        if label is not None:
+            label.setText(f"{math.degrees(value / 1000.0):+.1f}°")
 
     def _set_visualization_frame(self, image) -> None:
         if hasattr(self, "visualization_frame"):
@@ -947,7 +969,8 @@ class MainWindow(QMainWindow):
     def _send_manual_target(self) -> None:
         if not self._gui_command_allowed():
             return
-        self.backend.send_joint_target(self.manual_joint.currentText(), self.manual_target.value())
+        # The spin box is in degrees; backends take radians.
+        self.backend.send_joint_target(self.manual_joint.currentText(), math.radians(self.manual_target.value()))
 
     def _preview_slider_pose(self) -> None:
         if not self._gui_command_allowed():
@@ -1129,14 +1152,10 @@ class MainWindow(QMainWindow):
         self.state.log("Log cleared")
         self.refresh()
 
-    def _toggle_theme(self) -> None:
-        self.dark_theme = not self.dark_theme
-        self.setStyleSheet(STYLE_SHEET if self.dark_theme else LIGHT_STYLE_SHEET)
-        self.theme_button.setText("Light" if self.dark_theme else "Dark")
+    def _apply_plot_theme(self) -> None:
         for plot in [getattr(self, "signal_plot", None), getattr(self, "step_plot", None)]:
             if plot is not None:
                 plot.set_theme(not self.dark_theme)
-        self.refresh()
 
 
 def run_qt_app(window: MainWindow) -> int:
