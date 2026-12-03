@@ -5,7 +5,7 @@ translation_key: gravity-compensation
 title: 重力补偿评估
 section: Experiments
 subgroup: methods
-nav_order: 13
+nav_order: 17
 permalink: /guides/gravity-compensation_CN/
 summary: 先用离线模型和静止保持数据核对重力矩的符号与尺度，再决定是否在驱动层接入前馈。
 ---

@@ -5,7 +5,7 @@ translation_key: record-a-run
 title: Record a run
 section: Experiments
 subgroup: methods
-nav_order: 10
+nav_order: 14
 permalink: /guides/record-a-run/
 legacy: record-a-run
 summary: Capture a run, find its files and interpret the joint plots.

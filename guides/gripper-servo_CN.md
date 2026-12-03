@@ -6,7 +6,8 @@ title: Arduino Uno 夹爪舵机
 nav_title: "夹爪舵机（Arduino）"
 summary: 给三线舵机接线，用串口点动摇臂，再用卡尺标定两指开度。
 section: Learning
-nav_order: 9
+subgroup: hardware
+nav_order: 13
 permalink: /guides/gripper-servo_CN/
 ---
 

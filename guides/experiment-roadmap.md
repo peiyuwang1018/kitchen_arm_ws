@@ -5,7 +5,7 @@ translation_key: experiment-roadmap
 title: Experiment roadmap
 section: Project
 subgroup: current
-nav_order: 16
+nav_order: 20
 permalink: /guides/experiment-roadmap/
 legacy: experiment-roadmap
 summary: Track the work from the five-axis baseline to the first learned policy.

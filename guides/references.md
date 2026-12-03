@@ -4,7 +4,7 @@ lang: en
 translation_key: references
 title: References & exploration
 section: Project
-nav_order: 19
+nav_order: 25
 permalink: /guides/references/
 summary: Meet the people, tools and research behind Remibot, from CAD to tactile fingertips.
 ---

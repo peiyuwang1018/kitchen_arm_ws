@@ -17,6 +17,8 @@
   {% for alt in translations %}<link rel="alternate" hreflang="{{ alt.lang }}" href="{{ alt.url | absolute_url }}">{% endfor %}
   <link rel="stylesheet" href="{{ '/assets/handbook.css' | relative_url }}?v={{ site.github.build_revision }}">
   <link rel="stylesheet" href="{{ '/assets/project.css' | relative_url }}?v={{ site.github.build_revision }}">
+  {% if page.math %}<script src="{{ '/assets/math/temml.min.js' | relative_url }}" defer></script>
+  <script src="{{ '/assets/math.js' | relative_url }}?v={{ site.github.build_revision }}" defer></script>{% endif %}
   <script src="{{ '/assets/portal.js' | relative_url }}" defer></script>
   {% if page.widget %}<script src="{{ '/assets/' | append: page.widget | append: '.js' | relative_url }}?v={{ site.github.build_revision }}" defer></script>{% endif %}
   <script src="{{ '/assets/handbook.js' | relative_url }}?v={{ site.github.build_revision }}" defer></script>

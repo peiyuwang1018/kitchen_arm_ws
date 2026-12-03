@@ -7,7 +7,7 @@ summary: Summer 2026 · CAD Engineering Project for Intelligent Systems. From th
 section: Project
 subgroup: archive
 widget: report
-nav_order: 18
+nav_order: 22
 permalink: /guides/semester-one/
 ---
 

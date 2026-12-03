@@ -6,7 +6,7 @@ title: Collaborative assembly demo
 nav_title: "Assembly demo"
 section: Project
 subgroup: current
-nav_order: 17
+nav_order: 21
 permalink: /guides/assembly-demo/
 summary: Semester demo in which the arm stages parts, follows a person's assembly from a distance, flags mistakes and tidies up; design decisions, interfaces and team split.
 ---

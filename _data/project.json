@@ -670,6 +670,80 @@
     {
       "date": "2026-12-03",
       "title": [
+        "SS 2026 archive: arm design and control stack pages",
+        "SS 2026 归档：机械臂设计与控制系统页面"
+      ],
+      "note": [
+        "Two pages under Project → SS 2026 condense the course report (sections 4.1, 6.2, 7.1), the mid-term and the final presentation: the arm's layout, sizing, actuators, belt drives, printed structure, homing and MATLAB verification; and the control stack, execution chain, state machine, safety and commissioning lessons. 24 figures were extracted from the report PDF. Each page ends with a then-and-now table. The report had already listed the missing MoveIt velocity and acceleration limits as a known limitation; it is still open. The sidebar groups are now labelled by semester only (WS 2026/27, SS 2026).",
+        "在“课程项目 → SS 2026”下新增两页，整理自课程报告（4.1、6.2、7.1 节）、中期和终期汇报：机械臂的布局、定尺寸、执行器、同步带传动、打印结构、归零和 MATLAB 验证；以及控制系统、执行链、状态机、安全机制和上机调试的经验。从报告 PDF 中提取了 24 张图。每页最后有一张“当时与现在”对照表。报告当时已把 MoveIt 缺少速度和加速度限制列为已知局限，至今仍未解决。侧栏分组现在只用学期编号（WS 2026/27、SS 2026）。"
+      ],
+      "reports": [
+        {
+          "page": "ss26-arm-design",
+          "anchor": "then-and-now",
+          "label": [
+            "Arm design (SS 2026)",
+            "机械臂设计（SS 2026）"
+          ]
+        },
+        {
+          "page": "ss26-control",
+          "anchor": "then-and-now",
+          "label": [
+            "Control stack (SS 2026)",
+            "控制系统（SS 2026）"
+          ]
+        }
+      ]
+    },
+    {
+      "date": "2026-12-03",
+      "title": [
+        "Tutorials on robotics principles: compensation, impedance, IK, planning",
+        "机器人学原理教程：补偿、阻抗、逆运动学、规划"
+      ],
+      "note": [
+        "Four textbook-style chapters under Tutorials → Robotics principles, each from derivation to Remibot's code, with figures computed from the URDF. Findings while writing them: (1) gravity_model.py agrees with Pinocchio's computeGeneralizedGravity to 9e-16 N·m over 500 random poses; Pinocchio is only used by the console's optional MuJoCo SIL controller, the hardware path does not need it. (2) MoveIt loads pick_ik (global mode) from kinematics.yaml; the README's TRAC-IK is out of date. (3) The five-axis arm can only reach tool directions inside the vertical plane through J1 and the target; a closed-form IK in the IK chapter returns all solutions and matched URDF forward kinematics on 3000 random poses (residual 2e-13). (4) The URDF has velocity=\"0\" and joint_limits.yaml disables velocity and acceleration limits, so MoveIt's time parameterisation falls back to 1 rad/s and 1 rad/s² and ignores the console's 0.3/0.5 scaling factors. To confirm on the lab PC (move_group warns 'Joint velocity limits are not defined'), then set real limits. (5) The stirring circle's Cartesian path runs with jump_threshold 0 and accepts fraction ≥ 0.9; harmless for that circle (one IK branch within the limits), but not a safe default for new paths.",
+        "在“教程 → 机器人学原理”下新增四章教科书式教程，每章从推导一直讲到 Remibot 的代码，配图由 URDF 计算生成。写作中得到的结论：(1) gravity_model.py 与 Pinocchio 的 computeGeneralizedGravity 在 500 个随机姿态上相差 9e-16 N·m；Pinocchio 只用于控制台可选的 MuJoCo 软件在环控制器，硬件链路不需要它。(2) MoveIt 从 kinematics.yaml 加载的是 pick_ik（global 模式），README 中写的 TRAC-IK 已过时。(3) 五轴臂只能到达位于“过 J1 轴和目标点的竖直平面”内的工具方向；IK 一章给出的封闭解返回全部解，在 3000 个随机姿态上与 URDF 正运动学一致（残差 2e-13）。(4) URDF 中 velocity=\"0\"，joint_limits.yaml 关闭了速度和加速度限制，所以 MoveIt 的时间参数化退回 1 rad/s、1 rad/s²，控制台的 0.3/0.5 缩放系数不起作用。需在实验室电脑上确认（move_group 会警告 'Joint velocity limits are not defined'），再设置真实限制。(5) 搅拌圆的笛卡尔路径用 jump_threshold 0、接受 fraction ≥ 0.9；对这个圆无害（限位内只有一个 IK 分支），但不宜作为新路径的默认设置。"
+      ],
+      "reports": [
+        {
+          "page": "gravity-friction",
+          "anchor": "compensation",
+          "label": [
+            "Gravity and friction compensation",
+            "重力与摩擦补偿"
+          ]
+        },
+        {
+          "page": "impedance-control",
+          "anchor": "drag",
+          "label": [
+            "Impedance control",
+            "阻抗控制"
+          ]
+        },
+        {
+          "page": "inverse-kinematics",
+          "anchor": "remibot",
+          "label": [
+            "Inverse kinematics",
+            "逆运动学"
+          ]
+        },
+        {
+          "page": "motion-planning",
+          "anchor": "timing",
+          "label": [
+            "Motion planning, 6",
+            "运动规划，第 6 节"
+          ]
+        }
+      ]
+    },
+    {
+      "date": "2026-12-03",
+      "title": [
         "Drag teaching integrated into the console (not yet on the arm)",
         "拖动示教接入控制台（尚未上机）"
       ],

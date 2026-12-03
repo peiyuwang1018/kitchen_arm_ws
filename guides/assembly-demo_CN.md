@@ -5,7 +5,7 @@ translation_key: assembly-demo
 title: 协作装配演示
 section: Project
 subgroup: current
-nav_order: 17
+nav_order: 21
 permalink: /guides/assembly-demo_CN/
 summary: 本学期的演示：机械臂在一定距离外备料、跟踪人的装配进度、提示错误并收拾桌面；包括设计决定、接口和团队分工。
 ---

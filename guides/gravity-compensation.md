@@ -6,7 +6,7 @@ title: Evaluate gravity compensation
 nav_title: "Gravity compensation"
 section: Experiments
 subgroup: methods
-nav_order: 13
+nav_order: 17
 permalink: /guides/gravity-compensation/
 summary: Check the sign and scale of the gravity torque with an offline model and static holds before any drive-level feedforward.
 ---
