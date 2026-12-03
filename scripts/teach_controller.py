@@ -49,6 +49,7 @@ FEEDBACK_TIMEOUT = 0.3
 TRACK_ERROR = 0.3         # rad for 1 s during a positioning move -> hold
 CATCH_RETURN_SEC = 1.0
 CATCH_SETTLE_SEC = 0.5
+CATCH_MISS = 0.03          # rad; a range catch that recovered < 40 % of its pull -> hold, do not loop
 RECORD_EVERY = 2          # ticks: 50 Hz
 MOVE_SPEED = 0.2          # rad/s peak for positioning moves
 DEFAULT_DRIVE_MAX = (24.0, 24.0, 24.0, 7.0, 4.1)   # actuator side, read with candletool on 2 Dec
@@ -360,6 +361,22 @@ class TeachCore:
         t = now - self._since
         target = gh.blend(self._catch_from, self._catch_to, t, CATCH_RETURN_SEC)
         if t >= CATCH_RETURN_SEC + CATCH_SETTLE_SEC:
+            # Only joints the catch had to move back (range catches); a speed catch
+            # holds in place and has nothing to check.
+            pull = [abs(b - a) for a, b in zip(self._catch_from, self._catch_to)]
+            miss = [abs(a - b) if p > 1e-6 else 0.0 for a, b, p in zip(q, self._catch_to, pull)]
+            k = max(range(5), key=lambda i: miss[i])
+            if miss[k] > max(CATCH_MISS, 0.6 * pull[k]):
+                # The stiff spring could not bring the joint back: its drive is not
+                # producing torque (3 Dec: J3 went limp after reaching its firmware
+                # position limit). Re-catching every 1.5 s would only lock the other
+                # joints, so stop and say why.
+                self._hold = q
+                self._go("HOLD", now, f"{JOINTS[k]} did not follow the catch ({q[k]:+.3f} rad, target "
+                                      f"{self._catch_to[k]:+.3f}); its drive may have stopped. Support the arm, "
+                                      "check the drive, then exit")
+                self._emit("fault_hold")
+                return Output(target=q, tau=tuple(self.g_hat(q)), gains=self._hold_gains())
             self._go("DRAG", now, "drag: move the arm by hand")
             return Output(target=q, tau=tuple(self.g_hat(q)), gains=self._drag_gains())
         return Output(target=target, tau=tuple(self.g_hat(target)))

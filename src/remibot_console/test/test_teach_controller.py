@@ -159,6 +159,18 @@ class CoreTest(unittest.TestCase):
         self.assertGreaterEqual(self.plant.q[3], it.drag_ranges(self.plant.q, drag)[3][0] - 1e-3)
         self.assertGreater(self.plant.q[3], -1.3 + 0.05)
 
+    def test_a_joint_that_ignores_the_catch_stops_the_loop(self):
+        # 3 Dec: J3's drive went limp, sagged past its wall and was re-caught every
+        # 1.5 s, which locked J2 as well. Now the second check holds and reports it.
+        self.enter()
+        self.plant.hand = list(self.plant.q)
+        self.plant.hand[2] = 0.10           # J3 below its catch point and not moving
+        self.run_for(DT * 2)
+        self.assertEqual(self.core.phase, "CATCH")
+        self.run_for(tc.CATCH_RETURN_SEC + tc.CATCH_SETTLE_SEC + 0.05)
+        self.assertEqual(self.core.phase, "HOLD")
+        self.assertIn("joint3 did not follow the catch", self.core.detail)
+
     def test_hold_and_feedback_loss(self):
         self.enter()
         self.assertTrue(self.core.request_hold(self.plant.q, self.now)[0])

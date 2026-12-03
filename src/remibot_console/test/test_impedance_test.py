@@ -130,12 +130,12 @@ class CoupledRangeTest(unittest.TestCase):
         return it.drag_ranges((0.0, 0.8, j3, 0.0, 0.0), self.drag)[3][0]
 
     def test_j4_lower_end_follows_j3(self):
-        self.assertAlmostEqual(self.j4_low(0.20), -0.40)
-        self.assertAlmostEqual(self.j4_low(0.25), -0.80)
-        self.assertAlmostEqual(self.j4_low(0.30), -1.20)
-        self.assertAlmostEqual(self.j4_low(1.40), -1.50)
+        self.assertAlmostEqual(self.j4_low(0.20), -0.60)
+        self.assertAlmostEqual(self.j4_low(0.225), -0.85)
+        self.assertAlmostEqual(self.j4_low(0.30), -1.35)
+        self.assertAlmostEqual(self.j4_low(1.40), -1.65)
         # J3 past its own wall does not loosen J4: J3 is clamped first.
-        self.assertAlmostEqual(self.j4_low(0.10), -0.40)
+        self.assertAlmostEqual(self.j4_low(0.10), -0.60)
 
     def test_other_joints_untouched(self):
         ranges = it.drag_ranges((0.0, 0.8, 0.25, 0.0, 0.0), self.drag)
@@ -155,9 +155,26 @@ class CoupledRangeTest(unittest.TestCase):
         wall = it.wall_torque(q, it.drag_ranges(q, self.drag), self.drag["wall"])
         self.assertGreater(wall[3], 0.0)  # pushes the wrist up
 
+    def test_drag_stays_inside_the_firmware_limits(self):
+        fw = it.firmware_limits()
+        self.assertAlmostEqual(fw[2][1], 2.127, places=3)   # where J3 went limp on 3 Dec
+        self.assertAlmostEqual(fw[3][1], 1.146, places=3)
+        for (lo, hi), (flo, fhi) in zip(self.drag["range"], fw):
+            self.assertGreaterEqual(lo - self.drag["margin"], flo + it.FIRMWARE_CLEARANCE - 1e-9)
+            self.assertLessEqual(hi + self.drag["margin"], fhi - it.FIRMWARE_CLEARANCE + 1e-9)
+
+    def test_config_rejects_a_range_past_the_firmware_limit(self):
+        text = it.CONFIG_FILE.read_text(encoding="utf-8").replace(
+            "- [0.20, 2.00]             # J3", "- [0.20, 2.10]             # J3")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "c.yaml"
+            path.write_text(text, encoding="utf-8")
+            with self.assertRaises(ValueError):
+                it.load_config(path)
+
     def test_config_rejects_a_rising_table(self):
         text = (it.CONFIG_FILE.read_text(encoding="utf-8")
-                .replace("- [0.30, -1.20]", "- [0.30, -0.20]"))
+                .replace("- [0.30, -1.35]", "- [0.30, -0.20]"))
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "c.yaml"
             path.write_text(text, encoding="utf-8")

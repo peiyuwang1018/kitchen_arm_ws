@@ -69,6 +69,31 @@ SWITCH_TOL = 0.03             # rad a joint may move during the watch
 # --- pure helpers (tested offline) --------------------------------------------
 
 
+FIRMWARE_MARGIN = 0.95      # set_hardware_limits.py: MARGIN_RATIO
+FIRMWARE_ZERO_AVOID = 0.01  # set_hardware_limits.py: ZERO_AVOID_MARGIN
+FIRMWARE_CLEARANCE = 0.03   # rad a drag catch point keeps from the firmware limit
+
+
+def firmware_limits(motors: list | None = None) -> list:
+    """Joint-side position limits that set_hardware_limits.py writes into the drives.
+
+    Same rule as that script: the software band (gravity_hold_test.LIMITS) converted
+    to the motor side, shrunk to 95 % about its centre, a lower bound >= 0 pushed to
+    -0.01 (and an upper bound <= 0 to +0.01), converted back. On 3 Dec J3 reached
+    +2.127, exactly its limit here, and went limp: drag must stay inside these.
+    """
+    motors = motors or gh.load_motors()
+    out = []
+    for (jlo, jhi), m in zip(gh.LIMITS, motors):
+        a, b = sorted((m["d"] * jlo * m["g"], m["d"] * jhi * m["g"]))
+        centre, half = (a + b) / 2, (b - a) / 2 * FIRMWARE_MARGIN
+        lo, hi = centre - half, centre + half
+        lo = -FIRMWARE_ZERO_AVOID if lo >= 0 else lo
+        hi = FIRMWARE_ZERO_AVOID if hi <= 0 else hi
+        out.append(tuple(sorted((lo / (m["d"] * m["g"]), hi / (m["d"] * m["g"])))))
+    return out
+
+
 def load_config(path: Path = CONFIG_FILE) -> dict:
     cfg = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
     pose = tuple(float(v) for v in cfg["pose"])
@@ -116,6 +141,11 @@ def load_config(path: Path = CONFIG_FILE) -> dict:
         limit_lo, limit_hi = gh.LIMITS[k]
         if not (limit_lo <= lo < hi <= limit_hi and lo <= pose[k] <= hi):
             raise ValueError(f"drag.range of {JOINTS[k]} must contain the pose and lie inside {gh.LIMITS[k]}")
+    for k, ((lo, hi), (flo, fhi)) in enumerate(zip(out["drag"]["range"], firmware_limits())):
+        margin = out["drag"]["margin"]
+        if lo - margin < flo + FIRMWARE_CLEARANCE or hi + margin > fhi - FIRMWARE_CLEARANCE:
+            raise ValueError(f"drag.range of {JOINTS[k]} plus wall_margin must stay {FIRMWARE_CLEARANCE} rad inside "
+                             f"the drive's firmware limits {flo:+.3f}..{fhi:+.3f}")
     table = out["drag"]["j4_lower_vs_j3"]
     if table:
         if len({a for a, _ in table}) != len(table):
