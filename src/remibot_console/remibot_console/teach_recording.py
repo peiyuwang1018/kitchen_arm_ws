@@ -1,25 +1,49 @@
-"""Taught trajectories: file format, listing, and conversion into a replay plan.
+"""Taught trajectories: file format, the trajectory library, and the replay plan.
 
 Pure Python (no ROS), shared by scripts/teach_controller.py, which records while
-the operator drags the arm, and the system state manager, which replays.
+the operator drags the arm, the system state manager, which replays, and the
+console's trajectory library tab.
 
-File: ~/remibot_teach/<name>.json
-    {"format": 1, "name": ..., "created": ISO time, "joints": [joint1..joint5],
-     "rate_hz": 50, "points": [[t, q1, ..., q5], ...]}
+File: ~/remibot_teach/<name>.json (REMIBOT_TEACH_DIR overrides the folder).
+<name> is the recording's fixed id (teach_YYYYmmdd_HHMMSS); the operator gives it a
+title and a description, which are the only fields ever changed after saving.
+    {"format": 2, "name": id, "title": ..., "description": ..., "created": ISO time,
+     "joints": [joint1..joint5], "rate_hz": 100, "duration": s, "samples": n,
+     "points":     [[t, q1..q5], ...]     joint side, rad, t from 0
+     "velocities": [[dq1..dq5], ...]      rad/s, or null
+     "torques":    [[tau1..tau5], ...]    measured joint torque N*m, or null
+     "events":     [[t, phase, detail], ...]   teach controller phase changes
+     "meta": {...}}
+Format 1 (points only, 50 Hz) still loads. Deleting moves a file to .trash/.
 """
 
 from __future__ import annotations
 
 import json
 import math
-from dataclasses import dataclass
+import os
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Sequence
 
 JOINTS = ("joint1", "joint2", "joint3", "joint4", "joint5")
-TEACH_DIR = Path("~/remibot_teach").expanduser()
-FORMAT = 1
+TEACH_DIR = Path(os.environ.get("REMIBOT_TEACH_DIR", "~/remibot_teach")).expanduser()
+TRASH = ".trash"
+FORMAT = 2
+READABLE_FORMATS = (1, 2)
+TITLE_MAX = 80
+# Replay through the trajectory bridge in POSITION_PID (used by the state manager,
+# and by the library tab to tell beforehand whether a recording can be replayed).
+REPLAY_LIMITS = (
+    (-math.pi, math.pi),
+    (0.0, 2.618),
+    (0.0, 2.182),
+    (-1.833, 1.222),
+    (-2.0 * math.pi, 2.0 * math.pi),
+)
+REPLAY_MAX_SPEED = (0.5, 0.5, 0.5, 0.8, 0.8)   # rad/s; slower recordings are kept as taught
+REPLAY_DT_SEC = 0.05
 STILL_RAD = 0.002          # motion below this at either end counts as standing still
 MIN_DURATION_SEC = 0.5
 
@@ -34,47 +58,122 @@ class Recording:
     path: Path
     times: tuple            # s, starting at 0
     positions: tuple        # tuple of 5-tuples, joint side, rad
+    velocities: tuple | None = None
+    torques: tuple | None = None
+    events: tuple = ()      # (t, phase, detail)
+    title: str = ""
+    description: str = ""
+    created: str = ""
+    rate_hz: float = 0.0
+    meta: dict = field(default_factory=dict)
 
     @property
     def duration(self) -> float:
         return self.times[-1] - self.times[0] if self.times else 0.0
+
+    @property
+    def label(self) -> str:
+        return self.title or self.name
 
 
 def recording_name(now: datetime | None = None) -> str:
     return (now or datetime.now()).strftime("teach_%Y%m%d_%H%M%S")
 
 
+def _row(values, digits: int, what: str, t) -> list | None:
+    if values is None:
+        return None
+    values = [float(v) for v in values]
+    if len(values) != len(JOINTS):
+        raise RecordingError(f"bad {what} at t={t}: {values}")
+    return [round(v, digits) if math.isfinite(v) else None for v in values]
+
+
 def save_recording(samples: Sequence, directory: Path = TEACH_DIR, name: str | None = None,
-                   rate_hz: float = 50.0) -> Path:
-    """samples: (t, q) with q five joint angles. Times are shifted to start at 0."""
+                   rate_hz: float = 100.0, events: Sequence = (), title: str = "",
+                   description: str = "", meta: dict | None = None) -> Path:
+    """samples: (t, q) or (t, q, dq, tau); q five joint angles, dq and tau five values or
+    None. Times (also of events) are shifted to start at the first sample."""
     if len(samples) < 2:
         raise RecordingError("a recording needs at least two samples")
     t0 = float(samples[0][0])
-    points = []
-    for t, q in samples:
+    points, velocities, torques = [], [], []
+    for sample in samples:
+        t, q = sample[0], sample[1]
+        dq = sample[2] if len(sample) > 2 else None
+        tau = sample[3] if len(sample) > 3 else None
         q = [float(v) for v in q]
         if len(q) != len(JOINTS) or not all(math.isfinite(v) for v in q):
             raise RecordingError(f"bad sample at t={t}: {q}")
         points.append([round(float(t) - t0, 4)] + [round(v, 5) for v in q])
+        velocities.append(_row(dq, 4, "velocity", t))
+        torques.append(_row(tau, 3, "torque", t))
+    name = name or recording_name()
+    data = {
+        "format": FORMAT, "name": name, "title": _clean_title(title) if title else "",
+        "description": str(description or ""),
+        "created": datetime.now().isoformat(timespec="seconds"),
+        "joints": list(JOINTS), "rate_hz": rate_hz,
+        "duration": round(points[-1][0], 3), "samples": len(points),
+        "points": points,
+        "velocities": None if all(v is None for v in velocities) else velocities,
+        "torques": None if all(v is None for v in torques) else torques,
+        "events": [[round(float(t) - t0, 4), str(phase), str(detail)] for t, phase, detail in events],
+        "meta": dict(meta or {}),
+    }
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
-    name = name or recording_name()
     path = directory / f"{name}.json"
-    path.write_text(json.dumps({"format": FORMAT, "name": name,
-                                "created": datetime.now().isoformat(timespec="seconds"),
-                                "joints": list(JOINTS), "rate_hz": rate_hz, "points": points}),
-                    encoding="utf-8")
+    _write(path, data)
     return path
+
+
+def _write(path: Path, data: dict) -> None:
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(data, separators=(",", ":")), encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def _clean_title(title: str) -> str:
+    title = " ".join(str(title).split())
+    if not title:
+        raise RecordingError("the title is empty")
+    if len(title) > TITLE_MAX:
+        raise RecordingError(f"the title is longer than {TITLE_MAX} characters")
+    return title
+
+
+def _read(path: Path) -> dict:
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise RecordingError(f"cannot read {Path(path).name}: {exc}") from exc
+    if not isinstance(data, dict) or data.get("format") not in READABLE_FORMATS \
+            or list(data.get("joints", [])) != list(JOINTS):
+        raise RecordingError(f"{Path(path).name}: unsupported format or joint list")
+    return data
+
+
+def _channel(data: dict, key: str, n: int, name: str):
+    rows = data.get(key)
+    if rows is None:
+        return None
+    if len(rows) != n:
+        raise RecordingError(f"{name}: {key} has {len(rows)} rows for {n} points")
+    out = []
+    for row in rows:
+        if row is None:
+            out.append(None)
+            continue
+        if len(row) != len(JOINTS):
+            raise RecordingError(f"{name}: malformed {key} row {row}")
+        out.append(tuple(math.nan if v is None else float(v) for v in row))
+    return tuple(out)
 
 
 def load_recording(path: Path) -> Recording:
     path = Path(path)
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        raise RecordingError(f"cannot read {path}: {exc}") from exc
-    if data.get("format") != FORMAT or list(data.get("joints", [])) != list(JOINTS):
-        raise RecordingError(f"{path.name}: unsupported format or joint list")
+    data = _read(path)
     points = data.get("points") or []
     if len(points) < 2:
         raise RecordingError(f"{path.name}: fewer than two points")
@@ -87,7 +186,17 @@ def load_recording(path: Path) -> Recording:
             raise RecordingError(f"{path.name}: times must increase")
         times.append(t)
         positions.append(tuple(float(v) for v in row[1:]))
-    return Recording(str(data.get("name", path.stem)), path, tuple(times), tuple(positions))
+    events = tuple((float(e[0]), str(e[1]), str(e[2]) if len(e) > 2 else "")
+                   for e in data.get("events") or [])
+    return Recording(
+        name=str(data.get("name", path.stem)), path=path, times=tuple(times),
+        positions=tuple(positions),
+        velocities=_channel(data, "velocities", len(points), path.name),
+        torques=_channel(data, "torques", len(points), path.name),
+        events=events, title=str(data.get("title") or ""),
+        description=str(data.get("description") or ""), created=str(data.get("created") or ""),
+        rate_hz=float(data.get("rate_hz") or 0.0), meta=dict(data.get("meta") or {}),
+    )
 
 
 def list_recordings(directory: Path = TEACH_DIR) -> list:
@@ -96,6 +205,82 @@ def list_recordings(directory: Path = TEACH_DIR) -> list:
     if not directory.is_dir():
         return []
     return sorted(directory.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
+
+
+@dataclass(frozen=True)
+class LibraryEntry:
+    name: str
+    path: Path
+    title: str = ""
+    description: str = ""
+    created: str = ""
+    duration: float = 0.0
+    samples: int = 0
+    events: int = 0
+    format: int = 0
+    error: str = ""         # set when the file cannot be read
+
+    @property
+    def label(self) -> str:
+        return self.title or self.name
+
+
+def list_library(directory: Path = TEACH_DIR) -> list:
+    """LibraryEntry per recording file, newest first; unreadable files are listed with error."""
+    entries = []
+    for path in list_recordings(directory):
+        try:
+            data = _read(path)
+            points = data.get("points") or []
+            duration = float(data.get("duration", points[-1][0] - points[0][0] if points else 0.0))
+            entries.append(LibraryEntry(
+                name=str(data.get("name", path.stem)), path=path,
+                title=str(data.get("title") or ""), description=str(data.get("description") or ""),
+                created=str(data.get("created") or ""), duration=duration,
+                samples=int(data.get("samples", len(points))), events=len(data.get("events") or []),
+                format=int(data["format"])))
+        except (RecordingError, KeyError, TypeError, ValueError, IndexError) as exc:
+            entries.append(LibraryEntry(name=path.stem, path=path, error=str(exc)))
+    return entries
+
+
+def update_info(name: str, title: str | None = None, description: str | None = None,
+                directory: Path = TEACH_DIR) -> Path:
+    """Change the title and/or description; the recorded data are never touched."""
+    path = resolve_recording(name, directory)
+    data = _read(path)
+    if title is not None:
+        data["title"] = _clean_title(title)
+    if description is not None:
+        data["description"] = str(description).strip()
+    stat = path.stat()
+    _write(path, data)
+    os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))   # keep its place in "newest first"
+    return path
+
+
+def delete_recording(name: str, directory: Path = TEACH_DIR) -> Path:
+    """Move a recording to <directory>/.trash/ (restorable by moving it back)."""
+    path = resolve_recording(name, directory)
+    trash = Path(directory) / TRASH
+    trash.mkdir(parents=True, exist_ok=True)
+    target = trash / path.name
+    if target.exists():
+        target = trash / f"{path.stem}_{datetime.now().strftime('%H%M%S%f')}{path.suffix}"
+    os.replace(path, target)
+    return target
+
+
+def check_replay(rec: Recording) -> tuple:
+    """(ok, message, replay duration in s) for a replay through the state manager."""
+    try:
+        plan = plan_replay(rec, REPLAY_LIMITS, REPLAY_MAX_SPEED, dt=REPLAY_DT_SEC)
+    except RecordingError as exc:
+        return False, str(exc), 0.0
+    duration = plan[-1][0]
+    slower = duration > (rec.duration + 1e-6)
+    note = f"replays in {duration:.1f} s" + (" (slowed to the replay speed limit)" if slower else "")
+    return True, note, duration
 
 
 def resolve_recording(name: str, directory: Path = TEACH_DIR) -> Path:

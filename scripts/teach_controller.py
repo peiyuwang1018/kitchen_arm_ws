@@ -13,7 +13,9 @@ Enter (only from home, drives enabled in POSITION_PID by motor_init):
 Drag: K = 0 on the free joints, feedforward = gravity + part of the Coulomb
   friction, soft walls at the range ends. Past a wall or too fast the arm is
   caught: stiff spring, target pulled back inside the range, then drag resumes.
-Record: while dragging, joint angles at 50 Hz to ~/remibot_teach/<name>.json.
+Record: while dragging, joint angles, velocities and measured torques at 100 Hz, plus
+  every phase change (catch, hold, ...), to ~/remibot_teach/<name>.json
+  (format in remibot_console/teach_recording.py).
 Hold: stiff spring where the arm is (used for ESTOP), until exit.
 Lost drive: a drive silent for 0.3 s, or one that answers but whose torque has not
   followed its command for 0.4 s (3 Dec: J3 at its firmware position limit), ends
@@ -55,7 +57,7 @@ TRACK_ERROR = 0.3         # rad for 1 s during a positioning move -> hold
 CATCH_RETURN_SEC = 1.0
 CATCH_SETTLE_SEC = 0.5
 CATCH_MISS = 0.03          # rad; a range catch that recovered < 40 % of its pull -> hold, do not loop
-RECORD_EVERY = 2          # ticks: 50 Hz
+RECORD_EVERY = 1          # ticks: 100 Hz, the raw rate; trimming and resampling come later
 MOVE_SPEED = 0.2          # rad/s peak for positioning moves
 DEFAULT_DRIVE_MAX = (24.0, 24.0, 24.0, 7.0, 4.1)   # actuator side, read with candletool on 2 Dec
 # A drive that answers but ignores its commands. Its measured torque is its own
@@ -127,6 +129,7 @@ class TeachCore:
     event: str = ""
     event_seq: int = 0
     samples: list = field(default_factory=list)
+    events: list = field(default_factory=list)
     _since: float = 0.0
     _route: list = field(default_factory=list)
     _hold: tuple = (0.0,) * 5
@@ -139,6 +142,8 @@ class TeachCore:
     _stale_since: float | None = None
     _phase_started: bool = False
     _lost: tuple = ()
+    _tau_now: tuple | None = None
+    _switch_q: tuple | None = None
     _all_silent_since: float | None = None
     _last_out: Output | None = None
     _gains: tuple | None = None
@@ -160,6 +165,8 @@ class TeachCore:
             self.detail = detail
 
     def _go(self, phase: str, now: float, detail: str = "") -> None:
+        if self.recording and phase != self.phase:
+            self.events.append((now, phase, detail))
         self.phase = phase
         self._since = now
         self._phase_started = False
@@ -237,6 +244,7 @@ class TeachCore:
                 return True, "already recording"
             self.recording = True
             self.samples = []
+            self.events = []
             return True, "recording"
         if not self.recording:
             return False, "not recording"
@@ -250,7 +258,9 @@ class TeachCore:
             self.samples = []
             return False, "recording too short, nothing saved"
         try:
-            path = tr.save_recording(self.samples, self.teach_dir)
+            path = tr.save_recording(
+                self.samples, self.teach_dir, rate_hz=RATE_HZ / RECORD_EVERY, events=self.events,
+                meta={"source": "teach_controller", "teach_pose": list(self.cfg.get("pose", []))})
         except (tr.RecordingError, OSError) as exc:
             return False, f"saving failed: {exc}"
         self.last_file = path.name
@@ -275,6 +285,7 @@ class TeachCore:
             return Output()
         alive = tuple(bool(a) for a in alive) if alive is not None else (bool(fresh),) * 5
         q, dq = tuple(q), tuple(dq)
+        self._tau_now = tuple(tau) if tau is not None else None
         if self.phase == "LOST":
             return self._remember(now, self._tick_lost(now, q, alive))
         if not all(alive):
@@ -381,6 +392,7 @@ class TeachCore:
             return Output(target=gh.HOME, tau=g0, gains=gains)
         if not self._mode_wait:
             self._mode_wait, self._mode_result = "IMPEDANCE", None
+            self._switch_q = q
             return Output(target=gh.HOME, tau=g0, mode="IMPEDANCE")
         if self._mode_result is None:
             if elapsed > 5.0:
@@ -399,7 +411,11 @@ class TeachCore:
         return Output(target=gh.HOME, tau=tuple(self.g_hat(gh.HOME)))
 
     def _watch(self, now, q, hold, tau, next_phase, mode_name) -> Output:
-        moved = [abs(a - b) for a, b in zip(q, hold)]
+        # Movement since set_mode was issued, not distance from home: the stiff spring
+        # can leave a joint a few hundredths short of home against static friction
+        # (3 Dec, 16:32: J2 rested at +0.040 and the exit was refused as a jump).
+        ref = self._switch_q or hold
+        moved = [abs(a - b) for a, b in zip(q, ref)]
         k = max(range(5), key=lambda i: moved[i])
         if moved[k] > it.SWITCH_TOL:
             self.recording = False
@@ -455,13 +471,13 @@ class TeachCore:
         drag = self.cfg["drag"]
         return (drag["K"], drag["D"], self.cfg["max_torque"])
 
-    def _record(self, now, q) -> None:
+    def _record(self, now, q, dq=None) -> None:
         if self.recording and self._ticks % RECORD_EVERY == 0:
-            self.samples.append((now, q))
+            self.samples.append((now, q, dq, self._tau_now))
 
     def _tick_drag(self, now, q, dq) -> Output:
         drag = self.cfg["drag"]
-        self._record(now, q)
+        self._record(now, q, dq)
         ranges = it.drag_ranges(q, drag)
         k = it.outside_range(q, it.widen(ranges, drag["margin"]))
         over = [abs(v) - m for v, m in zip(dq, drag["max_speed"])]
@@ -481,14 +497,17 @@ class TeachCore:
         return Output(target=target, tau=tuple(tau))
 
     def _tick_catch(self, now, q, dq) -> Output:
-        self._record(now, q)
+        self._record(now, q, dq)
         t = now - self._since
         target = gh.blend(self._catch_from, self._catch_to, t, CATCH_RETURN_SEC)
         if t >= CATCH_RETURN_SEC + CATCH_SETTLE_SEC:
             # Only joints the catch had to move back (range catches); a speed catch
             # holds in place and has nothing to check.
             pull = [abs(b - a) for a, b in zip(self._catch_from, self._catch_to)]
-            miss = [abs(a - b) if p > 1e-6 else 0.0 for a, b, p in zip(q, self._catch_to, pull)]
+            # Shortfall towards the target only: a joint carried past the target
+            # (3 Dec, 16:31: J3 lifted to 0.238 above its 0.200 target) has followed.
+            miss = [max(0.0, (b - a) * math.copysign(1.0, b - c)) if p > 1e-6 else 0.0
+                    for a, b, c, p in zip(q, self._catch_to, self._catch_from, pull)]
             k = max(range(5), key=lambda i: miss[i])
             if miss[k] > max(CATCH_MISS, 0.6 * pull[k]):
                 # The stiff spring could not bring the joint back: its drive is not
@@ -528,6 +547,7 @@ class TeachCore:
             return Output(target=gh.HOME, tau=g0, gains=gains)
         if not self._mode_wait:
             self._mode_wait, self._mode_result = "POSITION_PID", None
+            self._switch_q = q
             return Output(target=gh.HOME, tau=g0, mode="POSITION_PID")
         if self._mode_result is None:
             if elapsed > 5.0:

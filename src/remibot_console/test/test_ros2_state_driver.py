@@ -94,6 +94,14 @@ class Ros2StateDriverTest(unittest.TestCase):
         self.assertEqual(self.results, [(True, "raise accepted")])
         self.assertEqual(self.driver.pending_request_count, 0)
 
+    def test_replay_request_carries_the_recording_id(self):
+        self.driver.request_transition("REPLAYING", name="teach_20261203_163029")
+        payload = json.loads(self.publisher.messages[-1].data)
+        self.assertEqual(payload["transition"], "REPLAYING")
+        self.assertEqual(payload["name"], "teach_20261203_163029")
+        self.driver.request_transition("PREP_POSE")
+        self.assertNotIn("name", json.loads(self.publisher.messages[-1].data))
+
     def test_missing_result_times_out_and_user_can_retry(self):
         self.driver.request_transition("PREP_POSE")
         self.now = 105.0

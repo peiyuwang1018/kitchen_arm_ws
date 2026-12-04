@@ -111,7 +111,8 @@ class StateBackend(QObject):
     """State-machine interface shared by mock and future ROS2 drivers."""
 
     @abstractmethod
-    def request_transition(self, target_state: str) -> tuple[bool, str]:
+    def request_transition(self, target_state: str, name: str = "") -> tuple[bool, str]:
+        """name: optional argument of the transition, e.g. the recording for REPLAYING."""
         raise NotImplementedError
 
     @abstractmethod

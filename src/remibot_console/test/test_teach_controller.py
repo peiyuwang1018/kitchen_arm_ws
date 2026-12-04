@@ -191,6 +191,54 @@ class CoreTest(unittest.TestCase):
         self.assertEqual(self.core.phase, "HOLD")
         self.assertIn("joint3 did not follow the catch", self.core.detail)
 
+    def test_recording_keeps_velocity_torque_and_phase_changes(self):
+        self.enter()
+        torque = self.drive_torque()
+        self.assertTrue(self.core.request_record(True, self.now)[0])
+        self.plant.hand = list(self.plant.q)
+        for _ in range(50):
+            self.plant.hand[1] += 0.002
+            self.run_for(DT, torque=torque)
+        lo = it.drag_ranges(self.plant.q, self.core.cfg["drag"])[2][0]
+        self.plant.hand[2] = lo - 0.1                 # pushed past the J3 catch point
+        self.run_for(0.3, torque=torque)
+        self.plant.hand = None
+        self.run_for(2.0, torque=torque)
+        self.assertTrue(self.core.request_record(False, self.now)[0])
+        rec = tr.load_recording(Path(self.tmp.name) / self.core.last_file)
+        self.assertEqual(rec.rate_hz, 100.0)
+        self.assertGreater(len(rec.times), 200)
+        self.assertIsNotNone(rec.velocities)
+        self.assertIsNotNone(rec.torques)
+        self.assertAlmostEqual(rec.velocities[25][1], 0.2, places=1)
+        self.assertIn("CATCH", [e[1] for e in rec.events])
+        self.assertEqual(rec.meta["source"], "teach_controller")
+
+    def test_a_joint_carried_past_the_catch_target_has_followed(self):
+        # 3 Dec, 16:31: J3 was caught below its range and lifted by hand to 0.238,
+        # past its 0.200 target; that was reported as "did not follow the catch".
+        self.enter()
+        lo = it.drag_ranges(self.plant.q, self.core.cfg["drag"])[2][0]
+        self.plant.hand = list(self.plant.q)
+        self.plant.hand[2] = lo - 0.04
+        self.run_for(DT * 2)
+        self.assertEqual(self.core.phase, "CATCH")
+        self.plant.hand[2] = lo + 0.04        # carried past the target and held there
+        self.run_for(tc.CATCH_RETURN_SEC + tc.CATCH_SETTLE_SEC + 0.05)
+        self.assertNotEqual(self.core.phase, "HOLD")
+
+    def test_exit_switch_accepts_a_joint_resting_short_of_home(self):
+        # 3 Dec, 16:32: the spring left J2 at +0.040 against static friction; the
+        # watch compared with home and refused the exit as a jump.
+        self.enter()
+        self.assertTrue(self.core.request_exit(self.plant.q, self.now)[0])
+        while self.core.phase == "EXIT_MOVE":
+            self.run_for(DT)
+        self.plant.hand = list(gh.HOME)
+        self.plant.hand[1] = 0.040
+        self.run_for(3.0)
+        self.assertEqual(self.core.phase, "IDLE", self.core.detail)
+
     def test_hold_and_feedback_loss(self):
         self.enter()
         self.assertTrue(self.core.request_hold(self.plant.q, self.now)[0])

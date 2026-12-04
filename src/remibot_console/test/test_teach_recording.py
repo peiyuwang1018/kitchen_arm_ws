@@ -51,6 +51,79 @@ class FileTest(unittest.TestCase):
                 tr.load_recording(bad)
 
 
+class FormatTwoTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def raw(self):
+        out = []
+        for t, q in sweep():
+            out.append((t + 100.0, q, (0.0, 0.2, 0.0, 0.0, 0.0), (0.1, float("nan"), 0.9, 0.0, 0.0)))
+        return out
+
+    def test_velocities_torques_events_and_meta_round_trip(self):
+        path = tr.save_recording(self.raw(), self.dir, name="r", events=[(101.0, "CATCH", "joint2 0.9")],
+                                 meta={"source": "test"})
+        rec = tr.load_recording(path)
+        self.assertEqual(rec.times[0], 0.0)
+        self.assertEqual(rec.velocities[0][1], 0.2)
+        self.assertTrue(math.isnan(rec.torques[0][1]))          # not finite -> stored as null
+        self.assertEqual(rec.torques[0][2], 0.9)
+        self.assertEqual(rec.events, ((1.0, "CATCH", "joint2 0.9"),))
+        self.assertEqual(rec.meta, {"source": "test"})
+        self.assertEqual(rec.label, "r")
+
+    def test_format_one_files_still_load(self):
+        path = self.dir / "old.json"
+        path.write_text('{"format": 1, "name": "old", "joints": ["joint1", "joint2", "joint3", '
+                        '"joint4", "joint5"], "rate_hz": 50, "points": [[0, 0, 0, 0, 0, 0], '
+                        '[0.02, 0, 0.1, 0, 0, 0]]}')
+        rec = tr.load_recording(path)
+        self.assertIsNone(rec.velocities)
+        self.assertEqual(rec.events, ())
+        self.assertEqual(tr.list_library(self.dir)[0].format, 1)
+
+    def test_library_listing_title_description_and_trash(self):
+        tr.save_recording(self.raw(), self.dir, name="a")
+        time.sleep(0.01)
+        tr.save_recording(self.raw(), self.dir, name="b", title="stir once")
+        (self.dir / "broken.json").write_text("{")
+        entries = tr.list_library(self.dir)
+        self.assertEqual({e.name for e in entries}, {"a", "b", "broken"})
+        broken = next(e for e in entries if e.name == "broken")
+        self.assertTrue(broken.error)
+        b = next(e for e in entries if e.name == "b")
+        self.assertEqual(b.label, "stir once")
+        self.assertAlmostEqual(b.duration, 2.4, places=3)
+        before = tr.load_recording(self.dir / "a.json").positions
+        tr.update_info("a", title="  pick   up  ", description="lid, slow", directory=self.dir)
+        rec = tr.load_recording(self.dir / "a.json")
+        self.assertEqual((rec.title, rec.description), ("pick up", "lid, slow"))
+        self.assertEqual(rec.positions, before)                 # data untouched
+        order = [p.stem for p in tr.list_recordings(self.dir) if p.stem != "broken"]
+        self.assertEqual(order, ["b", "a"])                     # order kept after renaming
+        with self.assertRaises(tr.RecordingError):
+            tr.update_info("a", title="   ", directory=self.dir)
+        moved = tr.delete_recording("a", self.dir)
+        self.assertEqual(moved.parent.name, tr.TRASH)
+        self.assertNotIn("a", {e.name for e in tr.list_library(self.dir)})
+        tr.save_recording(self.raw(), self.dir, name="a")
+        self.assertNotEqual(tr.delete_recording("a", self.dir), moved)   # no overwrite in the trash
+
+    def test_check_replay(self):
+        ok, note, duration = tr.check_replay(tr.load_recording(tr.save_recording(self.raw(), self.dir, name="c")))
+        self.assertTrue(ok, note)
+        self.assertGreater(duration, 0.0)
+        still = [(k * 0.01, (0, 0.5, 0.5, 0, 0)) for k in range(100)]
+        ok, note, _ = tr.check_replay(tr.load_recording(tr.save_recording(still, self.dir, name="d")))
+        self.assertFalse(ok)
+        self.assertIn("motion", note)
+
+
 class ReplayPlanTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

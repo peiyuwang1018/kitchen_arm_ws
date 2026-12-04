@@ -48,6 +48,7 @@ from .system_state_panels import (
     SystemStateHeader,
 )
 from .theme import LIGHT_STYLE_SHEET
+from .trajectory_library_panel import TrajectoryLibraryPanel
 from .widgets.mujoco_viewport import MujocoViewport
 from .widgets.plot import MultiLinePlot
 
@@ -144,6 +145,8 @@ class MainWindow(QMainWindow):
         if self.state_backend is not None:
             self.system_state_page = self._system_state_tab()
             self.tabs.addTab(self.system_state_page, "System State")
+        self.trajectory_library = TrajectoryLibraryPanel(self.state_backend)
+        self.tabs.addTab(self.trajectory_library, "Trajectories")
         self.tabs.addTab(self._tuning_tab(), "Motors and Tuning")
         self.history_panel = HistoryPanel(backend=self.backend)
         self.tabs.addTab(self.history_panel, "History")

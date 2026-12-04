@@ -12,6 +12,7 @@ class RecordingStateBackend(StateBackend):
         self.snapshot = SystemStateSnapshot("BOOT", None, 0, "AUTO", False)
         self.callbacks = []
         self.requests = []
+        self.names = []
 
     def set_state(
         self,
@@ -29,8 +30,9 @@ class RecordingStateBackend(StateBackend):
         for callback in self.callbacks:
             callback(self.snapshot)
 
-    def request_transition(self, target_state: str) -> tuple[bool, str]:
+    def request_transition(self, target_state: str, name: str = "") -> tuple[bool, str]:
         self.requests.append(target_state)
+        self.names.append(name)
         return True, f"requested {target_state}"
 
     def request_estop(self) -> tuple[bool, str]:

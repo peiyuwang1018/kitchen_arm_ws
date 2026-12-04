@@ -1005,15 +1005,9 @@ class TransitionDebouncer:
 
 JOINT_NAMES = ("joint1", "joint2", "joint3", "joint4", "joint5")
 # Replay of taught trajectories (POSITION_PID through the trajectory bridge).
-REPLAY_LIMITS = (
-    (-math.pi, math.pi),
-    (0.0, 2.618),
-    (0.0, 2.182),
-    (-1.833, 1.222),
-    (-2.0 * math.pi, 2.0 * math.pi),
-)
-REPLAY_MAX_SPEED = (0.5, 0.5, 0.5, 0.8, 0.8)   # rad/s; slower recordings are kept as taught
-REPLAY_DT_SEC = 0.05
+REPLAY_LIMITS = teach_recording.REPLAY_LIMITS
+REPLAY_MAX_SPEED = teach_recording.REPLAY_MAX_SPEED
+REPLAY_DT_SEC = teach_recording.REPLAY_DT_SEC
 REPLAY_LEAD_IN_SEC = 0.5
 JOINT_STATE_MAX_AGE_SEC = 0.5
 STIR_CENTER = (-0.088, -0.240, 0.220)

@@ -98,7 +98,7 @@ class MockStateDriver(StateBackend):
             self._callbacks.append(callback)
         callback(self.state_snapshot())
 
-    def request_transition(self, target_state: str) -> tuple[bool, str]:
+    def request_transition(self, target_state: str, name: str = "") -> tuple[bool, str]:
         target = target_state.strip().upper()
         if not target:
             return False, "Target state is empty"

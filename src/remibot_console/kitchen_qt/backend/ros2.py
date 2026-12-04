@@ -155,7 +155,7 @@ class Ros2Backend(ArmBackend, StateBackend):
         self.state.set_backend(self.name, False)
         self.state_changed.emit()
 
-    def request_transition(self, target_state: str) -> tuple[bool, str]:
+    def request_transition(self, target_state: str, name: str = "") -> tuple[bool, str]:
         reason = (
             "The real ROS2 state manager is deferred to Iteration 3b; "
             f"transition to {target_state} was not sent"

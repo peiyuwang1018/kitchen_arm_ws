@@ -223,8 +223,8 @@ class Ros2StateDriver(StateBackend):
         if callback not in self._result_callbacks:
             self._result_callbacks.append(callback)
 
-    def request_transition(self, target_state: str) -> tuple[bool, str]:
-        return self._send_request(target_state)
+    def request_transition(self, target_state: str, name: str = "") -> tuple[bool, str]:
+        return self._send_request(target_state, name=name)
 
     def request_estop(self) -> tuple[bool, str]:
         return self._send_request("EMERGENCY_STOP")
@@ -240,6 +240,7 @@ class Ros2StateDriver(StateBackend):
         target_state: str,
         *,
         direction: str = "CW",
+        name: str = "",
     ) -> tuple[bool, str]:
         target = str(target_state).strip().upper()
         direction = str(direction).strip().upper()
@@ -252,13 +253,16 @@ class Ros2StateDriver(StateBackend):
                 pending = self._tracker.issue(target, direction, self._monotonic())
             except RuntimeError as exc:
                 return False, str(exc)
+        command = {
+            "request_id": pending.request_id,
+            "transition": target,
+            "direction": direction,
+        }
+        if str(name).strip():
+            command["name"] = str(name).strip()
         message = self._String()
         message.data = json.dumps(
-            {
-                "request_id": pending.request_id,
-                "transition": target,
-                "direction": direction,
-            },
+            command,
             separators=(",", ":"),
             sort_keys=True,
         )

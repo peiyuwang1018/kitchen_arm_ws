@@ -243,7 +243,7 @@ class StateControlPanel(QFrame):
             "From STOWED: switch to IMPEDANCE at home and drag the arm by hand. Joystick: Share."
         )
         self.record_button = self._button("Start Recording", grid, 5, 1)
-        self.record_button.setToolTip("While TEACHING: record joint angles at 50 Hz. Joystick: L1.")
+        self.record_button.setToolTip("While TEACHING: record joint angles, velocities and torques at 100 Hz. Joystick: L1.")
         self.replay_button = self._button("Replay Latest", grid, 5, 2)
         self.replay_button.setToolTip(
             "From PREP_POSE (AUTO): replay the newest recording in POSITION_PID, then back to prep. "
