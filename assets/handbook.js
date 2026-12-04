@@ -264,3 +264,53 @@ if (navigator.clipboard) {
     block.prepend(button);
   }
 }
+
+/* Looping clips: a <video data-loop> plays muted on a loop while it is in view, without
+   controls. Double-click it (or press the button under it) for normal playback with
+   controls and no loop; the button switches back. */
+(() => {
+  const clips = document.querySelectorAll("video[data-loop]");
+  if (!clips.length) return;
+  const cn = document.documentElement.lang === "zh-CN";
+  const text = cn ? { normal: "⏯ 暂停 / 拖动进度", loop: "↻ 循环播放", hint: "双击：暂停并显示进度条" }
+                  : { normal: "⏯ Pause / seek", loop: "↻ Loop", hint: "Double-click to pause and seek" };
+  const view = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      const video = entry.target;
+      if (video.dataset.mode !== "loop") continue;
+      if (entry.isIntersecting) video.play().catch(() => {});
+      else video.pause();
+    }
+  }, { threshold: 0.3 });
+  for (const video of clips) {
+    video.muted = true;
+    video.playsInline = true;
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "clip-toggle";
+    const loop = () => {
+      video.dataset.mode = "loop";
+      video.loop = true;
+      video.controls = false;
+      video.title = text.hint;
+      toggle.textContent = text.normal;
+      video.play().catch(() => {});
+    };
+    const normal = () => {
+      video.dataset.mode = "normal";
+      video.loop = false;
+      video.controls = true;
+      video.title = "";
+      toggle.textContent = text.loop;
+    };
+    toggle.addEventListener("click", () => (video.dataset.mode === "loop" ? normal() : loop()));
+    video.addEventListener("dblclick", (event) => {
+      if (video.dataset.mode !== "loop") return;
+      event.preventDefault();
+      normal();
+    });
+    video.after(toggle);
+    loop();
+    view.observe(video);
+  }
+})();

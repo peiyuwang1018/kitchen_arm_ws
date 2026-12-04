@@ -14,7 +14,6 @@
   if (reduce || !canvas.getContext) return;
 
   const SCENE = 6.2;                    // s per scene
-  const FADE = 0.45;                    // s dip between scenes
   const FPS = 30;
   const TAU = Math.PI * 2;
   const POSES = {
@@ -200,8 +199,10 @@
       ctx.beginPath(); ctx.moveTo(o[0], o[1]); ctx.lineTo(p[0], p[1]); ctx.stroke();
     });
   }
-  function label(ctx, W, H, lines, dark) {
+  function label(ctx, W, H, lines, dark, alpha = 1) {
+    if (alpha <= 0) return;
     ctx.save();
+    ctx.globalAlpha = alpha;
     ctx.font = `500 ${Math.round(clamp(W / 46, 9.5, 12))}px "IBM Plex Mono", ui-monospace, monospace`;
     ctx.textBaseline = "top";
     let y = 12;
@@ -213,26 +214,75 @@
     ctx.restore();
   }
 
+  // ---------- framing: fit the arm's whole motion into the canvas ----------
+  // Projects every vertex of the given poses (at scale 1) and returns scale and
+  // centre so that the union box fills fh of the height (or fw of the width),
+  // centred at (ax W, ay H). Cached per scene and canvas size.
+  const fits = {};
+  function fit(key, yaws, pitch, qs, W, H, fw, fh, ax, ay) {
+    const id = `${key}:${W}x${H}`;
+    if (fits[id]) return fits[id];
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (const yaw of yaws) {
+      const cam = camera(yaw, pitch, 1, 0, 0, [0, 0, 0]);
+      for (const q of qs) {
+        const P = poses(q);
+        for (const [name, link] of Object.entries(model.links)) {
+          const pose = P[name], v = link.v;
+          for (let i = 0; i < v.length; i += 3) {
+            const s = project(cam, toWorld(pose, [v[i], v[i + 1], v[i + 2]]));
+            if (s[0] < x0) x0 = s[0]; if (s[0] > x1) x1 = s[0];
+            if (s[1] < y0) y0 = s[1]; if (s[1] > y1) y1 = s[1];
+          }
+        }
+      }
+    }
+    const scale = Math.min(fh * H / (y1 - y0), fw * W / (x1 - x0));
+    fits[id] = { scale, cx: ax * W - scale * (x0 + x1) / 2, cy: ay * H - scale * (y0 + y1) / 2 };
+    return fits[id];
+  }
+  const ARM_YAW = [-0.55, 0.3], ARM_PITCH = 0.42;
+  function armView(W, H, t) {
+    const yaw = lerp(ARM_YAW[0], ARM_YAW[1], clamp(t / SCENE, 0, 1));
+    const qs = Array.from({ length: 14 }, (_, k) => pathAt(PATH_END * k / 14));
+    const f = fit("arm", [ARM_YAW[0], (ARM_YAW[0] + ARM_YAW[1]) / 2, ARM_YAW[1]], ARM_PITCH, qs, W, H, 0.8, 0.74, 0.56, 0.5);
+    return { yaw, pitch: ARM_PITCH, ...f };
+  }
+  const MOVE_A = POSES.prep, MOVE_B = [1.25, 1.35, 1.25, -1.0, 0.0];
+  function moveVia(u) {
+    const q = mix(MOVE_A, MOVE_B, ease(u));
+    q[1] -= 0.25 * Math.sin(Math.PI * u); q[2] -= 0.2 * Math.sin(Math.PI * u);
+    return q;
+  }
+  function moveView(W, H) {
+    const qs = Array.from({ length: 9 }, (_, k) => moveVia(k / 8));
+    const f = fit("moveit", [0.62], 0.5, qs, W, H, 0.74, 0.66, 0.55, 0.56);
+    return { yaw: 0.62, pitch: 0.5, ...f };
+  }
+  const camOf = (v) => camera(v.yaw, v.pitch, v.scale, v.cx, v.cy, [0, 0, 0]);
+
   // ---------- scene 1: the arm ----------
   function sceneArm(ctx, W, H, t) {
-    const cam = camera(-1.2 + 0.55 * (t / SCENE), 0.42, Math.min(W, H * 1.35) * 1.22, W * 0.56, H * 0.62, [-0.02, 0, 0.15]);
+    const cam = camOf(armView(W, H, t));
     floor(ctx, cam, "rgba(120,140,160,.18)");
     const base = project(cam, [0, 0, 0]);
     ctx.fillStyle = "rgba(30,40,50,.10)";
-    ctx.beginPath(); ctx.ellipse(base[0], base[1] + 2, W * 0.12, W * 0.035, 0, 0, TAU); ctx.fill();
-    drawArm(ctx, cam, pathAt(t * 1.35));
+    ctx.beginPath(); ctx.ellipse(base[0], base[1] + 2, cam.scale * 0.11, cam.scale * 0.032, 0, 0, TAU); ctx.fill();
+    const q = pathAt(t * PATH_END / SCENE);
+    drawArm(ctx, cam, q);
     axes(ctx, cam);
-    const q = pathAt(t * 1.35);
-    label(ctx, W, H, [["URDF  /joint_states"], ...q.map((v, i) => [`J${i + 1} ${(v * 180 / Math.PI >= 0 ? "+" : "")}${(v * 180 / Math.PI).toFixed(1)}°`, JOINT_COLOURS[i]])]);
+    armLabel(ctx, W, H, q, 1);
+  }
+  function armLabel(ctx, W, H, q, alpha) {
+    label(ctx, W, H, [["URDF  /joint_states"], ...q.map((v, i) => [`J${i + 1} ${(v * 180 / Math.PI >= 0 ? "+" : "")}${(v * 180 / Math.PI).toFixed(1)}°`, JOINT_COLOURS[i]])], false, alpha);
   }
 
   // ---------- scene 2: MoveIt ----------
   let trail = null;
   function sceneMoveIt(ctx, W, H, t) {
-    const cam = camera(0.62, 0.5, Math.min(W, H * 1.35) * 1.15, W * 0.55, H * 0.6, [0.02, 0.05, 0.12]);
+    const cam = camOf(moveView(W, H));
     const key = `${W}x${H}`;
-    const A = POSES.prep, B = [1.25, 1.35, 1.25, -1.0, 0.0];
-    const via = (u) => { const q = mix(A, B, ease(u)); q[1] -= 0.25 * Math.sin(Math.PI * u); q[2] -= 0.2 * Math.sin(Math.PI * u); return q; };
+    const B = MOVE_B, via = moveVia;
     if (!trail || trail.key !== key) {
       // ghosts: each arm drawn once as a flat silhouette, composited later
       const ghosts = [];
@@ -256,7 +306,7 @@
     floor(ctx, cam, "rgba(200,205,212,.22)");
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.globalAlpha = 0.45;
+    ctx.globalAlpha = 0.45 * ease(t / 0.7);
     ctx.drawImage(trail.goal, 0, 0);
     const shown = clamp(Math.floor((t - 1.2) / 0.22), 0, 6);
     for (let k = 0; k < shown; k++) { ctx.globalAlpha = 0.16 + 0.03 * k; ctx.drawImage(trail.ghosts[k], 0, 0); }
@@ -269,12 +319,12 @@
     [["#e5484d", 0], ["#30a46c", 1], ["#3e63dd", 2]].forEach(([c, i]) => {
       ctx.strokeStyle = c; ctx.lineWidth = 2.2; ctx.globalAlpha = 0.85;
       ctx.beginPath();
-      ctx.ellipse(ee[0], ee[1], W * 0.06, W * (0.016 + 0.018 * i), spin * (i - 1) * 0.3 + i * 1.05, 0, TAU);
+      ctx.ellipse(ee[0], ee[1], cam.scale * 0.055, cam.scale * (0.014 + 0.016 * i), spin * (i - 1) * 0.3 + i * 1.05, 0, TAU);
       ctx.stroke();
     });
     ctx.globalAlpha = 1;
     const status = t < 1.2 ? "Planning…" : t < 2.8 ? "Plan ✓  RRTConnect" : run < 1 ? "Executing ▸ arm_controller" : "Done";
-    label(ctx, W, H, [["MotionPlanning  /move_group", "#d9dde3"], ["group: arm", "#9aa3ad"], [status, t < 1.2 ? "#ffcf70" : "#8ee6a3"]], true);
+    label(ctx, W, H, [["MotionPlanning  /move_group", "#d9dde3"], ["group: arm", "#9aa3ad"], [status, t < 1.2 ? "#ffcf70" : "#8ee6a3"]], true, ease(t / 0.4));
   }
 
   // ---------- scene 3: the console as pixel art ----------
@@ -477,33 +527,155 @@
     g.fillStyle = "#3f8f5f"; g.fillText("▸ T", L + 2, B - 12);
   }
 
-  // ---------- loop ----------
+  // ---------- transitions: each one belongs to the pair of scenes it joins ----------
+  const TR = 0.85;                      // s
+  const dark = "#06110c";
+  function frameOf(i, t) {              // one frame of scene i, as an image at full resolution
+    const off = document.createElement("canvas");
+    off.width = canvas.width; off.height = canvas.height;
+    const g = off.getContext("2d");
+    g.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
+    SCENES[i](g, W, H, t);
+    return off;
+  }
+  const blit = (ctx, img) => { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(img, 0, 0); ctx.restore(); };
+  let cache = null;
+  function frames(i) {
+    if (!cache || cache.i !== i || cache.w !== canvas.width) {
+      cache = { i, w: canvas.width, out: frameOf(i, SCENE), in: frameOf((i + 1) % 4, 0) };
+    }
+    return cache;
+  }
+  // Arm -> MoveIt: the same arm stays; the camera glides to the MoveIt view and the
+  // background darkens into RViz.
+  function morph(ctx, p) {
+    const e = ease(p), a = armView(W, H, SCENE), b = moveView(W, H);
+    const v = { yaw: lerp(a.yaw, b.yaw, e), pitch: lerp(a.pitch, b.pitch, e), scale: lerp(a.scale, b.scale, e),
+      cx: lerp(a.cx, b.cx, e), cy: lerp(a.cy, b.cy, e) };
+    const cam = camOf(v);
+    ctx.fillStyle = `rgba(48,52,58,${e})`;
+    ctx.fillRect(0, 0, W, H);
+    floor(ctx, cam, `rgba(${lerp(120, 200, e) | 0},${lerp(140, 205, e) | 0},${lerp(160, 212, e) | 0},${lerp(0.18, 0.22, e)})`);
+    const base = project(cam, [0, 0, 0]);
+    ctx.fillStyle = `rgba(30,40,50,${0.1 * (1 - e)})`;
+    ctx.beginPath(); ctx.ellipse(base[0], base[1] + 2, cam.scale * 0.11, cam.scale * 0.032, 0, 0, TAU); ctx.fill();
+    drawArm(ctx, cam, POSES.prep);
+    ctx.save(); ctx.globalAlpha = 1 - e; axes(ctx, cam); ctx.restore();
+    armLabel(ctx, W, H, POSES.prep, 1 - ease(p * 2));
+  }
+  // MoveIt -> Console: the frame breaks into ever coarser pixels, which then resolve
+  // into the pixel-art console.
+  const small = document.createElement("canvas");
+  function pixelate(ctx, img, block) {
+    const w = Math.max(1, Math.ceil(canvas.width / block)), h = Math.max(1, Math.ceil(canvas.height / block));
+    small.width = w; small.height = h;
+    const g = small.getContext("2d");
+    g.imageSmoothingEnabled = true;
+    g.drawImage(img, 0, 0, w, h);
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(small, 0, 0, w, h, 0, 0, w * block, h * block);
+    ctx.restore();
+  }
+  function pixels(ctx, p, f) {
+    const big = 26 * (canvas.width / W);
+    if (p < 0.5) pixelate(ctx, f.out, Math.max(1, Math.round(lerp(1, big, ease(p / 0.5)))));
+    else pixelate(ctx, f.in, Math.max(1, Math.round(lerp(big, 1, ease((p - 0.5) / 0.5)))));
+  }
+  // Console -> Scope: the console screen goes dark, then the scope switches on like
+  // a CRT: a bright line that opens into the picture.
+  function crtOn(ctx, p, f) {
+    if (p < 0.28) {
+      blit(ctx, f.out);
+      ctx.fillStyle = `rgba(6,17,12,${ease(p / 0.28)})`;
+      ctx.fillRect(0, 0, W, H);
+      return;
+    }
+    const q = (p - 0.28) / 0.72;
+    ctx.fillStyle = dark; ctx.fillRect(0, 0, W, H);
+    if (q < 0.35) {
+      const w = W * ease(q / 0.35);
+      ctx.save(); ctx.shadowColor = "#9effc0"; ctx.shadowBlur = 14; ctx.fillStyle = "#e9fff0";
+      ctx.fillRect(W / 2 - w / 2, H / 2 - 1, w, 2); ctx.restore();
+      return;
+    }
+    const h = Math.max(2, H * ease((q - 0.35) / 0.65));
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0, H / 2 - h / 2, W, h); ctx.clip();
+    blit(ctx, f.in);
+    ctx.fillStyle = `rgba(200,255,220,${0.55 * (1 - ease((q - 0.35) / 0.65))})`;
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+  }
+  // Scope -> Arm: the CRT switches off (picture collapses to a line, then a dot) and
+  // the arm opens out of the dot.
+  function crtOff(ctx, p, f) {
+    if (p < 0.34) {
+      const q = ease(p / 0.34), sy = Math.max(0.006, 1 - q);
+      ctx.fillStyle = dark; ctx.fillRect(0, 0, W, H);
+      ctx.save(); ctx.setTransform(1, 0, 0, sy, 0, (canvas.height * (1 - sy)) / 2);
+      ctx.drawImage(f.out, 0, 0); ctx.restore();
+      ctx.fillStyle = `rgba(220,255,232,${0.8 * q})`;
+      ctx.fillRect(0, H / 2 - (H * sy) / 2, W, H * sy);
+      return;
+    }
+    if (p < 0.5) {
+      const q = ease((p - 0.34) / 0.16), w = Math.max(3, W * (1 - q));
+      ctx.fillStyle = dark; ctx.fillRect(0, 0, W, H);
+      ctx.save(); ctx.shadowColor = "#9effc0"; ctx.shadowBlur = 14; ctx.fillStyle = "#e9fff0";
+      ctx.fillRect(W / 2 - w / 2, H / 2 - 1, w, 2); ctx.restore();
+      return;
+    }
+    const q = ease((p - 0.5) / 0.5), r = q * Math.hypot(W, H) / 2 * 1.02;
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.arc(W / 2, H / 2, r, 0, TAU, true);
+    ctx.fillStyle = dark; ctx.fill("evenodd");
+    ctx.restore();
+    ctx.save();
+    ctx.beginPath(); ctx.arc(W / 2, H / 2, r, 0, TAU); ctx.clip();
+    blit(ctx, f.in);
+    ctx.restore();
+    ctx.strokeStyle = `rgba(158,255,192,${0.7 * (1 - q)})`; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(W / 2, H / 2, Math.max(1, r), 0, TAU); ctx.stroke();
+  }
+  function transition(ctx, i, p) {
+    if (i === 0) return morph(ctx, p);
+    const f = frames(i);
+    if (i === 1) return pixels(ctx, p, f);
+    if (i === 2) return crtOn(ctx, p, f);
+    return crtOff(ctx, p, f);
+  }
+
+  // ---------- loop: scene 0, transition 0, scene 1, transition 1, ... ----------
   const SCENES = [sceneArm, sceneMoveIt, sceneConsole, sceneScope];
-  let scene = 0, start = performance.now(), visible = true, raf = 0, last = 0, W = 0, H = 0;
+  const SEG = (k) => (k % 2 ? TR : SCENE);
+  let seg = 0, start = performance.now(), visible = true, raf = 0, last = 0, W = 0, H = 0;
   function resize() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     W = canvas.clientWidth; H = canvas.clientHeight;
     canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
     canvas.getContext("2d").setTransform(dpr, 0, 0, dpr, 0, 0);
-    trail = null;
+    trail = null; cache = null;
+    for (const k of Object.keys(fits)) delete fits[k];
   }
   function draw(now) {
     const ctx = canvas.getContext("2d");
     let t = (now - start) / 1000;
-    if (t >= SCENE) { scene = (scene + 1) % SCENES.length; start = now; t = 0; }
+    while (t >= SEG(seg)) { t -= SEG(seg); start += SEG(seg) * 1000; seg = (seg + 1) % 8; }
+    const i = seg >> 1;
     ctx.clearRect(0, 0, W, H);
-    SCENES[scene](ctx, W, H, t);
-    // dip between scenes; the console zooms into its SCOPE tab instead of fading out
-    const dipIn = scene === 3 ? 0 : 1 - t / FADE;
-    const dipOut = scene === 2 ? 0 : (t - (SCENE - FADE)) / FADE;
-    const dip = clamp(Math.max(dipIn, dipOut), 0, 1);
-    if (dip > 0) {
-      ctx.fillStyle = `rgba(244,247,251,${dip})`;
-      ctx.fillRect(0, 0, W, H);
+    let active = i, progress = t / SCENE;
+    if (seg % 2) {
+      const p = t / TR;
+      transition(ctx, i, p);
+      active = p < 0.5 ? i : (i + 1) % 4;
+      progress = p < 0.5 ? 1 : 0;
+    } else {
+      SCENES[i](ctx, W, H, t);
     }
-    tabs.forEach((tab, i) => {
-      tab.classList.toggle("on", i === scene);
-      tab.style.setProperty("--p", i === scene ? (t / SCENE).toFixed(3) : "0");
+    tabs.forEach((tab, k) => {
+      tab.classList.toggle("on", k === active);
+      tab.style.setProperty("--p", k === active ? progress.toFixed(3) : "0");
     });
   }
   function frame(now) {
@@ -513,10 +685,15 @@
     raf = requestAnimationFrame(frame);
   }
   const run = () => { if (!raf) raf = requestAnimationFrame(frame); };
-  tabs.forEach((tab, i) => tab.addEventListener("click", () => { scene = i; start = performance.now(); run(); }));
-  // for screenshots and tests: hero.seek(scene, t) draws one frame and stops the loop
+  tabs.forEach((tab, i) => tab.addEventListener("click", () => { seg = 2 * i; start = performance.now(); run(); }));
+  // For screenshots and tests: seek(scene, t) or seek(scene, p, true) for the
+  // transition after that scene; draws one frame and stops the loop.
   window.remibotHero = {
-    seek(i, t) { visible = false; scene = i; start = performance.now() - t * 1000; draw(performance.now()); },
+    seek(i, t, between) {
+      visible = false; seg = 2 * i + (between ? 1 : 0);
+      const now = performance.now();
+      start = now - t * (between ? TR : 1) * 1000; draw(now);
+    },
   };
   fetch(fig.dataset.model).then((r) => r.json()).then((data) => {
     loadModel(data);
@@ -525,7 +702,7 @@
     window.addEventListener("resize", resize);
     new IntersectionObserver((entries) => {
       visible = entries.some((e) => e.isIntersecting);
-      if (visible) { start = performance.now() - ((performance.now() - start) % (SCENE * 1000)); run(); }
+      if (visible) run();
     }).observe(fig);
     document.addEventListener("visibilitychange", run);
     run();

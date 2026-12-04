@@ -19,14 +19,14 @@ summary: 从 STOWED 进入示教，在重力和摩擦补偿下用手拖动机械
 <figure class="tfig ss26-plate">
   <div class="ss26-panels cols-2 portrait-pair">
     <div class="ss26-clip portrait">
-      <video controls="controls" muted="muted" loop="loop" playsinline="playsinline" preload="none" width="1080" height="1512" aria-label="推动 J2 后松手，再握住末端引导后松手" poster="{{ '/assets/drag-teaching-2026-12-03-release.jpg' | relative_url }}">
+      <video controls="controls" muted="muted" playsinline="playsinline" preload="metadata" data-loop width="1080" height="1512" aria-label="推动 J2 后松手，再握住末端引导后松手" poster="{{ '/assets/drag-teaching-2026-12-03-release.jpg' | relative_url }}">
         <source src="{{ '/assets/drag-teaching-2026-12-03-release.mp4' | relative_url }}" type="video/mp4">
         <a href="{{ '/assets/drag-teaching-2026-12-03-release.mp4' | relative_url }}">推动 J2 后松手，再握住末端引导后松手</a>
       </video>
       <span>推一下 J2 后松手：机械臂停在原处。然后握住末端引导，再次松手。</span>
     </div>
     <div class="ss26-clip portrait">
-      <video controls="controls" muted="muted" loop="loop" playsinline="playsinline" preload="none" width="1080" height="1512" aria-label="握住机械臂末端引导经过几个姿态" poster="{{ '/assets/drag-teaching-2026-12-03-guide.jpg' | relative_url }}">
+      <video controls="controls" muted="muted" playsinline="playsinline" preload="metadata" data-loop width="1080" height="1512" aria-label="握住机械臂末端引导经过几个姿态" poster="{{ '/assets/drag-teaching-2026-12-03-guide.jpg' | relative_url }}">
         <source src="{{ '/assets/drag-teaching-2026-12-03-guide.mp4' | relative_url }}" type="video/mp4">
         <a href="{{ '/assets/drag-teaching-2026-12-03-guide.mp4' | relative_url }}">握住机械臂末端引导经过几个姿态</a>
       </video>
@@ -145,6 +145,16 @@ python3 -m unittest discover -s src/remibot_console/test -p "test_*.py"
 <figure class="report-figure">
 <a href="{{ '/assets/trajectory-library-2026-12-04.png' | relative_url }}"><img src="{{ '/assets/trajectory-library-2026-12-04.png' | relative_url }}" width="1300" height="640" style="height:auto" alt="Trajectories 标签页：左侧是 12 月 3 日的五条录制；右侧是选中的 teach_20261203_163029，显示编号、时间、88.2 秒时长、数据通道、预计回放 151.9 秒，以及 J1 到 J5 在 88 秒内的角度曲线（度），下方是 Title and Description、Move to Trash 和 Replay 按钮。"></a>
 <figcaption>Trajectories 标签页，显示 12 月 3 日的录制（格式 1，因此没有速度、力矩和标记）。</figcaption>
+</figure>
+
+<figure class="tfig ss26-plate">
+  <div class="ss26-clip landscape clip-single">
+    <video controls="controls" muted="muted" playsinline="playsinline" preload="metadata" data-loop width="1280" height="720" aria-label="上位机在 RViz 中预演一条录制，然后机械臂回放这条录制" poster="{{ '/assets/drag-teaching-2026-12-04-replay.jpg' | relative_url }}">
+      <source src="{{ '/assets/drag-teaching-2026-12-04-replay.mp4' | relative_url }}" type="video/mp4">
+      <a href="{{ '/assets/drag-teaching-2026-12-04-replay.mp4' | relative_url }}">12 月 4 日回放测试</a>
+    </video>
+  </div>
+  <figcaption><b>12 月 4 日 17:55 的实机回放测试。</b>先是 Trajectories 标签页和 RViz 中对一条录制的预演，然后机械臂从 PREP_POSE 回放这条录制。2 倍速，无声音；拍摄于当晚驱动 12 出故障之前。</figcaption>
 </figure>
 
 **后续阶段。**

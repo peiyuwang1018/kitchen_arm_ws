@@ -19,14 +19,14 @@ Implemented on `feat/impedance-control` (commit `ebaf2d1`), offline tests and si
 <figure class="tfig ss26-plate">
   <div class="ss26-panels cols-2 portrait-pair">
     <div class="ss26-clip portrait">
-      <video controls="controls" muted="muted" loop="loop" playsinline="playsinline" preload="none" width="1080" height="1512" aria-label="Arm pushed at J2 and released, then guided by the end and released" poster="{{ '/assets/drag-teaching-2026-12-03-release.jpg' | relative_url }}">
+      <video controls="controls" muted="muted" playsinline="playsinline" preload="metadata" data-loop width="1080" height="1512" aria-label="Arm pushed at J2 and released, then guided by the end and released" poster="{{ '/assets/drag-teaching-2026-12-03-release.jpg' | relative_url }}">
         <source src="{{ '/assets/drag-teaching-2026-12-03-release.mp4' | relative_url }}" type="video/mp4">
         <a href="{{ '/assets/drag-teaching-2026-12-03-release.mp4' | relative_url }}">Arm pushed at J2 and released, then guided by the end and released</a>
       </video>
       <span>Push J2 and let go: the arm stays. Then guided by the end and let go again.</span>
     </div>
     <div class="ss26-clip portrait">
-      <video controls="controls" muted="muted" loop="loop" playsinline="playsinline" preload="none" width="1080" height="1512" aria-label="Arm guided by hand at its end through several poses" poster="{{ '/assets/drag-teaching-2026-12-03-guide.jpg' | relative_url }}">
+      <video controls="controls" muted="muted" playsinline="playsinline" preload="metadata" data-loop width="1080" height="1512" aria-label="Arm guided by hand at its end through several poses" poster="{{ '/assets/drag-teaching-2026-12-03-guide.jpg' | relative_url }}">
         <source src="{{ '/assets/drag-teaching-2026-12-03-guide.mp4' | relative_url }}" type="video/mp4">
         <a href="{{ '/assets/drag-teaching-2026-12-03-guide.mp4' | relative_url }}">Arm guided by hand at its end through several poses</a>
       </video>
@@ -145,6 +145,16 @@ Written 4 Dec, offline tests only, not yet on the arm. This is phase 1 of the te
 <figure class="report-figure">
 <a href="{{ '/assets/trajectory-library-2026-12-04.png' | relative_url }}"><img src="{{ '/assets/trajectory-library-2026-12-04.png' | relative_url }}" width="1300" height="640" style="height:auto" alt="The Trajectories tab: a table of five recordings from 3 Dec on the left; on the right the selected recording teach_20261203_163029 with its id, time, 88.2 s length, data channels, replay estimate of 151.9 s, and a plot of joints J1 to J5 in degrees over 88 s, with the buttons Title and Description, Move to Trash and Replay."></a>
 <figcaption>The Trajectories tab with the 3 Dec recordings (format 1, so no velocities, torques or markers).</figcaption>
+</figure>
+
+<figure class="tfig ss26-plate">
+  <div class="ss26-clip landscape clip-single">
+    <video controls="controls" muted="muted" playsinline="playsinline" preload="metadata" data-loop width="1280" height="720" aria-label="The console's RViz preview of a recording, then the arm replaying it" poster="{{ '/assets/drag-teaching-2026-12-04-replay.jpg' | relative_url }}">
+      <source src="{{ '/assets/drag-teaching-2026-12-04-replay.mp4' | relative_url }}" type="video/mp4">
+      <a href="{{ '/assets/drag-teaching-2026-12-04-replay.mp4' | relative_url }}">Replay test, 4 Dec</a>
+    </video>
+  </div>
+  <figcaption><b>Replay test on the arm, 4 Dec, 17:55.</b> The Trajectories tab with the RViz preview of a recording, then the arm replaying it from PREP_POSE. 2× speed, no sound; filmed before drive 12 failed that evening.</figcaption>
 </figure>
 
 **Next phases.**
