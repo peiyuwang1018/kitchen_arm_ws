@@ -37,214 +37,23 @@
   ],
   "tasks": [
     {
-      "id": "interaction",
-      "lane": 0,
-      "phase": 0,
-      "title": [
-        "Read human–robot interaction papers",
-        "讨论人机交互论文"
-      ],
-      "owners": [
-        "P"
-      ],
-      "depends": [],
-      "dates": null,
-      "branch": null,
-      "status": "planned",
-      "detail": [
-        "Choose a manipulation question and record how a successful trial will be scored.",
-        "选定一个操作问题，写下单次试验如何判定成功。"
-      ]
-    },
-    {
-      "id": "arm-design",
-      "lane": 1,
-      "phase": 0,
-      "title": [
-        "Redesign the six-axis arm",
-        "六轴结构设计"
-      ],
-      "owners": [
-        "P"
-      ],
-      "depends": [],
-      "dates": null,
-      "branch": null,
-      "status": "planned",
-      "detail": [
-        "Capture the joint sequence, interfaces and CAD revision before printing.",
-        "打印前记录关节顺序、机械接口与 CAD 版本。"
-      ]
-    },
-    {
-      "id": "printing",
-      "lane": 1,
-      "phase": 1,
-      "title": [
-        "Print arm components",
-        "打印机械臂零件"
-      ],
-      "owners": [
-        "M"
-      ],
-      "depends": [
-        "arm-design"
-      ],
-      "dates": null,
-      "branch": null,
-      "status": "planned",
-      "detail": [
-        "Use the released arm CAD revision and record the printed set.",
-        "按已确定的 CAD 版本打印，并记录零件批次。"
-      ]
-    },
-    {
-      "id": "gripper",
-      "lane": 1,
-      "phase": 0,
-      "title": [
-        "Design the servo gripper",
-        "舵机夹爪设计"
-      ],
-      "owners": [
-        "P"
-      ],
-      "depends": [],
-      "dates": null,
-      "branch": null,
-      "status": "active",
-      "detail": [
-        "Size a positional servo and crank–slider for two parallel fingers. Check flange, travel and cable routing, then measure gap against pulse width on the Uno bench. 4 Dec: CAD about 95 % complete.",
-        "为双指平行夹爪选择位置舵机，设计摇臂曲柄滑块。核对法兰、行程和走线，在 Uno 台架测量脉宽与指距。12 月 4 日：CAD 完成约 95%。"
-      ]
-    },
-    {
-      "id": "print-grip",
-      "lane": 1,
-      "phase": 1,
-      "title": [
-        "Print gripper components",
-        "打印夹爪零件"
-      ],
-      "owners": [
-        "M"
-      ],
-      "depends": [
-        "gripper"
-      ],
-      "dates": null,
-      "branch": null,
-      "status": "planned",
-      "detail": [
-        "Confirm which gripper parts need printing once the design is selected.",
-        "夹爪定型后确认需打印的零件。"
-      ]
-    },
-    {
-      "id": "fixture",
-      "lane": 1,
-      "phase": 0,
-      "title": [
-        "Prepare mounting fixtures",
-        "准备安装与固定件"
-      ],
-      "owners": [
-        "J",
-        "M"
-      ],
-      "depends": [],
-      "dates": null,
-      "branch": null,
-      "status": "planned",
-      "detail": [
-        "List mounting features and fasteners for the rebuild.",
-        "整理改装所需的固定接口与紧固件。"
-      ]
-    },
-    {
-      "id": "purchase",
-      "lane": 1,
-      "phase": 1,
-      "title": [
-        "Source mounting hardware",
-        "采购固定件"
-      ],
-      "owners": [],
-      "depends": [
-        "fixture"
-      ],
-      "dates": null,
-      "branch": null,
-      "status": "planned",
-      "detail": [
-        "Purchase list and quantities depend on the fixture design.",
-        "采购清单和数量取决于固定件方案。"
-      ]
-    },
-    {
-      "id": "tactile",
-      "lane": 2,
-      "phase": 1,
-      "title": [
-        "Evaluate FlexiTac integration",
-        "评估 FlexiTac 触觉集成"
-      ],
-      "owners": [
-        "J"
-      ],
-      "depends": [
-        "gripper"
-      ],
-      "dates": null,
-      "branch": null,
-      "status": "planned",
-      "detail": [
-        "Check fingertip geometry and the observations available to a learning policy.",
-        "检查指尖空间，明确策略可以采集哪些触觉观测。"
-      ]
-    },
-    {
-      "id": "stop",
-      "lane": 2,
-      "phase": 0,
-      "title": [
-        "Locate the physical E-stop",
-        "确认实体急停"
-      ],
-      "owners": [],
-      "depends": [],
-      "dates": [
-        "2026-11-28",
-        "2026-11-29"
-      ],
-      "branch": null,
-      "status": "planned",
-      "detail": [
-        "Record whether a physical stop is installed and what it disconnects. The course report left FR-7.4 open.",
-        "记录现场是否装有实体急停、它能切断哪些回路。报告中的 FR-7.4 当时尚未达成。"
-      ]
-    },
-    {
-      "id": "console",
+      "id": "control5",
       "lane": 3,
       "phase": 0,
       "title": [
-        "Test the operator console",
-        "测试上位机控制台"
+        "Five-axis control and drag teaching",
+        "五轴控制与拖动示教"
       ],
       "owners": [
         "P"
       ],
       "depends": [],
-      "dates": [
-        "2026-11-28",
-        "2026-12-05"
-      ],
-      "branch": "main",
+      "dates": null,
+      "branch": "feat/impedance-control",
       "status": "active",
       "detail": [
-        "Lift-free flow ran on hardware on 29–30 Nov. Remaining: manual-mode jog, ESTOP reset home, and re-initialisation after a power cut (launch profiles guide).",
-        "无升降台流程已于 11 月 29–30 日在实机上运行。剩余：手动模式点动、ESTOP 复位回 home、断电后重新初始化（见启动模式指南）。"
+        "Gravity and friction compensation, impedance control and drag teaching on the five-axis arm, first as bench scripts, then through the console. Done when drag teaching, recording and replay run on the arm without drive faults and the result is tagged hw-….",
+        "五轴机械臂上的重力和摩擦补偿、阻抗控制与拖动示教，先用台架脚本，再接入上位机。拖动示教、录制和回放都能在实机上运行且没有驱动故障，并打上 hw-… 标签后算完成。"
       ]
     },
     {
@@ -258,19 +67,18 @@
       "owners": [
         "P"
       ],
-      "depends": [
-        "console"
-      ],
+      "depends": [],
       "dates": [
         "2026-12-02",
-        "2026-12-12"
+        "2026-12-02"
       ],
       "branch": "feat/gravity-compensation",
       "status": "done",
       "detail": [
         "On feat/gravity-compensation: explain the measured holding torque with the model (J2 held 2.1–2.4 N·m at prep against 0.61 N·m before the phase-wire repair; measure again), then add gravity feedforward. Ends with an hw-… tag.",
         "在 feat/gravity-compensation 上进行：用模型解释实测保持力矩（相线修复前 J2 在 prep 保持 2.1–2.4 N·m，模型 0.61 N·m，需要重测），再加入重力前馈。以 hw-… 标签结束。"
-      ]
+      ],
+      "parent": "control5"
     },
     {
       "id": "j1belt",
@@ -290,7 +98,8 @@
       "detail": [
         "J1 had visible backlash from a loose timing belt (2 Dec). Re-tensioned the same afternoon; the play is much smaller. Each actuator's gearbox keeps a little backlash, which the friction sweep reports as reversal travel.",
         "J1 因同步带松弛有肉眼可见的间隙（12 月 2 日）。当天下午重新张紧，间隙小了很多。每个执行器的减速器仍有少量间隙，摩擦扫描会以反向行程的形式报告出来。"
-      ]
+      ],
+      "parent": "control5"
     },
     {
       "id": "friction5",
@@ -312,15 +121,16 @@
       "detail": [
         "One command: scripts/friction_sweep_test.sh (settings in scripts/friction_sweep.yaml). Each joint sweeps up and down around the turned prep pose at 0.05–0.3 rad/s; (up − down)/2 gives friction without the model, fitted as F_c + F_v·v for the mean and per direction; the first 0.1 rad after each reversal is left out, and the travel there is reported as compliance plus backlash. Smooth the sign at zero speed (tanh) before using it as feedforward.",
         "一键：scripts/friction_sweep_test.sh（设置在 scripts/friction_sweep.yaml）。每个关节在转过 J1 的 prep 附近以 0.05–0.3 rad/s 上下扫描；(上行 − 下行)/2 不依赖模型地给出摩擦，按 F_c + F_v·v 对平均值和每个方向拟合；每次反向后的前 0.1 rad 不参与拟合，这段行程作为柔性加间隙报告。作为前馈使用前，零速附近的符号函数要平滑处理（tanh）。"
-      ]
+      ],
+      "parent": "control5"
     },
     {
       "id": "impedance5",
       "lane": 3,
       "phase": 0,
       "title": [
-        "Impedance control on the five-axis arm",
-        "五轴阻抗控制"
+        "Impedance control and drag settings",
+        "阻抗控制与拖动参数"
       ],
       "owners": [
         "P"
@@ -333,32 +143,307 @@
       "branch": "feat/impedance-control",
       "status": "active",
       "detail": [
-        "One command: scripts/impedance_test.sh on feat/impedance-control (settings in scripts/impedance_test.yaml). Stage A holds the turned prep pose in IMPEDANCE with a stiff spring and a slow ±0.05 rad dither, gravity feedforward on, off, on; the mean spring torque gives the true gravity and the remaining model error with friction averaged out. Stage B is drag teaching: K = 0, feedforward = model gravity (URDF + 0.4 kg on link3) + 50 % of the Coulomb friction, damping 1–2 N·m·s/rad; leaving a box around the pose or exceeding 0.8 rad/s catches the arm. Ends with an hw-… tag. J5 stays held; its identification moves to the six-axis arm. Console integration (3 Dec, ebaf2d1): teach_controller node, TEACHING states, recording to ~/remibot_teach and replay from PREP_POSE; see Drag teaching in the console.",
-        "一键：feat/impedance-control 上的 scripts/impedance_test.sh（设置在 scripts/impedance_test.yaml）。阶段 A：在转过 J1 的 prep 处以 IMPEDANCE 模式加硬弹簧和 ±0.05 rad 的慢速往复，重力前馈依次开、关、开；弹簧力矩的平均值给出真实重力和剩余模型误差，摩擦被平均掉。阶段 B 为拖动示教：K = 0，前馈 = 模型重力（URDF + link3 上 0.4 kg）+ 50% 库仑摩擦，阻尼 1–2 N·m·s/rad；离开姿态附近的范围或速度超过 0.8 rad/s 时机械臂被接住。以 hw-… 标签结束。J5 保持固定，其辨识移到六轴阶段。控制台集成（12 月 3 日，ebaf2d1）：teach_controller 节点、TEACHING 状态、录制到 ~/remibot_teach、从 PREP_POSE 回放；见“控制台中的拖动示教”。"
-      ]
+        "One command: scripts/impedance_test.sh on feat/impedance-control (settings in scripts/impedance_test.yaml). Stage A holds the turned prep pose in IMPEDANCE with a stiff spring and a slow ±0.05 rad dither, gravity feedforward on, off, on; the mean spring torque gives the true gravity and the remaining model error with friction averaged out. Stage B is drag teaching: K = 0, feedforward = model gravity (URDF + 0.4 kg on link3) + 50 % of the Coulomb friction, damping 1–2 N·m·s/rad; leaving a box around the pose or exceeding 0.8 rad/s catches the arm. Ends with an hw-… tag. J5 stays held; its identification moves to the six-axis arm. Console integration (3 Dec, ebaf2d1): teach_controller node, TEACHING states, recording to ~/remibot_teach and replay from PREP_POSE; see Drag teaching in the console. First runs through the console on 3 Dec: J3 stopped obeying at its drive position limit (ranges now kept inside the firmware limits) and drive 12 (J2) reset twice at J2 ≈ 1.1 rad (task drive12); lost-drive handling and two false stops fixed offline. Open: on-arm test of the lost-drive handling, ESTOP while teaching, replay and Shut Down; J2's lower drag limit depending on J1 (values for the angle band and the margin still to be chosen).",
+        "一键：feat/impedance-control 上的 scripts/impedance_test.sh（设置在 scripts/impedance_test.yaml）。阶段 A：在转过 J1 的 prep 处以 IMPEDANCE 模式加硬弹簧和 ±0.05 rad 的慢速往复，重力前馈依次开、关、开；弹簧力矩的平均值给出真实重力和剩余模型误差，摩擦被平均掉。阶段 B 为拖动示教：K = 0，前馈 = 模型重力（URDF + link3 上 0.4 kg）+ 50% 库仑摩擦，阻尼 1–2 N·m·s/rad；离开姿态附近的范围或速度超过 0.8 rad/s 时机械臂被接住。以 hw-… 标签结束。J5 保持固定，其辨识移到六轴阶段。控制台集成（12 月 3 日，ebaf2d1）：teach_controller 节点、TEACHING 状态、录制到 ~/remibot_teach、从 PREP_POSE 回放；见“控制台中的拖动示教”。 12 月 3 日首次通过上位机运行：J3 到达驱动器位置限位后不再执行指令（拖动范围现已限制在固件限位以内）；驱动 12（J2）两次在 J2 ≈ 1.1 rad 处复位（见任务 drive12）；掉线处理和两处误停已离线修复。待办：上机测试掉线处理、示教中急停、回放和关机；J2 拖动下限随 J1 变化的规则（角度范围和余量的具体数值待定）。"
+      ],
+      "parent": "control5"
     },
     {
-      "id": "freeze5",
+      "id": "drive12",
+      "lane": 2,
+      "phase": 0,
+      "title": [
+        "Find why drive 12 (J2) resets",
+        "查明驱动 12（J2）复位原因"
+      ],
+      "owners": [
+        "P"
+      ],
+      "depends": [],
+      "dates": null,
+      "branch": null,
+      "status": "active",
+      "detail": [
+        "On 3 Dec drive 12 stopped answering twice while J2 was dragged forward through about 1.1 rad and came back with its position counter restarted (J2's zero lost; re-initialise at the home markers). Only drive 12 reset, so shared CAN and supply are unlikely. Next: turn J2 by hand through 0.9–1.3 rad while watching candletool md -i 12 info, check the phase wires and connectors at that angle, ask MAB. The console now holds the other joints when a drive is lost (teach report).",
+        "12 月 3 日拖动 J2 向前经过约 1.1 rad 时，驱动 12 两次停止应答，恢复后位置计数从零开始（J2 零点丢失，需在 home 标记处重新初始化）。只有驱动 12 复位，因此共用的 CAN 和电源不太可能是原因。下一步：用手把 J2 转过 0.9–1.3 rad，同时观察 candletool md -i 12 info；检查该角度下的三相线和接头；询问 MAB。上位机现在会在某个驱动掉线时锁住其余关节（见示教报告）。"
+      ],
+      "parent": "control5"
+    },
+    {
+      "id": "drag-limits",
+      "lane": 3,
+      "phase": 0,
+      "title": [
+        "J2 drag limit depending on J1",
+        "J2 拖动下限随 J1 变化"
+      ],
+      "owners": [
+        "P"
+      ],
+      "depends": [],
+      "dates": null,
+      "branch": "feat/impedance-control",
+      "status": "planned",
+      "detail": [
+        "With J1 within a band around home, J2 must stay a margin above home (the stow slot); outside that band J2 may lean back to home. The drag range is 0.25–1.70 rad on J2 today. Needs the band width and the margin, then the rule in the teach controller and a test.",
+        "J1 在 home 附近某个角度范围内时，J2 必须比 home 高出一段余量（收纳槽）；J1 不在这个范围时，J2 可以一直后仰到 home。目前 J2 的拖动范围是 0.25–1.70 rad。需要先定下角度范围和余量，再写进示教控制器并测试。"
+      ],
+      "parent": "control5"
+    },
+    {
+      "id": "teach-onarm",
       "lane": 4,
       "phase": 0,
       "title": [
-        "Freeze the five-axis version",
-        "冻结五轴版本"
+        "Drag teaching through the console on the arm",
+        "通过上位机在实机上拖动示教"
       ],
       "owners": [
         "P"
       ],
       "depends": [
         "impedance5",
-        "bench"
+        "drive12"
+      ],
+      "dates": null,
+      "branch": "feat/impedance-control",
+      "status": "planned",
+      "detail": [
+        "Open steps of the 3 Dec test record: lost-drive handling (e.g. with a temporarily lowered J3 firmware limit), ESTOP while teaching, Replay Latest from PREP_POSE, Shut Down. See Drag teaching, section 4.",
+        "12 月 3 日测试记录中未完成的步骤：掉线处理（例如临时降低 J3 的固件限位来触发）、示教中急停、从 PREP_POSE 执行 Replay Latest、关机。见拖动示教第 4 节。"
+      ],
+      "parent": "control5"
+    },
+    {
+      "id": "console-wp",
+      "lane": 3,
+      "phase": 0,
+      "title": [
+        "Operator console",
+        "操作员上位机"
+      ],
+      "owners": [
+        "P"
+      ],
+      "depends": [],
+      "dates": null,
+      "branch": "feat/impedance-control",
+      "status": "active",
+      "detail": [
+        "The Qt console used on the lab PC: state controls, feedback, teaching, trajectories and the operator layout. Later a web console for the iPad.",
+        "实验室电脑上使用的 Qt 上位机：状态控制、反馈、示教、轨迹和操作员布局。之后做 iPad 用的网页操作台。"
+      ]
+    },
+    {
+      "id": "console",
+      "lane": 3,
+      "phase": 0,
+      "title": [
+        "Console flow on the arm",
+        "上位机流程实机检查"
+      ],
+      "owners": [
+        "P"
+      ],
+      "depends": [],
+      "dates": [
+        "2026-11-28",
+        "2026-12-05"
+      ],
+      "branch": "main",
+      "status": "active",
+      "detail": [
+        "Lift-free flow ran on hardware on 29–30 Nov. Remaining: manual-mode jog, ESTOP reset home, and re-initialisation after a power cut (launch profiles guide).",
+        "无升降台流程已于 11 月 29–30 日在实机上运行。剩余：手动模式点动、急停后复位回 home、断电后重新初始化（见启动模式指南）。"
+      ],
+      "parent": "console-wp"
+    },
+    {
+      "id": "console-ui",
+      "lane": 3,
+      "phase": 0,
+      "title": [
+        "Operator layout and live arm view",
+        "操作员布局与实时机械臂视图"
+      ],
+      "owners": [
+        "P"
+      ],
+      "depends": [],
+      "dates": null,
+      "branch": "feat/impedance-control",
+      "status": "active",
+      "detail": [
+        "Written 4 Dec, offline tests only: window fits 658 px, Next actions in the header, live 3D arm from the measured angles, direct Workbench arm commands left out on hardware. To check on the arm: the 3D arm follows RViz, the GUI stays responsive while dragging.",
+        "12 月 4 日写好，只通过了离线测试：窗口最矮 658 像素、标题栏里的 Next 操作、按实测角度显示的实时 3D 机械臂、实机下去掉 Workbench 中直接控制机械臂的控件。上机检查：3D 机械臂与 RViz 一致，拖动时界面不卡。"
+      ],
+      "parent": "console-wp"
+    },
+    {
+      "id": "ipad",
+      "lane": 3,
+      "phase": 1,
+      "title": [
+        "Web console for the iPad",
+        "iPad 网页操作台"
+      ],
+      "owners": [],
+      "depends": [
+        "console-ui"
       ],
       "dates": null,
       "branch": null,
       "status": "planned",
       "detail": [
-        "Tag v1.0-5dof on main. The six-axis rebuild and the new URDF continue on main in the same repository (renamed to remibot); later five-axis fixes go on maint/5dof.",
-        "在 main 上打 v1.0-5dof 标签。六轴重构和新 URDF 在同一仓库（已改名为 remibot）的 main 上继续；之后五轴的修复放在 maint/5dof 分支。"
+        "rosbridge with a topic whitelist and a self-contained web page; a mock rosbridge server for offline work. Remote desktop was ruled out.",
+        "rosbridge 加话题白名单，以及一个自包含的网页；离线开发用模拟的 rosbridge 服务器。已排除远程桌面方案。"
+      ],
+      "parent": "console-wp"
+    },
+    {
+      "id": "teach-replay",
+      "lane": 3,
+      "phase": 0,
+      "title": [
+        "Teach and replay pipeline",
+        "示教–回放流程"
+      ],
+      "owners": [
+        "P"
+      ],
+      "depends": [],
+      "dates": null,
+      "branch": "feat/impedance-control",
+      "status": "active",
+      "detail": [
+        "Record a drag demonstration, name it, tidy it into a clean trajectory and replay it from the library; later replay with the camera running to collect image data.",
+        "录制一次拖动示范，命名后整理成干净的轨迹，从轨迹库回放；之后在相机运行时回放，采集图像数据。"
       ]
+    },
+    {
+      "id": "tr-library",
+      "lane": 3,
+      "phase": 0,
+      "title": [
+        "Recordings and trajectory library",
+        "录制与轨迹库"
+      ],
+      "owners": [
+        "P"
+      ],
+      "depends": [
+        "impedance5"
+      ],
+      "dates": null,
+      "branch": "feat/impedance-control",
+      "status": "active",
+      "detail": [
+        "Phase 1, written 4 Dec: recordings at 100 Hz with velocities, torques and events, titles, trajectory library tab, replay by id. To check on the arm: record, name, replay.",
+        "第 1 阶段，12 月 4 日写好：100 Hz 录制（含速度、力矩和事件）、标题、轨迹库标签页、按编号回放。上机检查：录制、命名、回放。"
+      ],
+      "parent": "teach-replay"
+    },
+    {
+      "id": "tr-editor",
+      "lane": 3,
+      "phase": 0,
+      "title": [
+        "Trajectory editor and RViz preview",
+        "轨迹编辑器与 RViz 预演"
+      ],
+      "owners": [
+        "P"
+      ],
+      "depends": [
+        "tr-library"
+      ],
+      "dates": null,
+      "branch": "feat/impedance-control",
+      "status": "active",
+      "detail": [
+        "Phase 2, written 4 Dec: trim, cut, shorten pauses, smooth, speed, freeze a joint; versions saved with their edit list; drive-limit, jump and collision checks; preview in RViz. To check on the arm: a saved version replays as previewed.",
+        "第 2 阶段，12 月 4 日写好：裁剪、删除、缩短停顿、平滑、调速、冻结关节；版本连同操作列表一起保存；驱动限位、跳变和碰撞检查；RViz 预演。上机检查：保存的版本回放时与预演一致。"
+      ],
+      "parent": "teach-replay"
+    },
+    {
+      "id": "tr-joint",
+      "lane": 3,
+      "phase": 1,
+      "title": [
+        "Merge sequential joint moves",
+        "合并逐关节动作"
+      ],
+      "owners": [],
+      "depends": [
+        "tr-editor"
+      ],
+      "dates": null,
+      "branch": null,
+      "status": "planned",
+      "detail": [
+        "Phase 3: turn moves the operator made one joint after another into simultaneous motion, checked like every other edit.",
+        "第 3 阶段：把操作者逐个关节完成的动作合并成同时运动，和其他编辑一样经过检查。"
+      ],
+      "parent": "teach-replay"
+    },
+    {
+      "id": "tr-camera",
+      "lane": 3,
+      "phase": 1,
+      "title": [
+        "Camera recording and episode export",
+        "相机录制与片段导出"
+      ],
+      "owners": [],
+      "depends": [
+        "tr-library"
+      ],
+      "dates": null,
+      "branch": null,
+      "status": "planned",
+      "detail": [
+        "Phase 4: images, joint data and gripper state on one clock while a trajectory replays; export aligned episodes for policy learning (format in the experiment roadmap).",
+        "第 4 阶段：回放轨迹时用同一时钟记录图像、关节数据和夹爪状态；导出对齐的片段用于策略学习（格式见实验路线图）。"
+      ],
+      "parent": "teach-replay"
+    },
+    {
+      "id": "freeze-wp",
+      "lane": 4,
+      "phase": 0,
+      "title": [
+        "Freeze the five-axis version",
+        "冻结五轴版本"
+      ],
+      "owners": [],
+      "depends": [],
+      "dates": null,
+      "branch": null,
+      "status": "planned",
+      "detail": [
+        "Close the five-axis arm before it is taken apart: safety facts, a baseline recording and a tag on main.",
+        "拆五轴机械臂之前收尾：安全情况、一份基线录制和 main 上的标签。"
+      ]
+    },
+    {
+      "id": "stop",
+      "lane": 2,
+      "phase": 0,
+      "title": [
+        "Locate the physical E-stop",
+        "确认实体急停"
+      ],
+      "owners": [],
+      "depends": [],
+      "dates": null,
+      "branch": null,
+      "status": "planned",
+      "detail": [
+        "Record whether a physical stop is installed and what it disconnects. The course report left FR-7.4 open. Planned for 28–29 Nov, not done yet; dates removed on 4 Dec until it is rescheduled.",
+        "记录现场是否装有实体急停、它能切断哪些回路。报告中的 FR-7.4 当时尚未达成。 原计划 11 月 28–29 日，尚未完成；12 月 4 日移除日期，待重新安排。"
+      ],
+      "parent": "freeze-wp"
     },
     {
       "id": "recorder",
@@ -379,51 +464,8 @@
       "detail": [
         "Recorder support was committed. The hardware trial is tracked separately.",
         "记录器改动已提交，实机试验单独跟踪。"
-      ]
-    },
-    {
-      "id": "six-sw",
-      "lane": 3,
-      "phase": 0,
-      "title": [
-        "Adapt control and recording to six axes",
-        "适配六轴控制与录制"
       ],
-      "owners": [],
-      "depends": [
-        "arm-design",
-        "recorder",
-        "freeze5"
-      ],
-      "dates": null,
-      "branch": null,
-      "status": "planned",
-      "detail": [
-        "After v1.0-5dof, on main: match joint order, limits and calibration to the six-axis hardware, then verify the recordings. J5 (and the six-axis wrist): friction sweep and drag teaching deferred until something is mounted on the output; on the five-axis arm J5 stays held by a spring during drag (decided 2 Dec).",
-        "v1.0-5dof 之后在 main 上进行：按六轴硬件核对关节顺序、限位和标定，再检查录制结果。 J5（以及六轴的腕部）：摩擦扫描和拖动示教推迟到输出端装上东西之后；五轴上拖动时 J5 一直由弹簧固定（12 月 2 日决定）。"
-      ]
-    },
-    {
-      "id": "calib-tool",
-      "lane": 3,
-      "phase": 1,
-      "title": [
-        "One calibration script for the six-axis arm",
-        "六轴统一标定脚本"
-      ],
-      "owners": [
-        "P"
-      ],
-      "depends": [
-        "six-sw"
-      ],
-      "dates": null,
-      "branch": null,
-      "status": "planned",
-      "detail": [
-        "Proposed by Peiyu on 2 Dec: merge today's bench tests (holding test, friction sweep, MoveIt preview, impedance check) into one tool with shared startup and safety, so it can be rerun after the gripper is mounted and after the six-axis rebuild. Deferred because the five-axis code will be replaced.",
-        "Peiyu 12 月 2 日提出：把今天的台架测试（保持测试、摩擦扫描、MoveIt 预演、阻抗检查）合并为一个工具，共用启动和安全逻辑，以便装上夹爪和改成六轴后重新运行。由于五轴代码将被替换，暂时推迟。"
-      ]
+      "parent": "freeze-wp"
     },
     {
       "id": "bench",
@@ -438,42 +480,578 @@
         "stop",
         "recorder"
       ],
-      "dates": [
-        "2026-11-28",
-        "2026-11-29"
-      ],
+      "dates": null,
       "branch": "main",
       "status": "planned",
       "detail": [
-        "Save target and measured joints, timestamps and the tested commit before disassembly.",
-        "拆机前保存目标和实测关节、时间戳与被测提交。"
+        "Save target and measured joints, timestamps and the tested commit before disassembly. Planned for 28–29 Nov, not done yet. Only needed before the five-axis arm is taken apart, so it moves with freeze5; dates removed on 4 Dec.",
+        "拆机前保存目标和实测关节、时间戳与被测提交。 原计划 11 月 28–29 日，尚未完成。只需在拆五轴机械臂之前完成，所以随 freeze5 一起安排；12 月 4 日移除日期。"
+      ],
+      "parent": "freeze-wp"
+    },
+    {
+      "id": "freeze5",
+      "lane": 4,
+      "phase": 0,
+      "title": [
+        "Tag v1.0-5dof",
+        "打 v1.0-5dof 标签"
+      ],
+      "owners": [
+        "P"
+      ],
+      "depends": [
+        "teach-onarm",
+        "bench",
+        "console"
+      ],
+      "dates": null,
+      "branch": null,
+      "status": "planned",
+      "detail": [
+        "Tag v1.0-5dof on main. The six-axis rebuild and the new URDF continue on main in the same repository (renamed to remibot); later five-axis fixes go on maint/5dof.",
+        "在 main 上打 v1.0-5dof 标签。六轴重构和新 URDF 在同一仓库（已改名为 remibot）的 main 上继续；之后五轴的修复放在 maint/5dof 分支。"
+      ],
+      "parent": "freeze-wp"
+    },
+    {
+      "id": "arm6",
+      "lane": 1,
+      "phase": 0,
+      "title": [
+        "Six-axis arm design",
+        "六轴机械臂设计"
+      ],
+      "owners": [
+        "P"
+      ],
+      "depends": [],
+      "dates": null,
+      "branch": null,
+      "status": "planned",
+      "detail": [
+        "Replace J4–J5 by a three-axis wrist, fix what the five-axis arm left open, and release one CAD revision that printing, purchase and the URDF are made from.",
+        "用三轴腕部替换 J4–J5，解决五轴遗留的问题，发布一个 CAD 版本，打印、采购和 URDF 都以它为准。"
       ]
+    },
+    {
+      "id": "wrist3",
+      "lane": 1,
+      "phase": 0,
+      "title": [
+        "Three-axis wrist",
+        "三轴腕部"
+      ],
+      "owners": [
+        "P"
+      ],
+      "depends": [],
+      "dates": null,
+      "branch": null,
+      "status": "planned",
+      "detail": [
+        "Joint order, actuators, transmissions and ranges of the new wrist; keep the stowed pose inside the slot.",
+        "新腕部的关节顺序、执行器、传动和行程；收纳姿态仍要放进槽里。"
+      ],
+      "parent": "arm6"
+    },
+    {
+      "id": "j4stop",
+      "lane": 1,
+      "phase": 0,
+      "title": [
+        "J4 end stop and J5 zero reference",
+        "J4 限位块与 J5 零点基准"
+      ],
+      "owners": [
+        "P"
+      ],
+      "depends": [],
+      "dates": null,
+      "branch": null,
+      "status": "planned",
+      "detail": [
+        "Open from the SS 2026 build: J4's end stop is too short, and J5's zero is set by procedure. Design a longer stop and a physical zero reference for the new homing logic.",
+        "SS 2026 遗留：J4 限位块太短，J5 零点靠操作步骤确定。设计更长的限位块，并为新的回零逻辑做一个实体零点基准。"
+      ],
+      "parent": "arm6"
+    },
+    {
+      "id": "drive6",
+      "lane": 2,
+      "phase": 0,
+      "title": [
+        "Drive and wiring for the added axis",
+        "新增轴的驱动与走线"
+      ],
+      "owners": [],
+      "depends": [
+        "wrist3"
+      ],
+      "dates": null,
+      "branch": null,
+      "status": "planned",
+      "detail": [
+        "Choose and order the actuator for the sixth axis, give it a CAN ID (16) on the chain, route its power and CAN through the wrist.",
+        "为第六轴选择并订购执行器，在 CAN 链上分配 ID（16），规划电源线和 CAN 线穿过腕部的走线。"
+      ],
+      "parent": "arm6"
+    },
+    {
+      "id": "arm-design",
+      "lane": 1,
+      "phase": 0,
+      "title": [
+        "Release the six-axis CAD",
+        "发布六轴 CAD 版本"
+      ],
+      "owners": [
+        "P"
+      ],
+      "depends": [
+        "wrist3",
+        "j4stop",
+        "grip-cad"
+      ],
+      "dates": null,
+      "branch": null,
+      "status": "planned",
+      "detail": [
+        "Capture the joint sequence, interfaces and CAD revision before printing.",
+        "打印前记录关节顺序、机械接口与 CAD 版本。"
+      ],
+      "parent": "arm6"
+    },
+    {
+      "id": "gripper",
+      "lane": 1,
+      "phase": 0,
+      "title": [
+        "Servo gripper",
+        "舵机夹爪"
+      ],
+      "owners": [
+        "P"
+      ],
+      "depends": [],
+      "dates": null,
+      "branch": null,
+      "status": "active",
+      "detail": [
+        "One positional servo drives two parallel fingers through a crank and two short connecting rods; an Uno controls the servo. From CAD to a ROS node.",
+        "一个位置舵机通过曲柄和两根短连杆驱动两个平行手指，由 Uno 控制舵机。从 CAD 一直做到 ROS 节点。"
+      ]
+    },
+    {
+      "id": "grip-cad",
+      "lane": 1,
+      "phase": 0,
+      "title": [
+        "Gripper CAD",
+        "夹爪 CAD"
+      ],
+      "owners": [
+        "P"
+      ],
+      "depends": [],
+      "dates": null,
+      "branch": null,
+      "status": "active",
+      "detail": [
+        "About 95 % complete on 4 Dec: crank, two short connecting rods, two parallel linear guides, printed fingers with pads. Remaining: the pin joints of the short rods (shoulder screws, washers or thrust needle bearings).",
+        "12 月 4 日完成约 95%：曲柄、两根短连杆、两条平行直线导轨、带垫片的打印手指。剩余：短连杆铰接处的轴系（塞打螺丝、垫片或推力滚针轴承）。"
+      ],
+      "parent": "gripper"
+    },
+    {
+      "id": "grip-bench",
+      "lane": 2,
+      "phase": 1,
+      "title": [
+        "Gripper bench test",
+        "夹爪台架测试"
+      ],
+      "owners": [],
+      "depends": [
+        "print-grip"
+      ],
+      "dates": null,
+      "branch": null,
+      "status": "planned",
+      "detail": [
+        "On the Uno bench: finger gap against pulse width, travel, holding force, current.",
+        "在 Uno 台架上测量指距与脉宽的关系、行程、夹持力和电流。"
+      ],
+      "parent": "gripper"
+    },
+    {
+      "id": "grip-node",
+      "lane": 3,
+      "phase": 1,
+      "title": [
+        "Gripper ROS node",
+        "夹爪 ROS 节点"
+      ],
+      "owners": [],
+      "depends": [
+        "grip-bench"
+      ],
+      "dates": null,
+      "branch": null,
+      "status": "planned",
+      "detail": [
+        "Node on the Ubuntu PC that owns the Uno's serial port, maps a requested opening through the calibration table, enforces limits and publishes the state; console buttons.",
+        "运行在 Ubuntu 电脑上的节点，独占 Uno 的串口，按标定表把目标开度换算成指令，限制范围并发布状态；上位机加按钮。"
+      ],
+      "parent": "gripper"
+    },
+    {
+      "id": "print-grip",
+      "lane": 1,
+      "phase": 1,
+      "title": [
+        "Print gripper components",
+        "打印夹爪零件"
+      ],
+      "owners": [
+        "M"
+      ],
+      "depends": [
+        "grip-cad"
+      ],
+      "dates": null,
+      "branch": null,
+      "status": "planned",
+      "detail": [
+        "Confirm which gripper parts need printing once the design is selected.",
+        "夹爪定型后确认需打印的零件。"
+      ],
+      "parent": "gripper"
+    },
+    {
+      "id": "tactile",
+      "lane": 2,
+      "phase": 1,
+      "title": [
+        "Evaluate FlexiTac integration",
+        "评估 FlexiTac 触觉集成"
+      ],
+      "owners": [
+        "J"
+      ],
+      "depends": [
+        "grip-cad"
+      ],
+      "dates": null,
+      "branch": null,
+      "status": "planned",
+      "detail": [
+        "Check fingertip geometry and the observations available to a learning policy.",
+        "检查指尖空间，明确策略可以采集哪些触觉观测。"
+      ],
+      "parent": "gripper"
+    },
+    {
+      "id": "interaction",
+      "lane": 0,
+      "phase": 0,
+      "title": [
+        "Read human–robot interaction papers",
+        "讨论人机交互论文"
+      ],
+      "owners": [
+        "P"
+      ],
+      "depends": [],
+      "dates": null,
+      "branch": null,
+      "status": "planned",
+      "detail": [
+        "Choose a manipulation question and record how a successful trial will be scored.",
+        "选定一个操作问题，写下单次试验如何判定成功。"
+      ]
+    },
+    {
+      "id": "six-sw",
+      "lane": 3,
+      "phase": 1,
+      "title": [
+        "Six-axis software",
+        "六轴软件"
+      ],
+      "owners": [],
+      "depends": [],
+      "dates": null,
+      "branch": null,
+      "status": "planned",
+      "detail": [
+        "Everything from URDF to console for six axes, on main after v1.0-5dof. J5 (and the six-axis wrist): friction sweep and drag teaching wait until something is mounted on the output.",
+        "六轴从 URDF 到上位机的全部软件，在 v1.0-5dof 之后于 main 上进行。J5（以及六轴腕部）的摩擦扫描和拖动示教，要等输出端装上东西之后再做。"
+      ]
+    },
+    {
+      "id": "urdf6",
+      "lane": 3,
+      "phase": 1,
+      "title": [
+        "Export and check the six-axis URDF",
+        "导出并检查六轴 URDF"
+      ],
+      "owners": [],
+      "depends": [
+        "arm-design"
+      ],
+      "dates": null,
+      "branch": null,
+      "status": "planned",
+      "detail": [
+        "Export from the released CAD; check frames, zero pose, axis signs, limits, masses and inertias against the parts; collision meshes. The console's 3D view and the collision check use it as is.",
+        "从发布的 CAD 导出；对照实物检查坐标系、零位、轴方向、限位、质量和惯量；碰撞网格。上位机的 3D 视图和碰撞检查直接使用它。"
+      ],
+      "parent": "six-sw"
+    },
+    {
+      "id": "moveit6",
+      "lane": 3,
+      "phase": 1,
+      "title": [
+        "MoveIt configuration for six axes",
+        "六轴 MoveIt 配置"
+      ],
+      "owners": [],
+      "depends": [
+        "urdf6"
+      ],
+      "dates": null,
+      "branch": null,
+      "status": "planned",
+      "detail": [
+        "SRDF, groups, disabled collisions, kinematics solver, controllers; velocity and acceleration limits in joint_limits.yaml (without them TOTG falls back to 1 rad/s).",
+        "SRDF、规划组、禁用碰撞对、运动学求解器、控制器；在 joint_limits.yaml 里写速度和加速度限制（没有它们 TOTG 会退回 1 rad/s）。"
+      ],
+      "parent": "six-sw"
+    },
+    {
+      "id": "drives6",
+      "lane": 3,
+      "phase": 1,
+      "title": [
+        "Drives, mapper and limits for six axes",
+        "六轴驱动、映射与限位"
+      ],
+      "owners": [],
+      "depends": [
+        "drive6",
+        "freeze5"
+      ],
+      "dates": null,
+      "branch": null,
+      "status": "planned",
+      "detail": [
+        "motor_init, mapper, feedback bridge and trajectory bridge for IDs 11–16; firmware limits from set_hardware_limits.py; all six drives found at start-up.",
+        "ID 11–16 的 motor_init、映射节点、反馈桥和轨迹桥；用 set_hardware_limits.py 写固件限位；启动时六个驱动都能找到。"
+      ],
+      "parent": "six-sw"
+    },
+    {
+      "id": "j5home",
+      "lane": 3,
+      "phase": 1,
+      "title": [
+        "New J5 homing logic",
+        "新的 J5 回零逻辑"
+      ],
+      "owners": [],
+      "depends": [
+        "drives6",
+        "j4stop"
+      ],
+      "dates": null,
+      "branch": null,
+      "status": "planned",
+      "detail": [
+        "Replace J5's zero-by-procedure with the new homing logic against the physical reference; debug on the bench first (direction, speed, torque limit, timeouts), then in the CALIBRATING state. Also covers why J5 stopped at 5.97 rad on 29–30 Nov (the firmware limit).",
+        "用基于实体基准的新回零逻辑替代 J5 靠操作步骤定零点的做法；先在台架上调试（方向、速度、力矩限制、超时），再放进 CALIBRATING 状态。也包括 11 月 29–30 日 J5 停在 5.97 rad 的问题（固件限位）。"
+      ],
+      "parent": "six-sw"
+    },
+    {
+      "id": "state6",
+      "lane": 3,
+      "phase": 1,
+      "title": [
+        "State manager, teaching and console for six axes",
+        "六轴状态管理、示教与上位机"
+      ],
+      "owners": [],
+      "depends": [
+        "moveit6",
+        "j5home"
+      ],
+      "dates": null,
+      "branch": null,
+      "status": "planned",
+      "detail": [
+        "home, prep and work poses, calibration flow, teach controller ranges and gravity model, console tables and trajectory files for six joints.",
+        "home、prep 和工作位姿，标定流程，示教控制器的范围和重力模型，上位机表格和轨迹文件改为六个关节。"
+      ],
+      "parent": "six-sw"
     },
     {
       "id": "rebuild",
       "lane": 4,
       "phase": 1,
       "title": [
-        "Assemble and check six axes",
-        "六轴装配与联调"
+        "Six-axis rebuild",
+        "六轴改装"
+      ],
+      "owners": [],
+      "depends": [],
+      "dates": null,
+      "branch": null,
+      "status": "planned",
+      "detail": [
+        "Tentative rebuild window; mark complete after physical assembly and joint checks. The window of 30 Nov – 6 Dec has passed: arm design, printing and purchase have not started, and six-sw waits for freeze5. Dates removed on 4 Dec until the arm design has a date.",
+        "改装时间为暂定窗口，待实物装配及逐轴检查后登记完成。 11 月 30 日至 12 月 6 日的窗口已过：机械臂设计、打印和采购都还没开始，six-sw 还要等 freeze5。12 月 4 日移除日期，等机械臂设计有了日期再排。"
+      ]
+    },
+    {
+      "id": "fixture",
+      "lane": 1,
+      "phase": 0,
+      "title": [
+        "Prepare mounting fixtures",
+        "准备安装与固定件"
+      ],
+      "owners": [
+        "J",
+        "M"
+      ],
+      "depends": [],
+      "dates": null,
+      "branch": null,
+      "status": "planned",
+      "detail": [
+        "List mounting features and fasteners for the rebuild.",
+        "整理改装所需的固定接口与紧固件。"
+      ],
+      "parent": "rebuild"
+    },
+    {
+      "id": "purchase",
+      "lane": 1,
+      "phase": 1,
+      "title": [
+        "Source mounting hardware",
+        "采购固定件"
+      ],
+      "owners": [],
+      "depends": [
+        "fixture"
+      ],
+      "dates": null,
+      "branch": null,
+      "status": "planned",
+      "detail": [
+        "Purchase list and quantities depend on the fixture design.",
+        "采购清单和数量取决于固定件方案。"
+      ],
+      "parent": "rebuild"
+    },
+    {
+      "id": "printing",
+      "lane": 1,
+      "phase": 1,
+      "title": [
+        "Print arm components",
+        "打印机械臂零件"
+      ],
+      "owners": [
+        "M"
+      ],
+      "depends": [
+        "arm-design"
+      ],
+      "dates": null,
+      "branch": null,
+      "status": "planned",
+      "detail": [
+        "Use the released arm CAD revision and record the printed set.",
+        "按已确定的 CAD 版本打印，并记录零件批次。"
+      ],
+      "parent": "rebuild"
+    },
+    {
+      "id": "assemble6",
+      "lane": 4,
+      "phase": 1,
+      "title": [
+        "Assemble the six-axis arm",
+        "装配六轴机械臂"
       ],
       "owners": [],
       "depends": [
         "printing",
         "purchase",
-        "six-sw",
-        "bench"
+        "fixture",
+        "print-grip",
+        "freeze5"
       ],
-      "dates": [
-        "2026-11-30",
-        "2026-12-06"
-      ],
+      "dates": null,
       "branch": null,
       "status": "planned",
       "detail": [
-        "Tentative rebuild window; mark complete after physical assembly and joint checks.",
-        "改装时间为暂定窗口，待实物装配及逐轴检查后登记完成。"
-      ]
+        "Take the five-axis arm apart after the tag, assemble the six-axis arm with the gripper.",
+        "打完标签后拆五轴机械臂，装配带夹爪的六轴机械臂。"
+      ],
+      "parent": "rebuild"
+    },
+    {
+      "id": "check6",
+      "lane": 4,
+      "phase": 1,
+      "title": [
+        "Joint-by-joint checks",
+        "逐轴检查"
+      ],
+      "owners": [],
+      "depends": [
+        "assemble6",
+        "drives6",
+        "j5home",
+        "state6"
+      ],
+      "dates": null,
+      "branch": null,
+      "status": "planned",
+      "detail": [
+        "Direction, transmission, limits and zero of every joint; tool-centre point; tip repeatability against an external reference.",
+        "逐轴检查方向、传动、限位和零点；工具中心点；用外部参照测量末端重复精度。"
+      ],
+      "parent": "rebuild"
+    },
+    {
+      "id": "calib-tool",
+      "lane": 3,
+      "phase": 1,
+      "title": [
+        "One calibration script for the six-axis arm",
+        "六轴统一标定脚本"
+      ],
+      "owners": [
+        "P"
+      ],
+      "depends": [
+        "check6"
+      ],
+      "dates": null,
+      "branch": null,
+      "status": "planned",
+      "detail": [
+        "Proposed by Peiyu on 2 Dec: merge today's bench tests (holding test, friction sweep, MoveIt preview, impedance check) into one tool with shared startup and safety, so it can be rerun after the gripper is mounted and after the six-axis rebuild. Deferred because the five-axis code will be replaced.",
+        "Peiyu 12 月 2 日提出：把今天的台架测试（保持测试、摩擦扫描、MoveIt 预演、阻抗检查）合并为一个工具，共用启动和安全逻辑，以便装上夹爪和改成六轴后重新运行。由于五轴代码将被替换，暂时推迟。"
+      ],
+      "parent": "rebuild"
     },
     {
       "id": "reproduce",
@@ -484,10 +1062,7 @@
         "复现操作策略基线"
       ],
       "owners": [],
-      "depends": [
-        "rebuild",
-        "print-grip"
-      ],
+      "depends": [],
       "dates": null,
       "branch": null,
       "status": "planned",
@@ -495,6 +1070,205 @@
         "Record demonstrations for one task and evaluate a baseline policy on held-out trials.",
         "为一个任务录制示范，并在独立试次上评估基线策略。"
       ]
+    },
+    {
+      "id": "demos",
+      "lane": 3,
+      "phase": 1,
+      "title": [
+        "Demonstrations for one task",
+        "单个任务的示范数据"
+      ],
+      "owners": [],
+      "depends": [
+        "check6",
+        "tr-camera",
+        "grip-node"
+      ],
+      "dates": null,
+      "branch": null,
+      "status": "planned",
+      "detail": [
+        "Drag-taught and joystick demonstrations on the same objects, recorded as aligned episodes.",
+        "在相同物体上采集拖动示教和手柄示范，录成对齐的片段。"
+      ],
+      "parent": "reproduce"
+    },
+    {
+      "id": "policy",
+      "lane": 3,
+      "phase": 1,
+      "title": [
+        "Baseline policy on held-out trials",
+        "在独立试次上评估基线策略"
+      ],
+      "owners": [],
+      "depends": [
+        "demos"
+      ],
+      "dates": null,
+      "branch": null,
+      "status": "planned",
+      "detail": [
+        "Scripted pick-and-place baseline and an ACT policy on held-out starting poses; report interventions and failures with the successes.",
+        "脚本化的抓取放置基线，以及在独立起始位姿上评估的 ACT 策略；成功、人工干预和失败一起报告。"
+      ],
+      "parent": "reproduce"
+    },
+    {
+      "id": "asm",
+      "lane": 4,
+      "phase": 2,
+      "title": [
+        "Collaborative assembly demo",
+        "协作装配演示"
+      ],
+      "owners": [
+        "P"
+      ],
+      "depends": [],
+      "dates": null,
+      "branch": null,
+      "status": "active",
+      "detail": [
+        "Staging, progress tracking, mistake reports and tidy-up for one designed kit; milestones M1–M4 in the design page.",
+        "针对一套专门设计的装配件，完成备料、进度跟踪、错误提示和收拾；里程碑 M1–M4 见设计页面。"
+      ]
+    },
+    {
+      "id": "asm-design",
+      "lane": 0,
+      "phase": 2,
+      "title": [
+        "Agree the assembly demo design",
+        "确定装配演示的设计"
+      ],
+      "owners": [
+        "P"
+      ],
+      "depends": [],
+      "dates": [
+        "2026-12-02",
+        "2026-12-12"
+      ],
+      "branch": null,
+      "status": "active",
+      "detail": [
+        "Review the design page with Björn and Prof. Rönnau; fix the kit, the products, the deadline and the stream owners.",
+        "与 Björn 和 Rönnau 教授讨论设计页面；确定装配件、成品、截止时间和各工作线负责人。"
+      ],
+      "parent": "asm"
+    },
+    {
+      "id": "asm-kit",
+      "lane": 1,
+      "phase": 2,
+      "title": [
+        "Design and print the assembly kit",
+        "设计并打印装配件"
+      ],
+      "owners": [],
+      "depends": [
+        "asm-design"
+      ],
+      "dates": null,
+      "branch": null,
+      "status": "planned",
+      "detail": [
+        "Six to ten large parts the servo gripper can pick from above, with colours or AprilTags, plus a tray with fixed slots and marked handover slots.",
+        "6–10 个舵机夹爪能从上方抓取的较大零件，带颜色或 AprilTag；另做一个固定槽位的托盘和标记好的交接区。"
+      ],
+      "parent": "asm"
+    },
+    {
+      "id": "asm-perception",
+      "lane": 3,
+      "phase": 2,
+      "title": [
+        "Publish the assembly world state",
+        "发布装配场景状态"
+      ],
+      "owners": [],
+      "depends": [
+        "asm-kit"
+      ],
+      "dates": null,
+      "branch": null,
+      "status": "planned",
+      "detail": [
+        "From the fixed D435i: each part's type, pose and zone, plus hand keypoints for pointing. Test on recorded scenes (milestone M1).",
+        "由固定的 D435i 给出每个零件的类型、位姿和所在区域，以及用于指点的手部关键点。用录制场景测试（里程碑 M1）。"
+      ],
+      "parent": "asm"
+    },
+    {
+      "id": "asm-tasks",
+      "lane": 3,
+      "phase": 2,
+      "title": [
+        "Task graphs, progress tracker and language adapter",
+        "任务图、进度跟踪与语言适配层"
+      ],
+      "owners": [],
+      "depends": [
+        "asm-design"
+      ],
+      "dates": null,
+      "branch": null,
+      "status": "planned",
+      "detail": [
+        "Task graph files per product, deterministic step checks, task executive, language adapter with validation, and the assembler display (milestones M1–M2).",
+        "每个成品的任务图文件、确定性的步骤检查、任务执行、带校验的语言适配层，以及装配者屏幕（里程碑 M1–M2）。"
+      ],
+      "parent": "asm"
+    },
+    {
+      "id": "asm-skills",
+      "lane": 3,
+      "phase": 2,
+      "title": [
+        "Pick-and-place skills for staging",
+        "备料用的抓取放置技能"
+      ],
+      "owners": [
+        "P"
+      ],
+      "depends": [
+        "teach-onarm",
+        "asm-kit",
+        "grip-node"
+      ],
+      "dates": null,
+      "branch": null,
+      "status": "planned",
+      "detail": [
+        "Camera–robot calibration and top-down pick and place between tray, handover and back (milestone M3). First check that all slots are reachable with the five-axis arm and gripper.",
+        "相机与机器人标定，以及在托盘和交接区之间从上方抓取放置（里程碑 M3）。先核对五轴加夹爪能否到达所有槽位。"
+      ],
+      "parent": "asm"
+    },
+    {
+      "id": "asm-demo",
+      "lane": 4,
+      "phase": 2,
+      "title": [
+        "Integrated assembly run",
+        "完整装配运行"
+      ],
+      "owners": [],
+      "depends": [
+        "asm-perception",
+        "asm-tasks",
+        "asm-skills"
+      ],
+      "dates": null,
+      "branch": null,
+      "status": "planned",
+      "detail": [
+        "One person builds one product with staging, one mistake and tidy-up; report the metrics in the design page (milestone M4).",
+        "一个人在备料、一次错误和收拾的完整流程下装完一个成品；按设计页面报告各项指标（里程碑 M4）。"
+      ],
+      "parent": "asm"
     },
     {
       "id": "experiment",
@@ -507,7 +1281,7 @@
       "owners": [],
       "depends": [
         "interaction",
-        "reproduce"
+        "policy"
       ],
       "dates": null,
       "branch": null,
@@ -536,137 +1310,124 @@
         "Use trial outcomes and failure examples to decide which claims the data support.",
         "结合试验结果和失败样例，确定数据能支持哪些论文结论。"
       ]
-    },
-    {
-      "id": "asm-design",
-      "lane": 0,
-      "phase": 2,
-      "title": [
-        "Agree the assembly demo design",
-        "确定装配演示的设计"
-      ],
-      "owners": [
-        "P"
-      ],
-      "depends": [],
-      "dates": [
-        "2026-12-02",
-        "2026-12-12"
-      ],
-      "branch": null,
-      "status": "active",
-      "detail": [
-        "Review the design page with Björn and Prof. Rönnau; fix the kit, the products, the deadline and the stream owners.",
-        "与 Björn 和 Rönnau 教授讨论设计页面；确定装配件、成品、截止时间和各工作线负责人。"
-      ]
-    },
-    {
-      "id": "asm-kit",
-      "lane": 1,
-      "phase": 2,
-      "title": [
-        "Design and print the assembly kit",
-        "设计并打印装配件"
-      ],
-      "owners": [],
-      "depends": [
-        "asm-design"
-      ],
-      "dates": null,
-      "branch": null,
-      "status": "planned",
-      "detail": [
-        "Six to ten large parts the servo gripper can pick from above, with colours or AprilTags, plus a tray with fixed slots and marked handover slots.",
-        "6–10 个舵机夹爪能从上方抓取的较大零件，带颜色或 AprilTag；另做一个固定槽位的托盘和标记好的交接区。"
-      ]
-    },
-    {
-      "id": "asm-perception",
-      "lane": 3,
-      "phase": 2,
-      "title": [
-        "Publish the assembly world state",
-        "发布装配场景状态"
-      ],
-      "owners": [],
-      "depends": [
-        "asm-kit"
-      ],
-      "dates": null,
-      "branch": null,
-      "status": "planned",
-      "detail": [
-        "From the fixed D435i: each part's type, pose and zone, plus hand keypoints for pointing. Test on recorded scenes (milestone M1).",
-        "由固定的 D435i 给出每个零件的类型、位姿和所在区域，以及用于指点的手部关键点。用录制场景测试（里程碑 M1）。"
-      ]
-    },
-    {
-      "id": "asm-tasks",
-      "lane": 3,
-      "phase": 2,
-      "title": [
-        "Task graphs, progress tracker and language adapter",
-        "任务图、进度跟踪与语言适配层"
-      ],
-      "owners": [],
-      "depends": [
-        "asm-design"
-      ],
-      "dates": null,
-      "branch": null,
-      "status": "planned",
-      "detail": [
-        "Task graph files per product, deterministic step checks, task executive, language adapter with validation, and the assembler display (milestones M1–M2).",
-        "每个成品的任务图文件、确定性的步骤检查、任务执行、带校验的语言适配层，以及装配者屏幕（里程碑 M1–M2）。"
-      ]
-    },
-    {
-      "id": "asm-skills",
-      "lane": 3,
-      "phase": 2,
-      "title": [
-        "Pick-and-place skills for staging",
-        "备料用的抓取放置技能"
-      ],
-      "owners": [
-        "P"
-      ],
-      "depends": [
-        "impedance5",
-        "asm-kit"
-      ],
-      "dates": null,
-      "branch": null,
-      "status": "planned",
-      "detail": [
-        "Camera–robot calibration and top-down pick and place between tray, handover and back (milestone M3). First check that all slots are reachable with the five-axis arm and gripper.",
-        "相机与机器人标定，以及在托盘和交接区之间从上方抓取放置（里程碑 M3）。先核对五轴加夹爪能否到达所有槽位。"
-      ]
-    },
-    {
-      "id": "asm-demo",
-      "lane": 4,
-      "phase": 2,
-      "title": [
-        "Integrated assembly demo",
-        "完整装配演示"
-      ],
-      "owners": [],
-      "depends": [
-        "asm-perception",
-        "asm-tasks",
-        "asm-skills"
-      ],
-      "dates": null,
-      "branch": null,
-      "status": "planned",
-      "detail": [
-        "One person builds one product with staging, one mistake and tidy-up; report the metrics in the design page (milestone M4).",
-        "一个人在备料、一次错误和收拾的完整流程下装完一个成品；按设计页面报告各项指标（里程碑 M4）。"
-      ]
     }
   ],
   "log": [
+    {
+      "date": "2026-12-04",
+      "title": [
+        "Board reorganised into goals and subtasks",
+        "看板改为“目标 + 子任务”两级结构"
+      ],
+      "note": [
+        "The roadmap now shows 13 goals; each card lists its subtasks (46) with a progress bar, and the to-do list shows the subtasks with their goal. Existing tasks kept their ids and became subtasks. New subtasks fill gaps that were missing: the J2 drag limit depending on J1, drag teaching through the console on the arm, the operator layout, the iPad web console, the four teach-and-replay phases, the three-axis wrist, J4 end stop and J5 zero reference, the drive for the added axis, the gripper CAD, bench test and ROS node, and for six axes the URDF export, MoveIt configuration, drives and limits, the new J5 homing logic, state manager and console, assembly and joint checks, demonstrations and baseline policy. Dependencies were checked for loops between goals; most later subtasks are unscheduled and unassigned.",
+        "泳道图现在显示 13 个目标；每张卡片列出它的子任务（共 46 项）并带进度条，待办清单显示子任务及其所属目标。原有任务保留编号，改为子任务。新增子任务补上了之前缺的部分：J2 拖动下限随 J1 变化、通过上位机在实机上拖动示教、操作员布局、iPad 网页操作台、示教–回放的四个阶段、三轴腕部、J4 限位块与 J5 零点基准、新增轴的驱动、夹爪 CAD、台架测试和 ROS 节点；六轴方面有 URDF 导出、MoveIt 配置、驱动与限位、新的 J5 回零逻辑、状态管理与上位机、装配和逐轴检查、示范数据和基线策略。已检查目标之间的依赖没有循环；后续大部分子任务还没有排期和负责人。"
+      ],
+      "branch": null,
+      "url": null,
+      "reports": [
+        {
+          "page": "project-board",
+          "anchor": "",
+          "label": [
+            "Project board",
+            "项目看板"
+          ]
+        }
+      ]
+    },
+    {
+      "date": "2026-12-04",
+      "title": [
+        "Board synced with the work of 2–4 Dec",
+        "看板按 12 月 2–4 日的进展同步"
+      ],
+      "note": [
+        "New tasks: drive 12 resets (electrical, in progress, now a prerequisite of impedance control) and the teach-and-replay pipeline (phases 1–2 written, feeds reproduce). Updated: impedance control (3 Dec findings and open on-arm tests), operator console (what was added 3–4 Dec), gravity compensation marked done on 2 Dec. Dates removed from the E-stop check, the baseline capture and the six-axis rebuild, which are overdue or waiting for the arm design; they get new dates when they are rescheduled.",
+        "新增任务：驱动 12 复位（电气，进行中，现为阻抗控制的前置任务）和示教–回放流程（第 1–2 阶段已写好，供 reproduce 使用）。更新：阻抗控制（12 月 3 日的发现和待做的上机测试）、操作员上位机（12 月 3–4 日新增内容）、重力补偿标记为 12 月 2 日完成。急停确认、五轴基线和六轴装配已过期或在等机械臂设计，已移除日期，重新安排时再填。"
+      ],
+      "branch": null,
+      "url": null,
+      "reports": [
+        {
+          "page": "project-board",
+          "anchor": "",
+          "label": [
+            "Project board",
+            "项目看板"
+          ]
+        }
+      ]
+    },
+    {
+      "date": "2026-12-04",
+      "title": [
+        "Console review: fits the screen, actions in the header, live 3D arm, direct arm commands off on hardware",
+        "上位机交互检查：窗口放得下、操作放进标题栏、实时 3D 机械臂、实机下关掉直接控制"
+      ],
+      "note": [
+        "The window could not get shorter than 1140 px, so on 1080 px screens the bottom (Emergency Stop included) was cut off; it now fits in 658 px. A Next: row beside the state strip offers the actions valid in the current state (Initialize, Enter Teaching, Start Recording, Replay Latest, ...), so no tab switch is needed. On the hardware and mock backends the console opens on System State with one header. The Workbench sliders, Send Target and waypoint Preview (Sim) / Plan/Execute sent FollowJointTrajectory goals straight to the trajectory bridge, moving the real arm within 1–2.5 s in any state and past the state manager; they, the homing/tool/authority/teaching duplicates and the TODO-only Motors and Tuning tab are left out there (--legacy-workbench restores them). A live 3D arm (URDF meshes thinned to about 3 400 triangles, posed from the measured angles, drawn with QPainter in about 15 ms, at most 15 frames a second, no RViz/MuJoCo/OpenGL) sits above the state graph and in Joints and Scope, replacing the MuJoCo View box; RViz screenshots over ROS were too slow. State Controls are grouped; History is renamed Data Recorder. Offline tests only.",
+        "窗口最矮只能到 1140 像素，在 1080 像素的屏幕上底部（包括 Emergency Stop）显示不全；现在最矮 658 像素。状态条旁边的 Next: 一行列出当前状态下可用的操作（Initialize、Enter Teaching、Start Recording、Replay Latest 等），不用再切标签页。实机和 mock 后端下上位机默认打开 System State，只有一条标题栏。Workbench 的滑块、Send Target 和路点的 Preview (Sim) / Plan/Execute 直接向轨迹桥发 FollowJointTrajectory 目标，在任何状态下都会让真机在 1–2.5 秒内动过去，绕过状态管理器；这些控件、与状态机重复的回零/工具/控制权/示教控件，以及在 ROS 下只记 TODO 的 Motors and Tuning 标签页，在实机下都不再显示（--legacy-workbench 可恢复）。状态图上方和 Joints and Scope 里新增实时 3D 机械臂（URDF 网格精简到约 3400 个三角形，按实测角度摆姿态，QPainter 绘制约 15 ms，最多每秒 15 帧，不需要 RViz/MuJoCo/OpenGL），替换了 MuJoCo 的 View 框；通过 ROS 传 RViz 截图太卡。State Controls 已分组；History 改名为 Data Recorder。只通过了离线测试。"
+      ],
+      "branch": "feat/impedance-control",
+      "url": null,
+      "reports": [
+        {
+          "page": "launch-profiles",
+          "anchor": "console",
+          "label": [
+            "Launch profiles, console layout",
+            "启动模式：上位机布局"
+          ]
+        }
+      ]
+    },
+    {
+      "date": "2026-12-04",
+      "title": [
+        "Drag-teaching videos on the handbook",
+        "拖动示教视频放进手册"
+      ],
+      "note": [
+        "Two phone clips from 3 Dec 16:33 (push J2 and let go; guide the end through several poses) are on the drag-teaching page. Converted from iPhone HDR (HLG, Dolby Vision) to SDR with tone mapping, played at 2× with the factor burned into the corner, H.264 1080 × 1512, no sound, location metadata removed: 20 MB and 30 MB became 3.1 MB and 4.2 MB with no visible loss at full size.",
+        "12 月 3 日 16:33 的两段手机视频（推 J2 后松手；握住末端引导经过几个姿态）放在拖动示教页面。从 iPhone HDR（HLG，杜比视界）经色调映射转成 SDR，以 2 倍速播放并在角上标注倍率，H.264 1080 × 1512，无声音，去掉了定位信息：20 MB 和 30 MB 变成 3.1 MB 和 4.2 MB，原尺寸下看不出损失。"
+      ],
+      "branch": null,
+      "url": null,
+      "reports": [
+        {
+          "page": "drag-teaching",
+          "anchor": "status",
+          "label": [
+            "Drag teaching, videos",
+            "拖动示教：视频"
+          ]
+        }
+      ]
+    },
+    {
+      "date": "2026-12-04",
+      "title": [
+        "Teach and replay, phase 2: trajectory editor in the console",
+        "示教–回放第 2 阶段：上位机轨迹编辑器"
+      ],
+      "note": [
+        "New console tab Trajectory Editor: five joint lanes on one time axis, select by dragging; operations trim, cut with a smooth join, shorten pauses, smooth, set speed and freeze a joint. An edit is a list of operations on the raw recording; saving writes <recording>_vN with the source id and the list, so versions reopen on their raw data and the recording is never changed. Every version is resampled at 100 Hz, given a 30 ms smoothing (the 70 Hz drive feedback recorded at 100 Hz carries timing jitter that made the replay slow the 3 Dec recordings by up to 2.5 ×) and slowed uniformly to the replay speed limit as the replay measures it; errors for the drive limits (95 % rule) and jumps block saving, warnings for high accelerations and moving ends; a self-collision check runs on the URDF meshes. On the 3 Dec run-4 recording, Shorten Pauses and Smooth turn 88 s into a 63 s replay. The console starts without the editor with REMIBOT_EDITOR=0 or --no-editor, so recording can be tested on its own. Preview in RViz (editor and library) sends exactly the replay points to MoveIt's Planned Path display, so a version plays at real time in RViz without moving the arm. Offline tests only.",
+        "上位机新增 Trajectory Editor 标签页：五条关节轨道共用一条时间轴，拖动选择；操作包括裁剪、删除并平滑衔接、缩短停顿、平滑、调整速度和冻结关节。一次编辑就是作用在原始录制上的操作列表；保存时写出 <录制编号>_vN，记录来源编号和操作列表，因此版本总是基于原始数据重新打开，录制本身从不改动。每个版本以 100 Hz 重采样，做 30 ms 平滑（以 100 Hz 记录 70 Hz 的驱动反馈会带来时间抖动，曾让回放把 12 月 3 日的录制放慢到 2.5 倍），再按回放的测速方式整体放慢到回放限速；超出驱动限位（95% 规则）和跳变是错误，不能保存；加速度过大和首尾仍在运动是警告；还可以用 URDF 网格做自碰撞检查。12 月 3 日第四轮的录制经过缩短停顿和平滑后，88 秒变成 63 秒的回放。用 REMIBOT_EDITOR=0 或 --no-editor 可以不带编辑器启动上位机，从而单独测试录制。Preview in RViz（编辑器和轨迹库里都有）把回放要发送的点原样发给 MoveIt 的 Planned Path 显示，版本在 RViz 里按实际时间播放，机械臂不动。只通过了离线测试。"
+      ],
+      "branch": "feat/impedance-control",
+      "url": null,
+      "reports": [
+        {
+          "page": "drag-teaching",
+          "anchor": "editor",
+          "label": [
+            "Drag teaching, trajectory editor",
+            "拖动示教：轨迹编辑器"
+          ]
+        }
+      ]
+    },
     {
       "date": "2026-12-04",
       "title": [

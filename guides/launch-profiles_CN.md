@@ -92,3 +92,27 @@ summary: 按仿真、实机检查或上学期的厨房演示选择要启动的�
 | 手动模式推杆无反应 | 确认顶栏是 MANUAL、第三层是 IDLE / PREP_POSE / OVER_POT，且没有动作在执行 |
 
 停止整套系统：`bash scripts/stop_kitchen_arm.sh`。它会结束 tmux 会话，以及 `rsp.launch.py`、`robot_state_publisher` 等残留的后台进程；`start_kitchen_arm.sh` 启动前也会先调用它。录制现在也会包含 `/rosout`、`/remibot/system_state` 和 transition 话题，事后可以复盘规划失败的原因。
+
+
+## 实机模式下的上位机布局（12 月 4 日）
+{: #console}
+
+12 月 4 日对上位机做了一次交互检查后修改，只通过了离线测试。适用于 `--backend ros2_state`（实机）和 `--backend mock`（`ui-dev`）；仿真模式（`--backend ros2`）保持原布局。
+
+| 问题 | 修改 |
+| --- | --- |
+| 窗口最矮只能到 1140 像素，在 1080 像素的屏幕上底部（包括 **Emergency Stop**）显示不全 | 各面板改为滚动而不是撑高窗口；窗口现在最矮 658 像素（1366 × 768 的屏幕也能放下） |
+| 每次 Initialize、Enter Teaching 或 Start Recording 都要切到 System State 标签页 | 状态条右侧的 **Next:** 显示当前可用的操作（最多四个，第一个高亮）。每个按钮点击的是 State Controls 里对应的按钮，规则和确认对话框都不变 |
+| 两条标题栏（Runtime / I/O 和 System State） | 合成一条：标题旁边是反馈、ROS 连接、电机就绪和手柄；World、HW、Home、Authority、Contact 和电机模式选择去掉了（它们没有接到实机） |
+| Workbench 的滑块、**Send Target**、路点的 **Preview (Sim)** 和 **Plan/Execute** 直接向 `/arm_controller/follow_joint_trajectory` 发目标，所以在实机上任何状态下都会让真机在 1–2.5 秒内动过去，绕过状态管理器，尽管按钮写的是 “Sim” | 实机模式下不再显示；这个标签页改名为 **Joints and Scope**（关节表、位姿、曲线和视图） |
+| Homing、Tool、Control Source、Teaching Drag 和 Motors and Tuning 标签页与状态机重复，或在 ROS 下只记一条 TODO | 实机模式下不再显示 |
+| State Controls：16 个按钮挤在一个网格里 | 分组：启停、拖动示教、工作位姿、工具 |
+| 机械臂只能在 RViz 里看到；上位机的 **View** 框（MuJoCo 几种模式）需要 MJCF 和 MuJoCo，其中三个模式模拟的是它自己的一台机械臂。把 RViz 截图通过 ROS 传过来很卡（每帧都是整窗口图像） | 状态图上方和 Joints and Scope 里新增 **Arm (live)**：用 URDF 网格（精简到约 3400 个三角形），按实测关节角摆姿态，用 QPainter 绘制（每帧约 15 ms，最多每秒 15 帧，只有某个角度变化 0.1° 以上才重画）。不需要 RViz、MuJoCo 或 OpenGL。拖动旋转，Shift 拖动平移，滚轮缩放，双击复位；角上显示反馈状态，免得把卡住的画面当成实时画面 |
+| 标签页顺序 | System State（默认打开）、Trajectories、Trajectory Editor、Joints and Scope、Data Recorder（原 History）、Logs |
+
+`--legacy-workbench` 可以恢复旧布局。
+
+<figure class="report-figure">
+<a href="{{ '/assets/console-operator-2026-12-04.png' | relative_url }}"><img src="{{ '/assets/console-operator-2026-12-04.png' | relative_url }}" width="1600" height="900" style="height:auto" alt="STOWED 状态下的操作员布局：一条标题栏，包含状态标签和状态条，右侧是 Next: Enter Working State（高亮）和 Enter Teaching；下面是状态图上方的实时 3D 机械臂， System State、Trajectories、Trajectory Editor、Joints and Scope、Data Recorder 和 Logs 标签页，分组的 State Controls、反馈表、状态图，底部是急停栏。"></a>
+<figcaption>mock 后端下 STOWED 状态的操作员布局，关节角来自 mock（离线截图，1600 × 900）。</figcaption>
+</figure>

@@ -5,6 +5,11 @@
   const cn = document.documentElement.lang === "zh-CN", t=(en,zh)=>cn?zh:en, local=pair=>pair[cn?1:0];
   const node=(tag,cls,value)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(value)n.textContent=value;return n;};
   const byId=new Map(data.tasks.map(task=>[task.id,task]));
+  // Goals are tasks without a parent; subtasks name their goal in "parent".
+  const kids=id=>data.tasks.filter(x=>x.parent===id);
+  const goalOf=id=>{let task=byId.get(id);while(task&&task.parent&&byId.has(task.parent))task=byId.get(task.parent);return task?task.id:id;};
+  const isGoal=task=>!task.parent, isLeaf=task=>!kids(task.id).length;
+  const family=task=>[task,...kids(task.id)];
   const swim=root.querySelector("#swimlanes"), wires=root.querySelector("#wires"), detail=root.querySelector("#task-detail");
   const branch=root.querySelector("#branch-filter"), owner=root.querySelector("#owner-filter"), status=root.querySelector("#status-filter");
   const edges=root.querySelector("#all-edges");
@@ -21,6 +26,12 @@
     const [start,end]=task.dates;
     return (task.status==="done"?"":t("Target ","暂定 ")) + (start===end?start:start+" → "+end.slice(start.slice(0,4)===end.slice(0,4)?5:0));
   }
+  function goalDates(task){
+    const all=family(task).filter(x=>x.dates&&x.status!=="done").flatMap(x=>x.dates).sort();
+    if(!all.length)return dates(task);
+    const start=all[0],end=all[all.length-1];
+    return t("Target ","暂定 ")+(start===end?start:start+" → "+end.slice(start.slice(0,4)===end.slice(0,4)?5:0));
+  }
   function avatars(task){
     const group=node("span","avatars");
     task.owners.forEach(id=>{const a=node("span","avatar av-"+id,id);a.title=t("Owner ","负责人 ")+id;group.append(a);});
@@ -32,8 +43,17 @@ function card(task) {
     button.type="button";button.dataset.task=task.id;button.dataset.lane=task.lane;
     button.setAttribute("aria-pressed",String(selected===task.id));
     const meta=node("span","task-meta");
-    meta.append(node("span","",dates(task)),avatars(task));
+    const sub=kids(task.id);
+    meta.append(node("span","",sub.length?goalDates(task):dates(task)),avatars(task));
     button.append(node("strong","",local(task.title)),meta);
+    if(sub.length){
+      const done=sub.filter(x=>x.status==="done").length, active=sub.filter(x=>x.status==="active").length;
+      const bar=node("span","task-progress");bar.title=t(done+" of "+sub.length+" subtasks done",sub.length+" 项子任务中已完成 "+done+" 项");
+      const fill=node("span","task-progress-done");fill.style.width=(100*done/sub.length)+"%";
+      const run=node("span","task-progress-active");run.style.width=(100*active/sub.length)+"%";
+      bar.append(fill,run);
+      button.append(bar,node("small","task-count",t(done+"/"+sub.length+" done"+(active?" · "+active+" in progress":""),"已完成 "+done+"/"+sub.length+(active?" · 进行中 "+active:""))));
+    }
     if(task.branch)button.append(node("small","branch-tag",task.branch));
     if(task.status!=="planned")button.append(node("small","task-status",labels[task.status]));
     button.onclick=()=>selectTask(task.id,true);return button;
@@ -49,9 +69,23 @@ function card(task) {
     infoRow(attrs,t("Date / state","日期 / 状态"),[dates(task),labels[task.status]]);
     infoRow(attrs,t("Owners","负责人"),[avatars(task)]);
     if(task.branch){const a=node("a","",task.branch);a.href=root.dataset.repo+"/tree/"+task.branch;infoRow(attrs,t("Branch","分支"),[a]);}
-    infoRow(attrs,t("Prerequisites","前置任务"),task.depends.map(taskLink));
-    infoRow(attrs,t("Successors","后续任务"),data.tasks.filter(x=>x.depends.includes(task.id)).map(x=>taskLink(x.id)));
-    return [node("p","",local(task.detail)),attrs];
+    if(task.parent&&byId.has(task.parent))infoRow(attrs,t("Part of","所属目标"),[taskLink(task.parent)]);
+    const own=new Set(family(task).map(x=>x.id)), sub=kids(task.id);
+    const pre=[...new Set(family(task).flatMap(x=>x.depends))].filter(id=>!own.has(id)&&byId.has(id));
+    const post=data.tasks.filter(x=>!own.has(x.id)&&x.depends.some(id=>own.has(id))).map(x=>x.id);
+    infoRow(attrs,sub.length?t("Prerequisites (of its subtasks)","前置任务（含子任务）"):t("Prerequisites","前置任务"),pre.map(taskLink));
+    infoRow(attrs,sub.length?t("Successors (of its subtasks)","后续任务（含子任务）"):t("Successors","后续任务"),post.map(taskLink));
+    const out=[node("p","",local(task.detail)),attrs];
+    if(sub.length){
+      const list=node("ul","subtasks");
+      sub.forEach(x=>{
+        const li=node("li","subtask st-"+x.status);li.dataset.lane=x.lane;
+        li.append(node("span","subtask-state",labels[x.status]),taskLink(x.id),node("span","subtask-meta",dates(x)),avatars(x));
+        list.append(li);
+      });
+      out.push(node("strong","subtasks-head",t("Subtasks","子任务")),list);
+    }
+    return out;
   }
   function inlineSelection() {
     for(const button of root.querySelectorAll(".todo-toggle")) {
@@ -73,15 +107,18 @@ function card(task) {
       inlineSelection();
       if(focus)document.getElementById("todo-toggle-"+id).focus();
     } else {
-      swim.querySelectorAll("[data-task]").forEach(c=>c.setAttribute("aria-pressed",String(c.dataset.task===id)));
+      const goal=goalOf(id);
+      swim.querySelectorAll("[data-task]").forEach(c=>c.setAttribute("aria-pressed",String(c.dataset.task===goal)));
       const header=node("div","detail-head"),close=node("button","",t("Close","关闭"));
       close.onclick=()=>{
         selected=null;detail.hidden=true;
-        const card=swim.querySelector('[data-task="'+id+'"]');
+        const card=swim.querySelector('[data-task="'+goalOf(id)+'"]');
         if(card){card.setAttribute("aria-pressed","false");card.focus();}
         syncUrl();lines();
       };
-      header.append(node("strong","",local(task.title)),close);
+      const head=node("strong","",local(task.title));
+      if(task.parent&&byId.has(task.parent)){const up=node("small","detail-parent",local(byId.get(task.parent).title)+" ›");head.prepend(up);}
+      header.append(head,close);
       detail.replaceChildren(header,...taskContent(task));detail.hidden=false;
       if(focus){detail.scrollIntoView({block:"nearest"});detail.tabIndex=-1;detail.focus({preventScroll:true});}
       lines();
@@ -97,7 +134,7 @@ function card(task) {
     data.lanes.forEach((lane,l)=>{
       const row=node("div","swim-row");row.dataset.lane=l;row.append(node("div","lane-name",local(lane)));
       data.phases.forEach((_,p)=>{
-        const cell=node("div","phase-cell");data.tasks.filter(x=>x.lane===l&&x.phase===p&&matches(x)).forEach(x=>cell.append(card(x)));row.append(cell);
+        const cell=node("div","phase-cell");data.tasks.filter(x=>isGoal(x)&&x.lane===l&&x.phase===p&&family(x).some(matches)).forEach(x=>cell.append(card(x)));row.append(cell);
       });swim.append(row);
     });requestAnimationFrame(lines);
   }
@@ -109,10 +146,16 @@ function card(task) {
     ["edge","active-edge"].forEach(id=>{const marker=document.createElementNS(svgNS,"marker");for(const [k,v] of Object.entries({id,viewBox:"0 0 8 8",refX:7,refY:4,markerWidth:5,markerHeight:5,orient:"auto"}))marker.setAttribute(k,v);const tri=document.createElementNS(svgNS,"path");tri.setAttribute("d","M0,0 L8,4 L0,8 Z");tri.setAttribute("fill",id==="edge"?"#8b98a7":"#285d98");marker.append(tri);defs.append(marker);});wires.append(defs);
     const bounds=swim.getBoundingClientRect(), cards=new Map();
     swim.querySelectorAll("[data-task]").forEach(c=>cards.set(c.dataset.task,c.getBoundingClientRect()));
-    for(const dest of data.tasks){
-      for(const src of dest.depends){
+    const pairs=new Map(), sel=selected?goalOf(selected):null;
+    for(const dest of data.tasks)for(const dep of dest.depends){
+      const src=goalOf(dep),to=goalOf(dest.id);
+      if(src!==to&&byId.has(src))pairs.set(src+"→"+to,[src,to]);
+    }
+    for(const [src,destId] of pairs.values()){
+      const dest=byId.get(destId);
+      {
         const a=cards.get(src),b=cards.get(dest.id);if(!a||!b)continue;
-        const active=selected===src||selected===dest.id;
+        const active=sel===src||sel===dest.id;
         if(!active&&!edges.checked)continue;
         const same=Math.abs(a.left-b.left)<3;
         const x=(same?a.left:a.right)-bounds.left,y=a.top+a.height/2-bounds.top;
@@ -132,7 +175,7 @@ function matchesOwner(task) {
   }
   function drawTodo() {
     const list=root.querySelector("#todo-list");list.replaceChildren();
-    const shown=data.tasks.filter(x=>matches(x)&&matchesOwner(x)&&matchesStatus(x));
+    const shown=data.tasks.filter(x=>isLeaf(x)&&matches(x)&&matchesOwner(x)&&matchesStatus(x));
     shown.sort((a,b)=>(a.dates?.[0]||"9999").localeCompare(b.dates?.[0]||"9999"));
     for(const task of shown) {
       const row=node("div","todo-entry"),button=node("button","todo-toggle");
@@ -142,6 +185,7 @@ function matchesOwner(task) {
       button.setAttribute("aria-controls",content.id);content.setAttribute("aria-labelledby",button.id);
       content.setAttribute("role","region");content.append(...taskContent(task));
       const meta=node("span","task-meta");meta.append(dates(task),avatars(task));
+      if(task.parent&&byId.has(task.parent))name.append(node("small","todo-parent",local(byId.get(task.parent).title)));
       name.append(node("strong","",local(task.title)),meta);
       button.append(node("span","chevron"),name,node("span","todo-lane",local(data.lanes[task.lane])),node("span","todo-state",labels[task.status]));
       button.onclick=()=>{selected=selected===task.id?null:task.id;inlineSelection();syncUrl();};
@@ -179,10 +223,12 @@ function matchesOwner(task) {
     ["roadmap","todo","log"].forEach(id=>root.querySelector("#"+id).hidden=id!==view);
     edges.closest("label").hidden=view!=="roadmap";
     let count;
-    if(view==="roadmap"){drawBoard();count=data.tasks.filter(matches).length;}
+    if(view==="roadmap"){drawBoard();count=data.tasks.filter(isGoal).filter(x=>family(x).some(matches)).length;}
     if(view==="todo")count=drawTodo();
     if(view==="log")count=drawLog();
-    root.querySelector("#board-summary").textContent=view==="log"?(count+t(" dated events"," 条工作记录")):(count+t(" tasks"," 项任务")+" · "+t("3 phases · 5 workstreams","3 个阶段 · 5 条泳道"));
+    root.querySelector("#board-summary").textContent=view==="log"?(count+t(" dated events"," 条工作记录")):
+      view==="roadmap"?(count+t(" goals · "," 个目标 · ")+data.tasks.filter(x=>!isGoal(x)).length+t(" subtasks"," 项子任务")+" · "+t("3 phases · 5 workstreams","3 个阶段 · 5 条泳道")):
+      (count+t(" tasks"," 项任务")+" · "+t("subtasks and goals without subtasks","子任务及无子任务的目标"));
     detail.hidden=view!=="roadmap"||!selected;
     if(selected && view!=="log")selectTask(selected,false);
     syncUrl();

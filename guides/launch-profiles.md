@@ -92,3 +92,27 @@ First hardware check (operator approval required):
 | Sticks do nothing in manual mode | Check the header shows MANUAL, Layer 3 is IDLE / PREP_POSE / OVER_POT and no motion is running |
 
 Stop the whole system with `bash scripts/stop_kitchen_arm.sh`. It ends the tmux session and leftover background processes such as `rsp.launch.py` and `robot_state_publisher`; `start_kitchen_arm.sh` now calls it before starting. Recordings now also contain `/rosout`, `/remibot/system_state` and the transition topics, so a planning failure can be explained afterwards.
+
+
+## Console layout on the hardware profile (4 Dec)
+{: #console}
+
+Written 4 Dec after a review of the console, offline tests only. Applies to `--backend ros2_state` (hardware) and `--backend mock` (`ui-dev`); the simulation profiles (`--backend ros2`) keep the old layout.
+
+| Problem | Change |
+| --- | --- |
+| The window could not be shorter than 1140 px, so on a 1080 px screen the bottom, including **Emergency Stop**, was cut off | Panels scroll instead of forcing height; the window now fits 658 px (1366 × 768 screens included) |
+| Every Initialize, Enter Teaching or Start Recording needed a switch to the System State tab | **Next:** beside the state strip shows the actions valid right now (at most four, the first highlighted). Each one clicks the matching State Controls button, so the rules and dialogs stay the same |
+| Two header bars (Runtime / I/O and System State) | One header: Feedback, ROS link, motors ready and joystick next to the title; World, HW, Home, Authority, Contact and the motor-mode selector are gone (they were not wired to the hardware) |
+| The Workbench sliders, **Send Target**, waypoint **Preview (Sim)** and **Plan/Execute** sent goals straight to `/arm_controller/follow_joint_trajectory`, so on the hardware they moved the real arm within 1–2.5 s in any state, past the state manager, although labelled "Sim" | Left out on hardware; the tab is now **Joints and Scope** (joint table, pose, signal plot, view) |
+| Homing, Tool, Control Source, Teaching Drag and the Motors and Tuning tab duplicated the state machine or only logged a TODO on ROS | Left out on hardware |
+| State Controls: 16 buttons in one grid | Grouped: Start and stop, Drag teaching, Working poses, Tools |
+| The arm was only visible in RViz; the console's **View** box (MuJoCo modes) needs an MJCF and MuJoCo, and three of its modes simulate an arm of their own. Streaming RViz screenshots is slow (whole window images over ROS) | **Arm (live)** above the state graph and in Joints and Scope: the URDF meshes, thinned to about 3 400 triangles, posed from the measured joint angles and drawn with QPainter (about 15 ms a frame, at most 15 frames a second, only when an angle moved by 0.1° or more). No RViz, MuJoCo or OpenGL. Drag to orbit, Shift-drag to pan, wheel to zoom, double-click to reset; the feedback verdict sits in its corner so a frozen picture is not mistaken for a live one |
+| Tab order | System State (opens first), Trajectories, Trajectory Editor, Joints and Scope, Data Recorder (was History), Logs |
+
+`--legacy-workbench` brings the old layout back.
+
+<figure class="report-figure">
+<a href="{{ '/assets/console-operator-2026-12-04.png' | relative_url }}"><img src="{{ '/assets/console-operator-2026-12-04.png' | relative_url }}" width="1600" height="900" style="height:auto" alt="The console in the operator layout at STOWED: one header with status pills and the state strip, and on its right Next: Enter Working State (highlighted) and Enter Teaching; below, the live 3D arm above the state graph, the tabs System State, Trajectories, Trajectory Editor, Joints and Scope, Data Recorder and Logs, the grouped State Controls, the feedback table, the state graph, and the emergency stop bar at the bottom."></a>
+<figcaption>Operator layout at STOWED with the mock backend, joint angles from the mock (offline screenshot, 1600 × 900).</figcaption>
+</figure>

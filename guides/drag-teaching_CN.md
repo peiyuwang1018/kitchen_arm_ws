@@ -16,6 +16,26 @@ summary: 从 STOWED 进入示教，在重力和摩擦补偿下用手拖动机械
 
 已在 `feat/impedance-control` 上实现（提交 `ebaf2d1`），离线测试和模拟均通过，**还没有通过控制台在实机上运行过**；12 月 3 日开始第一次实机测试，记录见[第 4 节](#test)。拖动手感本身已在 12 月 2 日用 `scripts/impedance_test.sh` 调好（见[重力与摩擦实验报告](../gravity-report_CN/)）；控制台使用同一个设置文件 `scripts/impedance_test.yaml`。
 
+<figure class="tfig ss26-plate">
+  <div class="ss26-panels cols-2">
+    <div class="ss26-clip portrait">
+      <video controls="controls" muted="muted" loop="loop" playsinline="playsinline" preload="none" width="1080" height="1512" aria-label="推动 J2 后松手，再握住末端引导后松手" poster="{{ '/assets/drag-teaching-2026-12-03-release.jpg' | relative_url }}">
+        <source src="{{ '/assets/drag-teaching-2026-12-03-release.mp4' | relative_url }}" type="video/mp4">
+        <a href="{{ '/assets/drag-teaching-2026-12-03-release.mp4' | relative_url }}">推动 J2 后松手，再握住末端引导后松手</a>
+      </video>
+      <span>推一下 J2 后松手：机械臂停在原处。然后握住末端引导，再次松手。</span>
+    </div>
+    <div class="ss26-clip portrait">
+      <video controls="controls" muted="muted" loop="loop" playsinline="playsinline" preload="none" width="1080" height="1512" aria-label="握住机械臂末端引导经过几个姿态" poster="{{ '/assets/drag-teaching-2026-12-03-guide.jpg' | relative_url }}">
+        <source src="{{ '/assets/drag-teaching-2026-12-03-guide.mp4' | relative_url }}" type="video/mp4">
+        <a href="{{ '/assets/drag-teaching-2026-12-03-guide.mp4' | relative_url }}">握住机械臂末端引导经过几个姿态</a>
+      </video>
+      <span>握住末端引导经过几个姿态，J4 随手转动。</span>
+    </div>
+  </div>
+  <figcaption><b>机械臂上的拖动示教，12 月 3 日 16:33</b>（16:26 那一轮，驱动 12 复位前两分钟）。两段视频均以 2 倍速播放，角上有标注；手机 HDR 视频已转换，无声音。</figcaption>
+</figure>
+
 ## 1. 操作方法
 {: #operate}
 
@@ -28,6 +48,7 @@ summary: 从 STOWED 进入示教，在重力和摩擦补偿下用手拖动机械
 | 退出：回 prep、回 home、切回 POSITION_PID | **Exit Teaching** | **Share** |
 | 回放最新的录制（READY、PREP_POSE、AUTO） | **Replay Latest** | **Share** |
 | 命名、查看或回放任意录制 | 标签页 **Trajectories**（[第 5 节](#library)） | |
+| 把录制整理成干净的版本 | 标签页 **Trajectory Editor**（[第 6 节](#editor)） | |
 
 停止录制时（或在录制中退出示教时），录制保存到 `~/remibot_teach/teach_<日期>_<时间>.json`。
 
@@ -130,8 +151,53 @@ python3 -m unittest discover -s src/remibot_console/test -p "test_*.py"
 
 | 阶段 | 内容 |
 | --- | --- |
-| 2. 编辑器 | 五条关节轨道共用一条时间轴；裁掉首尾、删除所有关节都静止的停顿、在速度和加速度限制内平滑并重新分配时间；每个结果都检查关节限位、驱动限位和自碰撞，在 RViz 里预演，并另存为指向原始录制的新版本 |
-| 3. 单关节操作 | 冻结不该动的关节；把操作者逐个关节完成的动作合并成同时运动；每次操作后做同样的检查 |
+| 2. 编辑器（12 月 4 日写好，[第 6 节](#editor)） | 五条关节轨道共用一条时间轴；裁掉首尾、删除所有关节都静止的停顿、在速度和加速度限制内平滑并重新分配时间；每个结果都检查关节限位、驱动限位和自碰撞，在 RViz 里预演，并另存为指向原始录制的新版本 |
+| 3. 单关节操作 | 冻结不该动的关节（编辑器里已有）；把操作者逐个关节完成的动作合并成同时运动；每次操作后做同样的检查 |
 | 4. 相机 | 用同一时钟录制图像和关节数据；导出用于策略学习 |
 
 **12 月 4 日确定的两条限制。** 单独裁剪某个关节的轨道，会让它和其他关节在时间上错开，末端走出一条从未示范过的路径；因此单关节编辑只限于第 3 阶段的几种操作，并且每次都重新检查。整理后的轨迹配上相机回放，每张图像对应的动作都相同，策略会学会忽略图像；diffusion policy 的训练数据需要有变化的示范（带相机直接示教、遥操作，或由分段示范生成变体）。整理后的轨迹回放用于技能库。
+
+## 6. 轨迹编辑器
+{: #editor}
+
+12 月 4 日写好，只通过了离线测试，尚未上机。这是流程的第 2 阶段。
+
+**思路。** 编辑从不改动录制本身。一次编辑就是按顺序作用在原始录制上的一串操作；保存时写出新的库文件 `<录制编号>_v1`、`_v2` ……，文件里记着来源编号和操作列表。因此打开已保存的版本时，打开的是它的原始录制加上这串操作，可以继续编辑，也随时可以重建。版本和录制一样出现在轨迹库里（Id 一行写明它来自哪条录制），回放方式也一样。
+
+**操作。**
+
+| 操作 | 作用 |
+| --- | --- |
+| Keep Only Selection | 裁剪：保留选中的时间段，去掉两头 |
+| Cut Out Selection | 删掉选中的时间段，两侧用一段平滑（五次多项式）运动接起来，时长按回放限速计算 |
+| Shorten Pauses | 所有关节都静止（低于 0.03 rad/s）且持续至少 0.6 秒的段落缩短到 0.2 秒；两个数值都可调 |
+| Smooth | 对所有角度做高斯平滑（σ 以毫秒计）；首尾姿态保持不变 |
+| Set Speed | 整体加快或放慢（0.1–4 倍） |
+| Freeze Joint | 该关节在整条轨迹中保持起始角度 |
+
+在关节轨道上拖动即可选择时间段（也可以直接输入起止时间）；鼠标悬停可读出该时刻五个关节的角度。灰线是上一步编辑之前的轨迹。**Undo Last** 和 **Reset** 作用于操作列表。
+
+**结果与检查。** 每次编辑后，版本以 100 Hz 重新采样，并整体放慢，直到没有关节超过回放限速（J1–J3 为 0.5 rad/s，J4–J5 为 0.8 rad/s）；速度的算法和回放时一致，所以回放会严格按这个时长执行。每个版本还会做一次 30 ms 的平滑：驱动器大约以 70 Hz 上报，而控制器以 100 Hz 记录，由此产生的时间抖动看起来像速度尖峰，曾让回放把动作放慢到 2.5 倍（12 月 3 日的录制）；这次平滑对角度的改变远小于 1°。检查项：
+
+- **错误（不能保存）：** 关节离驱动器位置限位不到 1.1°（0.02 rad）（与 `set_hardware_limits.py` 相同的 95% 规则；J2、J3 在 home 处可以停在 0）；相邻采样之间跳变超过 0.05 rad；没有剩下任何运动。
+- **警告：** 关节加速度超过 143°/s²（J1–J3）或 229°/s²（J4–J5）；版本开始或结束时仍有关节在动（回放会突然起步或急停）。
+- **Check Self-Collision** 对版本运行 `scripts/trajectory_collision_check.py`：使用 URDF 碰撞网格和 MoveIt 检查的连杆对，每 0.05 秒一次，余量 10 mm。需要先执行一次 `pip install trimesh python-fcl`；一分钟的运动大约需要 15 秒。不包括：线缆、夹爪、桌面和厨房场景。
+
+Result 下面的表格列出每个关节在实际回放时的范围、最大速度和最大加速度。
+
+**Preview in RViz** 在 MoveIt 的 RViz 窗口里把版本播放一遍，机械臂不动：上位机把回放时会发送的那些点（去掉首尾静止段，每 0.05 秒一个）发到 `/display_planned_path`，MotionPlanning 显示里的 *Planned Path* 按实际时间播放，规划中的机械臂在半透明的当前机械臂上方运动。从 PREP_POSE 到第一个点、以及回到 PREP_POSE 的两段由 MoveIt 在回放时才规划，不在预演里。没通过检查的版本也可以预演，用来看问题出在哪里。Trajectories 标签页里的同名按钮可以预演任意录制或版本；因为机械臂不动，所以在任何状态下都能用。
+
+<figure class="report-figure">
+<a href="{{ '/assets/trajectory-editor-2026-12-04.png' | relative_url }}"><img src="{{ '/assets/trajectory-editor-2026-12-04.png' | relative_url }}" width="1500" height="900" style="height:auto" alt="Trajectory Editor 标签页，打开录制 teach_20261203_163029：缩短停顿并平滑后，J1 到 J5 五条轨道共用 41 秒的时间轴，选中 30.5 到 33 秒，悬停框显示 14 秒处的五个角度；右侧是工具、操作列表、结果（录制 88.2 秒，编辑后 41.4 秒，回放 63.2 秒，放慢 1.53 倍）、范围/最大速度/最大加速度表、检查结论、碰撞检查按钮和保存栏。"></a>
+<figcaption>12 月 3 日第四轮的录制经过 Shorten Pauses 和 Smooth 后：88 秒的录制变成 63 秒的回放；按钮下方那行是 Preview in RViz 的反馈（离线截图）。</figcaption>
+</figure>
+
+**分开测试录制和编辑器。** 编辑器是单独的标签页，录制、轨迹库和回放都不依赖它。不带编辑器启动上位机：
+
+```bash
+REMIBOT_EDITOR=0 ./start_kitchen_arm.sh hardware
+```
+
+或者 `ros2 run remibot_console kitchen_arm_gui --backend ros2_state --no-editor`。没有编辑器时，轨迹库里的 **Edit Trajectory…** 按钮会隐藏。如果编辑器加载失败，上位机照常启动，只是没有这个标签页，并在日志里说明原因。
+
+**尚未实现：** 把逐个关节完成的动作合并成同时运动（第 3 阶段）。

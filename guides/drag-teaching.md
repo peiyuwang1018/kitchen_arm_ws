@@ -16,6 +16,26 @@ summary: Enter teaching from STOWED, move the arm by hand with gravity and frict
 
 Implemented on `feat/impedance-control` (commit `ebaf2d1`), offline tests and simulation passed, **not yet run on the arm through the console**; the first run started on 3 Dec (record in [section 4](#test)). The drag behaviour itself was tuned on 2 Dec with `scripts/impedance_test.sh` (see [gravity report](../gravity-report/)); the console uses the same settings file, `scripts/impedance_test.yaml`.
 
+<figure class="tfig ss26-plate">
+  <div class="ss26-panels cols-2">
+    <div class="ss26-clip portrait">
+      <video controls="controls" muted="muted" loop="loop" playsinline="playsinline" preload="none" width="1080" height="1512" aria-label="Arm pushed at J2 and released, then guided by the end and released" poster="{{ '/assets/drag-teaching-2026-12-03-release.jpg' | relative_url }}">
+        <source src="{{ '/assets/drag-teaching-2026-12-03-release.mp4' | relative_url }}" type="video/mp4">
+        <a href="{{ '/assets/drag-teaching-2026-12-03-release.mp4' | relative_url }}">Arm pushed at J2 and released, then guided by the end and released</a>
+      </video>
+      <span>Push J2 and let go: the arm stays. Then guided by the end and let go again.</span>
+    </div>
+    <div class="ss26-clip portrait">
+      <video controls="controls" muted="muted" loop="loop" playsinline="playsinline" preload="none" width="1080" height="1512" aria-label="Arm guided by hand at its end through several poses" poster="{{ '/assets/drag-teaching-2026-12-03-guide.jpg' | relative_url }}">
+        <source src="{{ '/assets/drag-teaching-2026-12-03-guide.mp4' | relative_url }}" type="video/mp4">
+        <a href="{{ '/assets/drag-teaching-2026-12-03-guide.mp4' | relative_url }}">Arm guided by hand at its end through several poses</a>
+      </video>
+      <span>Guided by the end through several poses; J4 follows the hand.</span>
+    </div>
+  </div>
+  <figcaption><b>Drag teaching on the arm, 3 Dec, 16:33</b> (session of 16:26, two minutes before drive 12 reset). Both clips play at 2× speed, marked in the corner; phone video converted from HDR, no sound.</figcaption>
+</figure>
+
 ## 1. Operating it
 {: #operate}
 
@@ -28,6 +48,7 @@ Implemented on `feat/impedance-control` (commit `ebaf2d1`), offline tests and si
 | Leave: back to prep, home, POSITION_PID | **Exit Teaching** | **Share** |
 | Replay the newest recording (READY, PREP_POSE, AUTO) | **Replay Latest** | **Share** |
 | Name, inspect or replay any recording | tab **Trajectories** ([section 5](#library)) | |
+| Tidy a recording into a clean version | tab **Trajectory Editor** ([section 6](#editor)) | |
 
 Recordings are written to `~/remibot_teach/teach_<date>_<time>.json` when recording stops (or teaching is left while recording).
 
@@ -130,8 +151,53 @@ Written 4 Dec, offline tests only, not yet on the arm. This is phase 1 of the te
 
 | Phase | Content |
 | --- | --- |
-| 2. Editor | Five joint lanes on one time axis; trim the ends, cut pauses where all joints stand still, smooth and re-time within the speed and acceleration limits; every result checked against joint and drive limits and for self-collision, previewed in RViz, and saved as a new version that points back to its raw recording |
-| 3. Joint operations | Freeze a joint that should not move; merge moves the operator made one joint after another into simultaneous motion; each followed by the same checks |
+| 2. Editor (written 4 Dec, [section 6](#editor)) | Five joint lanes on one time axis; trim the ends, cut pauses where all joints stand still, smooth and re-time within the speed and acceleration limits; every result checked against joint and drive limits and for self-collision, previewed in RViz, and saved as a new version that points back to its raw recording |
+| 3. Joint operations | Freeze a joint that should not move (already in the editor); merge moves the operator made one joint after another into simultaneous motion; each followed by the same checks |
 | 4. Camera | Record images and joint data on one clock; export for policy learning |
 
 **Two limits of the idea, decided on 4 Dec.** Cutting one joint's track on its own shifts it in time against the others, so the end effector follows a path that was never demonstrated; per-joint edits are therefore limited to the operations in phase 3, always re-checked. A tidied trajectory replayed with a camera gives the same action for every image, which teaches a policy to ignore the image; training data for diffusion policy needs varied demonstrations (direct teaching with the camera, teleoperation, or variations generated from segmented demonstrations). Replaying tidied trajectories is for the skill library.
+
+## 6. The trajectory editor
+{: #editor}
+
+Written 4 Dec, offline tests only, not yet on the arm. Phase 2 of the pipeline.
+
+**Idea.** An edit never touches the recording. It is a list of operations applied in order to the raw recording; saving writes a new library file `<recording>_v1`, `_v2`, ... whose file records the source id and the operation list. Opening a saved version therefore reopens its raw recording with its operations, so a version can be edited further or rebuilt at any time. Versions appear in the library like recordings (the Id line says which recording they come from) and are replayed the same way.
+
+**Operations.**
+
+| Operation | What it does |
+| --- | --- |
+| Keep Only Selection | Trim: keep the selected time range, drop both ends |
+| Cut Out Selection | Remove the selected range and join both sides with a smooth (quintic) move timed to the replay speed limits |
+| Shorten Pauses | Every stretch where all joints stand still (below 0.03 rad/s) for at least 0.6 s is shortened to 0.2 s; both values adjustable |
+| Smooth | Gaussian smoothing of all angles (σ in ms); the first and last pose stay exactly where they were |
+| Set Speed | Play faster or slower as a whole (0.1–4 ×) |
+| Freeze Joint | The joint stays at its first angle for the whole trajectory |
+
+Select a range by dragging across the lanes (or type the start and end); hover to read all five angles at that time. Grey lines show the trajectory before the last edit. **Undo Last** and **Reset** work on the list.
+
+**Result and checks.** After every edit the version is resampled at 100 Hz and slowed as a whole until no joint is faster than the replay speed limit (0.5 rad/s for J1–J3, 0.8 for J4–J5), measured the way the replay measures it, so the replay plays it at exactly this timing. Every version also gets a 30 ms smoothing: the drives report at about 70 Hz while the controller records at 100 Hz, and the resulting timing jitter looked like speed spikes that made the replay slow the motion by up to 2.5 × (the 3 Dec recordings); the smoothing moves the angles by well under 1°. Checks:
+
+- **Errors (block saving):** a joint closer than 1.1° (0.02 rad) to its drive position limit (the same 95 % rule as `set_hardware_limits.py`; J2 and J3 may rest at 0 at home), a jump of more than 0.05 rad between samples, no motion left.
+- **Warnings:** a joint accelerating faster than 143°/s² (J1–J3) or 229°/s² (J4–J5); a version that starts or ends while a joint still moves (the replay would start or stop with a jolt).
+- **Check Self-Collision** runs `scripts/trajectory_collision_check.py` on the version: the URDF collision meshes and the link pairs MoveIt checks, every 0.05 s, margin 10 mm. Needs `pip install trimesh python-fcl` once; about 15 s for a minute of motion. Not covered: cables, the gripper, the table and the kitchen scene.
+
+The table under Result lists each joint's range, peak speed and peak acceleration of the version as it will be replayed.
+
+**Preview in RViz** plays the version once in the MoveIt RViz window without moving the arm: the console sends exactly the points the replay would send (still ends trimmed, every 0.05 s) to `/display_planned_path`, and the MotionPlanning display's *Planned Path* animates them at real time, the planned robot moving over the half-transparent current one. The moves from PREP_POSE to the first point and back are planned by MoveIt at replay time and are not part of the preview. A version that fails the checks can still be previewed, to see where it goes wrong. The same button in the Trajectories tab previews any recording or version; it works in every state, since nothing moves.
+
+<figure class="report-figure">
+<a href="{{ '/assets/trajectory-editor-2026-12-04.png' | relative_url }}"><img src="{{ '/assets/trajectory-editor-2026-12-04.png' | relative_url }}" width="1500" height="900" style="height:auto" alt="The Trajectory Editor tab with recording teach_20261203_163029: five lanes J1 to J5 over a 41 s time axis after shortening pauses and smoothing, a selected range from 30.5 to 33 s, a hover box with the five angles at 14 s; on the right the tools, the edit list, the result (88.2 s recording, 41.4 s edited, replays in 63.2 s, slowed 1.53 times), a table of ranges, peak speeds and accelerations, the check line, the collision button and the save fields."></a>
+<figcaption>The 3 Dec run-4 recording after Shorten Pauses and Smooth: 88 s of recording become a 63 s replay; the line under the buttons is the answer to Preview in RViz (offline screenshot).</figcaption>
+</figure>
+
+**Testing recording and the editor separately.** The editor is a separate tab; recording, the library and replay do not depend on it. To start the console without it:
+
+```bash
+REMIBOT_EDITOR=0 ./start_kitchen_arm.sh hardware
+```
+
+or `ros2 run remibot_console kitchen_arm_gui --backend ros2_state --no-editor`. Without the editor the **Edit Trajectory…** button in the library is hidden. If the editor fails to load, the console starts without the tab and says so in the log.
+
+**Not yet:** merging sequential moves into simultaneous motion (phase 3).
