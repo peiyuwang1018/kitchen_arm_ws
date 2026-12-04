@@ -15,10 +15,15 @@
     </p>
     <div class="actions"><a class="button primary" href="{{ quick.url | relative_url }}">{{ ui.quick }}&nbsp;→</a><a class="button" href="{{ atlas.url | relative_url }}">{{ atlas.title }}</a><a class="button" href="{{ board.url | relative_url }}">{{ board.title }}</a></div>
   </div>
-  <figure class="assembly">
+  <figure class="assembly" data-hero data-model="{{ '/assets/hero-arm.json' | relative_url }}?v={{ site.github.build_revision }}">
     <img src="{{ '/assets/five-axis-arm.png' | relative_url }}?pose=reclined" width="850" height="655" alt="{{ ui.cadAlt }}">
-    <figcaption>{{ ui.cad }} <span aria-hidden="true">/</span> CAD</figcaption>
+    <canvas aria-hidden="true"></canvas>
+    <figcaption>
+      <span class="hero-still-caption">{{ ui.cad }} <span aria-hidden="true">/</span> CAD</span>
+      <span class="hero-tabs" role="group" aria-label="{% if page.lang == 'en' %}Animation scenes{% else %}动画场景{% endif %}">{% if page.lang == 'en' %}{% assign scenes = "Arm|MoveIt|Console|Scope" | split: "|" %}{% else %}{% assign scenes = "机械臂|MoveIt|上位机|示波器" | split: "|" %}{% endif %}{% for name in scenes %}<button type="button" data-scene="{{ forloop.index0 }}"><b>0{{ forloop.index }}</b> {{ name }}</button>{% endfor %}</span>
+    </figcaption>
   </figure>
+  <script src="{{ '/assets/hero-anim.js' | relative_url }}?v={{ site.github.build_revision }}" defer></script>
 </div>
 <div class="institutions">
   <a href="https://www.kit.edu/english/"><img class="kit" src="{{ '/assets/kit.png' | relative_url }}" alt="Karlsruhe Institute of Technology (KIT)"></a>

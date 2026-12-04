@@ -1316,6 +1316,17 @@
     {
       "date": "2026-12-04",
       "title": [
+        "Mock profile and a console guide",
+        "Mock 模式和上位机控制台说明"
+      ],
+      "note": [
+        "`./start_kitchen_arm.sh mock` runs the console and the real state manager on MoveIt's fake hardware: scripts/mock_drives.py stands in for motor_init, the joint mapper and the teach controller (same services; teaching is moved with RViz Plan & Execute, recordings go to ~/remibot_teach_mock). The console shows SIMULATION · no drives when nothing real is behind it. Offline tests only (300 passed); not yet run with ROS. New handbook page: The operator console, with the screens, their buttons and a first mock session. The home page shows an animation of the arm, a MoveIt plan, the console and the scope instead of the still CAD picture.",
+        "`./start_kitchen_arm.sh mock` 让上位机和真实的状态管理器运行在 MoveIt 虚拟硬件上：scripts/mock_drives.py 代替 motor_init、关节映射器和示教控制器（服务接口相同；示教时用 RViz 的 Plan & Execute 移动机械臂，录制保存在 ~/remibot_teach_mock）。背后没有真实驱动时，上位机显示 SIMULATION · no drives。只通过了离线测试（300 项通过），还没有在 ROS 下运行。手册新增页面“上位机控制台”，介绍各个界面、按钮和第一次 mock 操作。首页用机械臂、MoveIt 规划、上位机和示波器的动画代替了静态 CAD 图。"
+      ]
+    },
+    {
+      "date": "2026-12-04",
+      "title": [
         "Drive 12 (J2) gone from the bus",
         "驱动 12（J2）从总线上消失"
       ],
@@ -1343,8 +1354,8 @@
         "示教–回放首次在实机上跑通；示教改为从 prep 开始"
       ],
       "note": [
-        "On the arm through the console: Initialize, Enter Teaching, drag with the live 3D view following the arm (faster than RViz), recording test1 (18.7 s, 100 Hz, velocities and torques), Exit Teaching, then Preview in RViz and Replay from PREP_POSE, which matched. Found and fixed: the exit watch faulted when POSITION_PID pulled J2 from +0.039 to +0.009 (closing the gap to home is now allowed, a jump still faults); Shut Down was unavailable in ESTOP and MANUAL INIT (now allowed, with a warning in ESTOP). Teaching now starts at prep instead of the bench test's turned pose (J1 1.867), which saved a 107° J1 swing on every entry and a J1 step on every replay. Also added: colours for Shut Down, Stop Recording and the ESTOP reset, compact state controls, replay phases and a sweeping cursor on the plot.",
-        "通过上位机在实机上完成：Initialize、Enter Teaching、拖动（实时 3D 视图跟手，比 RViz 还快）、录制 test1（18.7 秒，100 Hz，含速度和力矩）、Exit Teaching，然后在 PREP_POSE 预演并回放，与预演一致。发现并修复：退出时 POSITION_PID 把 J2 从 +0.039 拉到 +0.009，被切换检查误判为跳变（现在允许向 home 收拢，真正的跳变仍会急停）；急停和 MANUAL INIT 下无法 Shut Down（现在允许，急停时会先提醒）。示教改为从 prep 开始，不再走台架测试用的 J1 转到 1.867 的姿态，每次进入少转 107° 的 J1，每次回放也少一步转 J1。另外新增：Shut Down、Stop Recording 和急停复位的颜色区分，更紧凑的状态控制，回放阶段显示和曲线图上的扫描线。"
+        "On the arm through the console: Initialize, Enter Teaching, drag with the live 3D view following the arm (faster than RViz), recording test1 (18.7 s, 100 Hz, velocities and torques), Exit Teaching, then Preview in RViz and Replay from PREP_POSE, which matched. Found and fixed: the exit watch faulted when POSITION_PID pulled J2 from +0.039 to +0.009 (closing the gap to home is now allowed, a jump still faults); Shut Down was unavailable in ESTOP and MANUAL INIT (now allowed, with a warning in ESTOP). Teaching now starts at prep instead of the bench test's turned pose (J1 1.867), which saved a 107° J1 swing on every entry and a J1 step on every replay. Also added: colours for Shut Down, Stop Recording and the ESTOP reset, compact state controls, replay phases and a sweeping cursor on the plot. A 2× clip of this replay (console with the RViz preview, then the arm) is now in the drag-teaching guide; the guide's clips loop silently by default, and a double-click switches to normal playback with pause and seek.",
+        "通过上位机在实机上完成：Initialize、Enter Teaching、拖动（实时 3D 视图跟手，比 RViz 还快）、录制 test1（18.7 秒，100 Hz，含速度和力矩）、Exit Teaching，然后在 PREP_POSE 预演并回放，与预演一致。发现并修复：退出时 POSITION_PID 把 J2 从 +0.039 拉到 +0.009，被切换检查误判为跳变（现在允许向 home 收拢，真正的跳变仍会急停）；急停和 MANUAL INIT 下无法 Shut Down（现在允许，急停时会先提醒）。示教改为从 prep 开始，不再走台架测试用的 J1 转到 1.867 的姿态，每次进入少转 107° 的 J1，每次回放也少一步转 J1。另外新增：Shut Down、Stop Recording 和急停复位的颜色区分，更紧凑的状态控制，回放阶段显示和曲线图上的扫描线。 这次回放的 2 倍速视频（上位机 RViz 预演，然后是机械臂）已放进拖动示教指南；指南中的视频默认静音循环播放，双击切换为可暂停、可拖动进度的正常播放。"
       ],
       "branch": "feat/impedance-control",
       "url": null,

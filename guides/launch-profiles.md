@@ -16,6 +16,7 @@ summary: Choose the process set for simulation, hardware inspection or the origi
 | Profile | What actually starts | When to use it |
 | --- | --- | --- |
 | `ui-dev` | Mock console, no CANdle | Learn the UI without hardware |
+| `mock` | MoveIt fake hardware and RViz, the real state manager, `mock_drives.py` instead of the drives, operator console (since 4 Dec) | Practise the whole console session without the arm; see [The operator console](../operator-console/#mock) |
 | `sim` | MoveIt fake hardware, joystick path, recorder and ROS console | Inspect planning and logging |
 | `preview` | Falls back to fake hardware for control | UI preview, including the optional MuJoCo viewport |
 | `hardware` | Physical CANdle, motor initialization, feedback, bridge, state manager, lift (removed in `main` since 30 Nov 2026) and console | Commissioned five-axis course apparatus |
