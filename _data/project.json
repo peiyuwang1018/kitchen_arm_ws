@@ -668,6 +668,29 @@
   ],
   "log": [
     {
+      "date": "2026-12-04",
+      "title": [
+        "Teach and replay, phase 1: richer recordings and a trajectory library in the console",
+        "示教–回放第 1 阶段：更完整的录制与上位机轨迹库"
+      ],
+      "note": [
+        "Recordings (format 2) now keep joint angles, velocities and measured torques at 100 Hz plus the teach controller's phase changes, with a fixed id, an editable title and description, and set-up facts; the data are never changed after saving and deleting moves a file to .trash/. New console tab Trajectories: list, details, joint-angle plot in degrees with catch and hold markers, replay check, title prompt after each recording, and replay of the selected recording from PREP_POSE (the transition request now carries the recording id). Decided: per-joint cutting is limited to freezing a joint and merging sequential moves, each re-checked; tidied trajectories serve the skill library, while policy training needs varied demonstrations. Also in this change: the two false stops of 3 Dec fixed. Offline tests pass (242); not yet on the arm.",
+        "录制（格式 2）现在以 100 Hz 保存关节角度、速度和实测力矩，以及示教控制器的状态变化，并带有固定编号、可修改的标题和说明及设置信息；保存后数据不再改动，删除只是移到 .trash/。上位机新增 Trajectories 标签页：列表、详细信息、以度为单位的关节角度曲线（带接住和保持标记）、回放检查、每次录制后提示起标题，以及从 PREP_POSE 回放选中的录制（状态切换请求现在带上录制编号）。确定：单关节裁剪只限于冻结关节和合并依次的动作，每次都重新检查；整理后的轨迹用于技能库，策略训练需要有变化的示范。同时修复 12 月 3 日的两次误停。离线测试通过（242 个），尚未上机。"
+      ],
+      "branch": "feat/impedance-control",
+      "url": null,
+      "reports": [
+        {
+          "page": "drag-teaching",
+          "anchor": "library",
+          "label": [
+            "Drag teaching, trajectory library",
+            "拖动示教：轨迹库"
+          ]
+        }
+      ]
+    },
+    {
       "date": "2026-12-03",
       "title": [
         "Drag teaching: drive 12 reset again at the same J2 angle; lost-drive handling; two false stops fixed",

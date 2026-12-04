@@ -27,6 +27,7 @@ Implemented on `feat/impedance-control` (commit `ebaf2d1`), offline tests and si
 | Record | **Start Recording** / **Stop Recording** | **L1** toggles |
 | Leave: back to prep, home, POSITION_PID | **Exit Teaching** | **Share** |
 | Replay the newest recording (READY, PREP_POSE, AUTO) | **Replay Latest** | **Share** |
+| Name, inspect or replay any recording | tab **Trajectories** ([section 5](#library)) | |
 
 Recordings are written to `~/remibot_teach/teach_<date>_<time>.json` when recording stops (or teaching is left while recording).
 
@@ -110,3 +111,27 @@ Keep one hand near the supply switch for every step that moves the arm. Stop at 
 **Changes (feat/impedance-control).** Every drag range plus its catch margin now stays 0.03 rad inside the firmware limits, checked when the settings load: J3 0.20–2.00, J4 −1.65–1.00. The J4-follows-J3 table comes from a finer scan (15 mm at the wall, 10 mm at the catch). A range catch that does not bring the joint back now holds and reports the joint instead of looping.
 
 **Run 3 (15:32, `teach_20261203_153209`).** J2 fell forward and the supply was cut by hand. J2's drive (ID 12) stopped answering at 118.6 s and came back 5.7 s later with its position counter restarted, so it had reset; the software protections fired only after that. A gap showed up as well: when one drive is lost, the teach controller stops publishing, so the other joints were not held. Timeline, evidence and open causes: [report of 3 Dec](../teach-report/#run3).
+
+## 5. Recordings and the trajectory library
+{: #library}
+
+Written 4 Dec, offline tests only, not yet on the arm. This is phase 1 of the teach-and-replay pipeline; the editor and camera recording follow.
+
+**What a recording keeps (format 2).** Every 10 ms while recording: joint angles, joint velocities and the measured joint torques, plus every phase change of the teach controller (catch, hold, ...) with its time. The file also carries a fixed id (`teach_<date>_<time>`, also its file name), a title and a description, and a few facts about the set-up. The recorded data are never changed afterwards: only the title and description can be edited, and **Move to Trash** moves the file to `~/remibot_teach/.trash/`, from where it can be moved back. Format 1 files (angles only, 50 Hz, before 4 Dec) still load.
+
+**The Trajectories tab.** Lists the recordings newest first with title, time, duration and sample count. The selected one shows its details, the five joint angles in degrees over time, dashed markers where the arm was caught or held, and whether it can be replayed (and how long the replay will take after slowing to the replay speed limits). When a recording stops, the tab selects the new file and asks for a title. **Replay** sends the selected id to the state manager; it is enabled at PREP_POSE in AUTO, like **Replay Latest**.
+
+<figure class="report-figure">
+<a href="{{ '/assets/trajectory-library-2026-12-04.png' | relative_url }}"><img src="{{ '/assets/trajectory-library-2026-12-04.png' | relative_url }}" width="1300" height="640" style="height:auto" alt="The Trajectories tab: a table of five recordings from 3 Dec on the left; on the right the selected recording teach_20261203_163029 with its id, time, 88.2 s length, data channels, replay estimate of 151.9 s, and a plot of joints J1 to J5 in degrees over 88 s, with the buttons Title and Description, Move to Trash and Replay."></a>
+<figcaption>The Trajectories tab with the 3 Dec recordings (format 1, so no velocities, torques or markers).</figcaption>
+</figure>
+
+**Next phases.**
+
+| Phase | Content |
+| --- | --- |
+| 2. Editor | Five joint lanes on one time axis; trim the ends, cut pauses where all joints stand still, smooth and re-time within the speed and acceleration limits; every result checked against joint and drive limits and for self-collision, previewed in RViz, and saved as a new version that points back to its raw recording |
+| 3. Joint operations | Freeze a joint that should not move; merge moves the operator made one joint after another into simultaneous motion; each followed by the same checks |
+| 4. Camera | Record images and joint data on one clock; export for policy learning |
+
+**Two limits of the idea, decided on 4 Dec.** Cutting one joint's track on its own shifts it in time against the others, so the end effector follows a path that was never demonstrated; per-joint edits are therefore limited to the operations in phase 3, always re-checked. A tidied trajectory replayed with a camera gives the same action for every image, which teaches a policy to ignore the image; training data for diffusion policy needs varied demonstrations (direct teaching with the camera, teleoperation, or variations generated from segmented demonstrations). Replaying tidied trajectories is for the skill library.
