@@ -228,7 +228,8 @@ class MainWindow(QMainWindow):
         left = QWidget()
         left.setMinimumWidth(520)
         left_layout = QVBoxLayout(left)
-        self.state_control_panel = StateControlPanel(self.state_backend, left)
+        self.state_control_panel = StateControlPanel(self.state_backend, left,
+                                                     show_tools=not self.operator_mode)
         self.feedback_panel = FeedbackTorquePanel(live_ros=self.backend.name == "ros2")
         left_layout.addWidget(self.state_control_panel, 0)
         left_layout.addWidget(self.feedback_panel, 0)

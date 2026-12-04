@@ -64,6 +64,30 @@ class LibraryPanelTest(unittest.TestCase):
         self.assertEqual([t for t, _ in tr.replay_points(self.panel.selected)], times)
         self.assertIn("preview sent", self.panel.result_label.text())
 
+    def test_replay_cursor_sweeps_while_the_trajectory_runs(self):
+        now = [1000.0]
+        self.panel.clock = lambda: now[0]
+        self.select("teach_b")                       # another recording on display
+        snap = lambda phase, name="teach_a": SystemStateSnapshot(
+            "READY", "REPLAYING", 0, "AUTO", False, operation_phase=phase, replay_name=name, replay_lead_in=0.5)
+        self.panel.update_state(snap("REPLAY_APPROACH"))
+        self.assertIsNone(self.panel.plot.cursor)
+        self.panel.update_state(snap("REPLAY_RUN"))
+        self.assertEqual(self.panel.selected_entry().name, "teach_a")   # follows the replay
+        rec = self.panel.selected
+        first, last, duration = tr.replay_timing(rec)
+        self.assertAlmostEqual(self.panel.plot.cursor, first)            # still in the lead-in
+        now[0] += 0.5 + duration / 2
+        self.panel._sweep()
+        self.assertAlmostEqual(self.panel.plot.cursor, (first + last) / 2, places=3)
+        self.assertIn("replaying", self.panel.plot.cursor_label)
+        now[0] += duration
+        self.panel._sweep()
+        self.assertAlmostEqual(self.panel.plot.cursor, last)
+        self.panel.update_state(snap("REPLAY_RETRACT"))
+        self.assertIsNone(self.panel.plot.cursor)
+        self.assertFalse(self.panel._replay_timer.isActive())
+
     def test_replay_only_from_prep_in_auto_and_sends_the_id(self):
         self.select("teach_a")
         self.assertFalse(self.panel.replay_button.isEnabled())

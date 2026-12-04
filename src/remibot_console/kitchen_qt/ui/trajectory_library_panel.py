@@ -101,6 +101,11 @@ class TrajectoryLibraryPanel(QWidget):
         self._was_recording = False
         self._recording_stopped_at: float | None = None
         self.ask_for_title = True          # tests switch the modal prompt off
+        self._replay = None                 # (name, first, last, duration, started, lead_in)
+        self._replay_timer = QTimer(self)
+        self._replay_timer.setInterval(40)
+        self._replay_timer.timeout.connect(self._sweep)
+        self.clock = time.monotonic
         self.editor_available = False
 
         layout = QHBoxLayout(self)
@@ -315,12 +320,72 @@ class TrajectoryLibraryPanel(QWidget):
     # --- state -------------------------------------------------------------------
 
     def update_state(self, snapshot: SystemStateSnapshot) -> None:
+        previous = self.snapshot
         self.snapshot = snapshot
+        self._follow_replay(previous, snapshot)
         if self._was_recording and not snapshot.teach_recording:
             self._recording_stopped_at = time.time()
             self._refresh_soon.start()
         self._was_recording = snapshot.teach_recording
         self._update_buttons()
+
+    # --- replay cursor -------------------------------------------------------------
+
+    def _follow_replay(self, previous, snapshot: SystemStateSnapshot) -> None:
+        """Sweep a time line over the plot while the replay trajectory runs. The state
+        manager says when the trajectory goal goes out (phase REPLAY_RUN); the cursor
+        maps that clock back onto the recording, so it starts after the still start
+        and the lead-in and moves at the replay's (possibly slowed) pace."""
+        running = snapshot.layer3_state == "REPLAYING" and snapshot.operation_phase == "REPLAY_RUN"
+        was = previous is not None and previous.layer3_state == "REPLAYING" and previous.operation_phase == "REPLAY_RUN"
+        if running and not was and snapshot.replay_name:
+            self.start_replay_cursor(snapshot.replay_name, snapshot.replay_lead_in)
+        elif not running and self._replay is not None:
+            self.stop_replay_cursor()
+
+    def start_replay_cursor(self, name: str, lead_in: float = 0.0) -> bool:
+        entry = next((e for e in self.entries if e.name == name), None)
+        if entry is None:
+            self.refresh()
+            entry = next((e for e in self.entries if e.name == name), None)
+        if entry is None or entry.error:
+            return False
+        if self.selected_entry() is None or self.selected_entry().name != name:
+            self.select(name)
+        try:
+            first, last, duration = tr.replay_timing(self._load(entry))
+        except (tr.RecordingError, OSError):
+            return False
+        self._replay = (name, first, last, duration, self.clock(), lead_in)
+        self._replay_timer.start()
+        self._sweep()
+        return True
+
+    def stop_replay_cursor(self) -> None:
+        self._replay = None
+        self._replay_timer.stop()
+        self.plot.set_cursor(None)
+
+    def replay_position(self) -> float | None:
+        """Where the replay is, on the recording's time axis."""
+        if self._replay is None:
+            return None
+        _name, first, last, duration, started, lead_in = self._replay
+        played = max(0.0, self.clock() - started - lead_in)
+        if duration <= 0:
+            return last
+        return min(last, first + played * (last - first) / duration)
+
+    def _sweep(self) -> None:
+        if self._replay is None:
+            return
+        name, first, last, duration, started, lead_in = self._replay
+        shown = self.selected_entry()
+        if shown is None or shown.name != name:     # another recording is on display
+            self.plot.set_cursor(None)
+            return
+        played = max(0.0, self.clock() - started - lead_in)
+        self.plot.set_cursor(self.replay_position(), f"replaying {min(played, duration):.1f} / {duration:.1f} s")
 
     def can_replay(self) -> bool:
         s = self.snapshot

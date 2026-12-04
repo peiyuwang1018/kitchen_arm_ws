@@ -101,6 +101,8 @@ class SystemStateSnapshot:
     drive_reinit_required: bool = False
     teach_recording: bool = False
     shutting_down: bool = False
+    replay_name: str = ""          # recording being replayed (READY.REPLAYING)
+    replay_lead_in: float = 0.0    # s from REPLAY_RUN to the first trajectory point
 
 
 StateCallback = Callable[[SystemStateSnapshot], None]

@@ -157,5 +157,15 @@ class ReplayPlanTest(unittest.TestCase):
             tr.plan_replay(still, LIMITS, [1.0] * 5)
 
 
+class ReplayTimingTest(unittest.TestCase):
+    def test_maps_the_replay_clock_onto_the_recording(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            rec = tr.load_recording(tr.save_recording(sweep(), Path(tmp), name="s"))
+            first, last, duration = tr.replay_timing(rec)
+            self.assertAlmostEqual(first, 0.20, places=2)      # the 10 still samples (0.02 s each) are trimmed
+            self.assertGreater(last, first)
+            self.assertAlmostEqual(duration, tr.replay_points(rec)[-1][0])
+
+
 if __name__ == "__main__":
     unittest.main()

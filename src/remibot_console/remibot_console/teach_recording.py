@@ -278,6 +278,15 @@ def replay_points(rec: Recording) -> list:
     return plan_replay(rec, REPLAY_LIMITS, REPLAY_MAX_SPEED, dt=REPLAY_DT_SEC)
 
 
+def replay_timing(rec: Recording) -> tuple:
+    """(first, last, duration): the part of the recording a replay plays (times in the
+    recording, s) and how long the replay takes, so a replay clock can be mapped back
+    onto the recording: t_recording = first + t_replay * (last - first) / duration."""
+    times, _ = trim_still_ends(rec.times, rec.positions)
+    plan = replay_points(rec)
+    return times[0], times[-1], plan[-1][0]
+
+
 def check_replay(rec: Recording) -> tuple:
     """(ok, message, replay duration in s) for a replay through the state manager."""
     try:

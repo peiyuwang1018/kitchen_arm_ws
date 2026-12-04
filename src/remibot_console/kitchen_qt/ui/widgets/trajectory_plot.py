@@ -56,9 +56,17 @@ class TrajectoryPlot(QWidget):
         self.labels: list = []
         self.events: list = []          # (t, label)
         self.message = "Select a recording"
+        self.cursor: float | None = None    # s on the recording's time axis, e.g. during a replay
+        self.cursor_label = ""
 
     def clear(self, message: str = "Select a recording") -> None:
         self.times, self.series, self.events, self.message = [], [], [], message
+        self.cursor = None
+        self.update()
+
+    def set_cursor(self, t: float | None, label: str = "") -> None:
+        """A sweeping time line: the part already played is shaded."""
+        self.cursor, self.cursor_label = t, label
         self.update()
 
     def set_trajectory(self, times, positions_rad, labels, events=()) -> None:
@@ -133,6 +141,11 @@ class TrajectoryPlot(QWidget):
             p.setPen(QColor(TEXT))
             p.drawText(QPointF(x(te) + 3, plot.top() + metrics.ascent()), label)
 
+        # replay cursor: played part shaded, a line at the current time
+        if self.cursor is not None:
+            c = min(max(self.cursor, t0), t1)
+            p.fillRect(QRectF(plot.left(), plot.top(), x(c) - plot.left(), plot.height()), QColor(47, 111, 179, 22))
+
         # one 2 px line per joint
         for k, line in enumerate(self.series):
             path = QPainterPath(QPointF(x(self.times[0]), y(line[0])))
@@ -140,6 +153,16 @@ class TrajectoryPlot(QWidget):
                 path.lineTo(x(tt), y(vv))
             p.setPen(QPen(QColor(SERIES_COLORS[k % len(SERIES_COLORS)]), 2))
             p.drawPath(path)
+
+        if self.cursor is not None:
+            c = min(max(self.cursor, t0), t1)
+            p.setPen(QPen(QColor("#2f6fb3"), 2))
+            p.drawLine(QPointF(x(c), plot.top()), QPointF(x(c), plot.bottom()))
+            if self.cursor_label:
+                p.setPen(QColor("#2f6fb3"))
+                w = metrics.horizontalAdvance(self.cursor_label) + 8
+                lx = x(c) + 4 if x(c) + 4 + w < plot.right() else x(c) - 4 - w
+                p.drawText(QPointF(lx, plot.bottom() - 6), self.cursor_label)
 
         # legend above the plot: swatch + name in text colour
         lx = plot.left()

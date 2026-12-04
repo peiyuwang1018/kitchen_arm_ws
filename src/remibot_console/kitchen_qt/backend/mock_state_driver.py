@@ -74,6 +74,8 @@ class MockStateDriver(StateBackend):
         self.mode = "AUTO"
         self.emergency_stop = False
         self.next_action: str | None = None
+        self.operation_phase = ""
+        self.replay_name = ""
         self._target_tool: int | None = None
         self._stop_stirring = False
         self._callbacks: list[StateCallback] = []
@@ -91,6 +93,8 @@ class MockStateDriver(StateBackend):
             current_tool=self.current_tool,
             mode=self.mode,
             emergency_stop=self.emergency_stop,
+            operation_phase=self.operation_phase if self.substate == "REPLAYING" else "",
+            replay_name=self.replay_name if self.substate == "REPLAYING" else "",
         )
 
     def subscribe_state(self, callback: StateCallback) -> None:
@@ -116,6 +120,8 @@ class MockStateDriver(StateBackend):
             return self._request_shutdown()
         if self.mode == "MANUAL":
             return False, "Motion transitions are disabled in MANUAL mode"
+        if target == "REPLAYING":
+            return self._mock_replay(name)
 
         handler = self._layer2_request(target)
         if handler is not None:
@@ -222,6 +228,32 @@ class MockStateDriver(StateBackend):
             self._schedule(self.TOOL_APPROACH_DELAY_MS, self._arrive_at_tool)
             return True, f"{intent.title()} tool {tool} flow started"
         return None
+
+    def _mock_replay(self, name: str) -> tuple[bool, str]:
+        """ui-dev stand-in for the state manager's replay: the same phases, no motion."""
+        if self.system_state != "READY" or self.substate != "PREP_POSE":
+            return False, "replay starts from PREP_POSE"
+        from remibot_console import teach_recording as tr
+        try:
+            rec = tr.load_recording(tr.resolve_recording(name))
+            duration = tr.replay_points(rec)[-1][0]
+        except (tr.RecordingError, OSError) as exc:
+            return False, f"replay not started: {exc}"
+        self.replay_name = rec.name
+        self._set_substate("REPLAYING")
+        steps = [("REPLAY_TURN_J1", 600), ("REPLAY_APPROACH", 900), ("REPLAY_RUN", int(duration * 1000)),
+                 ("REPLAY_RETRACT", 900)]
+
+        def run(index: int) -> None:
+            if index == len(steps):
+                self.operation_phase = ""
+                self._set_substate("PREP_POSE")
+                return
+            self.operation_phase = steps[index][0]
+            self._notify()
+            self._schedule(steps[index][1], lambda: run(index + 1))
+        run(0)
+        return True, f"Mock: replaying {rec.label}"
 
     def _finish_calibration(self) -> None:
         self._set_layer2("STOWED")

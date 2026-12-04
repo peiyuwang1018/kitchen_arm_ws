@@ -1023,6 +1023,13 @@ REPLAY_LIMITS = teach_recording.REPLAY_LIMITS
 REPLAY_MAX_SPEED = teach_recording.REPLAY_MAX_SPEED
 REPLAY_DT_SEC = teach_recording.REPLAY_DT_SEC
 REPLAY_LEAD_IN_SEC = 0.5
+# Published as the operation phase while a replay runs, so the console can follow it.
+REPLAY_PHASES = {
+    "turn J1 at prep": "REPLAY_TURN_J1",
+    "approach the recording start": "REPLAY_APPROACH",
+    "retract to prep at the final J1": "REPLAY_RETRACT",
+    "back to prep": "REPLAY_TO_PREP",
+}
 JOINT_STATE_MAX_AGE_SEC = 0.5
 STIR_CENTER = (-0.088, -0.240, 0.220)
 STIR_ORIENTATION = (0.0, 0.7071, 0.0, 0.7071)
@@ -1290,6 +1297,10 @@ class SystemStateManager(Node):
     def _publish_state(self) -> None:
         payload = self.machine.snapshot()
         payload["stir_phase"] = self._stir_phase
+        if self._replay is not None:
+            # REPLAY_RUN starts the trajectory REPLAY_LEAD_IN_SEC after the goal is sent
+            payload["replay_name"] = self._replay["name"]
+            payload["replay_lead_in"] = REPLAY_LEAD_IN_SEC
         # Preserve the exact public field requested by the design prompt.
         payload["estop"] = payload.pop("estop_latched")
         message = String()
@@ -1730,15 +1741,18 @@ class SystemStateManager(Node):
             return
         if self.machine.layer3_state != "REPLAYING":
             self._replay = None
+            self._set_stir_phase("")
             return
         if not self._replay["steps"]:
             name = self._replay["name"]
             self._replay = None
+            self._set_stir_phase("")
             self._apply_result(self.machine.on_replay_complete(True, name), internal=True)
             return
         kind, payload, label = self._replay["steps"].pop(0)
         self._replay["label"] = label
         self.get_logger().info(f"Replay step: {label}")
+        self._set_stir_phase("REPLAY_RUN" if kind == "trajectory" else REPLAY_PHASES.get(label, "REPLAY"))
         if kind == "move":
             self._send_replay_move(payload)
         else:
@@ -1749,6 +1763,7 @@ class SystemStateManager(Node):
             return
         label = self._replay.get("label", "")
         self._replay = None
+        self._set_stir_phase("")
         self._apply_result(
             self.machine.on_replay_complete(False, f"{label}: {detail}"), internal=True
         )
@@ -1846,6 +1861,7 @@ class SystemStateManager(Node):
 
     def _cancel_replay(self, context: str) -> None:
         self._replay = None
+        self._set_stir_phase("")
         if self._active_replay_goal is not None:
             self.get_logger().warning(f"Cancelling replay trajectory: {context}")
             self._active_replay_goal.cancel_goal_async()
@@ -2207,7 +2223,7 @@ class SystemStateManager(Node):
         if phase == self._stir_phase:
             return
         self._stir_phase = phase
-        self.get_logger().info(f"Stir phase: {phase or 'IDLE'}")
+        self.get_logger().info(f"Operation phase: {phase or 'IDLE'}")
         self._publish_state()
 
     def _cancel_stir_start_timer(self) -> None:

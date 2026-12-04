@@ -127,6 +127,18 @@ class Ros2StateDriverTest(unittest.TestCase):
         self.driver.request_transition("PREP_POSE")
         self.assertNotIn("name", json.loads(self.publisher.messages[-1].data))
 
+    def test_replay_name_and_lead_in_reach_the_snapshot(self):
+        message = FakeString()
+        message.data = json.dumps({"layer2_state": "READY", "layer3_state": "REPLAYING", "current_tool": 0,
+                                   "mode": "AUTO", "estop": False, "stir_phase": "REPLAY_RUN",
+                                   "replay_name": "teach_x", "replay_lead_in": 0.5})
+        self.driver._on_state_message(message)
+        self.app.processEvents()
+        snap = self.driver.state_snapshot()
+        self.assertEqual(snap.operation_phase, "REPLAY_RUN")
+        self.assertEqual(snap.replay_name, "teach_x")
+        self.assertAlmostEqual(snap.replay_lead_in, 0.5)
+
     def test_preview_publishes_a_display_trajectory(self):
         ok, reason = self.driver.preview_trajectory(["j1"], [0.0, 0.05], [(0.1,), (0.2,)])
         self.assertFalse(ok)

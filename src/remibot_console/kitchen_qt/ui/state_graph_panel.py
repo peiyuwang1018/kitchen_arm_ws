@@ -129,7 +129,7 @@ html, body {{ margin:0; background:#ffffff; color:#1f2328;
 section {{ margin:5px 8px 12px; border:1px solid #e1e4e8; border-radius:4px;
   background:#fafbfc; }}
 h3 {{ margin:7px 12px 0; font-size:13px; color:#374151; }}
-svg {{ width:100%; height:245px; }}
+svg {{ width:100%; height:auto; display:block; }}
 .edge {{ stroke:#b4bcc6; stroke-width:1.3; }}
 marker path {{ fill:#b4bcc6; }}
 .node rect {{ fill:#ffffff; stroke:#c9ced6; stroke-width:1.1; }}

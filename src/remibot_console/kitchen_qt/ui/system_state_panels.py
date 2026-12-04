@@ -238,7 +238,9 @@ def restyle(button: QPushButton, name: str) -> None:
 
 
 class StateControlPanel(QFrame):
-    def __init__(self, state_backend: StateBackend, parent: QWidget | None = None) -> None:
+    def __init__(self, state_backend: StateBackend, parent: QWidget | None = None,
+                 show_tools: bool = True) -> None:
+        """show_tools: the Dock/Undock row; the hardware demo has no tool changer."""
         super().__init__(parent)
         self.setObjectName("Panel")
         self.state_backend = state_backend
@@ -248,47 +250,52 @@ class StateControlPanel(QFrame):
         title.setObjectName("SectionTitle")
         layout.addWidget(title)
 
+        # Group name in a narrow first column, buttons in three columns to its right:
+        # one row less per group than a heading above the buttons.
         grid = QGridLayout()
         grid.setHorizontalSpacing(8)
         grid.setVerticalSpacing(6)
         self._group("Start and stop", grid, 0)
-        self.initialize_button = self._button("Initialize System", grid, 1, 0)
-        self.enter_working_button = self._button("Enter Working State", grid, 1, 1)
-        self.stow_button = self._button("Stow", grid, 1, 2)
-        self.shutdown_button = self._button("Shut Down", grid, 2, 0)
+        self.initialize_button = self._button("Initialize System", grid, 0, 1)
+        self.enter_working_button = self._button("Enter Working State", grid, 0, 2)
+        self.stow_button = self._button("Stow", grid, 0, 3)
+        self.shutdown_button = self._button("Shut Down", grid, 1, 1)
         self.shutdown_button.setObjectName("Caution")      # red outline: stops everything
         self.shutdown_button.setToolTip(
             "Stop the whole stack (all tmux panes). From STOWED, MANUAL INIT or ESTOP it stops at "
             "once (in ESTOP support the arm first); from READY at IDLE or PREP_POSE the arm is "
             "stowed first."
         )
-        self.toggle_mode_button = self._button("Toggle AUTO/MANUAL", grid, 2, 1, 1, 2)
+        self.toggle_mode_button = self._button("Toggle AUTO/MANUAL", grid, 1, 2, 1, 2)
         self.toggle_mode_button.setToolTip("AUTO: preset motions from buttons and joystick; "
                                            "MANUAL: continuous joystick control.")
-        self._group("Drag teaching", grid, 3)
-        self.teach_button = self._button("Enter Teaching", grid, 4, 0)
+        self._group("Drag teaching", grid, 2)
+        self.teach_button = self._button("Enter Teaching", grid, 2, 1)
         self.teach_button.setToolTip(
             "From STOWED: switch to IMPEDANCE at home and drag the arm by hand. Joystick: Share."
         )
-        self.record_button = self._button("Start Recording", grid, 4, 1)
+        self.record_button = self._button("Start Recording", grid, 2, 2)
         self.record_button.setToolTip("While TEACHING: record joint angles, velocities and torques at 100 Hz. Joystick: L1.")
-        self.replay_button = self._button("Replay Latest", grid, 4, 2)
+        self.replay_button = self._button("Replay Latest", grid, 2, 3)
         self.replay_button.setToolTip(
             "From PREP_POSE (AUTO): replay the newest recording in POSITION_PID, then back to prep. "
             "Any other recording: Trajectories tab. Joystick: Share."
         )
-        self._group("Working poses", grid, 5)
-        self.prep_button = self._button("Enter Prep Pose", grid, 6, 0)
-        self.over_pot_button = self._button("Go to Over Pot", grid, 6, 1)
-        self.stir_button = self._button("Start Stirring", grid, 6, 2)
-        self._group("Tools", grid, 7)
+        self._group("Working poses", grid, 3)
+        self.prep_button = self._button("Enter Prep Pose", grid, 3, 1)
+        self.over_pot_button = self._button("Go to Over Pot", grid, 3, 2)
+        self.stir_button = self._button("Start Stirring", grid, 3, 3)
+        self.tools_label = self._group("Tools", grid, 4)
         self.dock_buttons = {
-            tool: self._button(f"Dock {TOOL_NAMES[tool]}", grid, 8, tool - 1)
+            tool: self._button(f"Dock {TOOL_NAMES[tool]}", grid, 4, tool)
             for tool in (1, 2, 3)
         }
-        self.undock_button = self._button("Undock", grid, 9, 0)
+        self.undock_button = self._button("Undock", grid, 5, 1)
         self.undock_button.setToolTip("Tool docking is not available in the limited hardware demo.")
-        for column in range(3):
+        self.tool_widgets = [self.tools_label, *self.dock_buttons.values(), self.undock_button]
+        for widget in self.tool_widgets:
+            widget.setVisible(show_tools)
+        for column in (1, 2, 3):
             grid.setColumnStretch(column, 1)
         layout.addLayout(grid)
         self.result_label = QLabel("Ready for state requests")
@@ -317,11 +324,13 @@ class StateControlPanel(QFrame):
         state_backend.subscribe_request_result(self._show_result)
 
     @staticmethod
-    def _group(text: str, layout: QGridLayout, row: int) -> None:
+    def _group(text: str, layout: QGridLayout, row: int) -> QLabel:
         label = QLabel(text)
         label.setObjectName("Muted")
-        label.setContentsMargins(0, 6 if row else 0, 0, 0)
-        layout.addWidget(label, row, 0, 1, 3)
+        label.setWordWrap(True)
+        label.setFixedWidth(64)
+        layout.addWidget(label, row, 0, Qt.AlignVCenter)
+        return label
 
     @staticmethod
     def _button(
@@ -352,7 +361,7 @@ class StateControlPanel(QFrame):
         stop_stir = ready and layer3 == "STIRRING"
         self.stir_button.setText("Stop Stirring" if stop_stir else "Start Stirring")
         self.stir_button.setEnabled(can_stir or stop_stir)
-        self.stow_button.setEnabled(ready and auto)
+        self.stow_button.setEnabled(ready and auto and layer3 != "REPLAYING")   # a replay returns to prep itself
         stable_layer2 = layer2 == "STOWED"
         stable_ready = ready and layer3 in {
             "IDLE",
