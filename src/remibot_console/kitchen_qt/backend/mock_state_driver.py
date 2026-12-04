@@ -95,6 +95,7 @@ class MockStateDriver(StateBackend):
             emergency_stop=self.emergency_stop,
             operation_phase=self.operation_phase if self.substate == "REPLAYING" else "",
             replay_name=self.replay_name if self.substate == "REPLAYING" else "",
+            simulated=True,
         )
 
     def subscribe_state(self, callback: StateCallback) -> None:

@@ -103,6 +103,7 @@ class SystemStateSnapshot:
     shutting_down: bool = False
     replay_name: str = ""          # recording being replayed (READY.REPLAYING)
     replay_lead_in: float = 0.0    # s from REPLAY_RUN to the first trajectory point
+    simulated: bool = False        # no drives: mock profile (MoveIt fake hardware) or --backend mock
 
 
 StateCallback = Callable[[SystemStateSnapshot], None]

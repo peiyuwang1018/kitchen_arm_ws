@@ -189,6 +189,13 @@ class SystemStateHeader(QFrame):
         )
         self.tool_label = QLabel("TOOL ◇ NONE")
         self.tool_label.setObjectName("Pill")
+        self.sim_label = QLabel("SIMULATION · no drives")
+        self.sim_label.setObjectName("SimPill")
+        self.sim_label.setToolTip(
+            "No drives are connected: motions run on MoveIt's fake hardware (mock profile) "
+            "or in the console's own mock. Nothing here moves the real arm."
+        )
+        self.sim_label.setVisible(False)
         title_row.addWidget(title)
         self.status_row = QHBoxLayout()
         self.status_row.setSpacing(8)
@@ -198,6 +205,7 @@ class SystemStateHeader(QFrame):
         title_row.addSpacing(6)
         title_row.addWidget(self.rec)
         title_row.addStretch(1)
+        title_row.addWidget(self.sim_label)
         title_row.addWidget(self.mode_label)
         title_row.addWidget(self.tool_label)
         layout.addLayout(title_row)
@@ -242,6 +250,7 @@ class SystemStateHeader(QFrame):
 
     def update_state(self, snapshot: SystemStateSnapshot) -> None:
         self.rec.set_recording(snapshot.teach_recording)
+        self.sim_label.setVisible(snapshot.simulated)
         self.layer2_strip.set_current(snapshot.layer2_state)
         layer3_state = snapshot.layer3_state
         if layer3_state == "PREP_POSE" and snapshot.current_tool != 0:

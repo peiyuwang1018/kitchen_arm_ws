@@ -346,6 +346,7 @@ class Ros2StateDriver(StateBackend):
             shutting_down = bool(payload.get("shutting_down", False))
             replay_name = payload.get("replay_name", "")
             replay_lead_in = float(payload.get("replay_lead_in", 0.0) or 0.0)
+            simulated = bool(payload.get("simulated_drives", False))
             if not isinstance(replay_name, str):
                 raise ValueError("replay_name must be a string")
             if not isinstance(layer2, str) or not layer2:
@@ -380,6 +381,7 @@ class Ros2StateDriver(StateBackend):
                 shutting_down=shutting_down,
                 replay_name=replay_name,
                 replay_lead_in=replay_lead_in,
+                simulated=simulated,
             )
         except (KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
             if self.node is not None:

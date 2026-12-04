@@ -18,7 +18,7 @@ from launch.logging import get_logger
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
-from remibot_bringup.profile import PROFILE_NAMES, get_profile
+from remibot_bringup.profile import PROFILE_NAMES, get_profile, simulated_drives
 
 
 PROFILE_VALUE = "profile"
@@ -191,7 +191,16 @@ def _system_actions(context, *_args, **_kwargs):
         )
         effective_controller = "fake_hardware"
 
+    simulated = simulated_drives(
+        {"start_state_manager": flags["start_state_manager"], "controller_type": effective_controller}
+    )
     kitchen_prefix = _source_prefix(kitchen_ws)
+    mock_env = {}
+    if simulated:
+        # Mock recordings stay apart from the arm's.
+        mock_dir = os.environ.get("REMIBOT_TEACH_DIR") or str(Path.home() / "remibot_teach_mock")
+        mock_env = {"REMIBOT_TEACH_DIR": mock_dir}
+        kitchen_prefix = f"{kitchen_prefix} && export REMIBOT_TEACH_DIR={shlex.quote(mock_dir)}"
     motor_prefix = (
         f"{kitchen_prefix} && source "
         f"{shlex.quote(str(motor_ws / 'install' / 'setup.bash'))}"
@@ -283,6 +292,21 @@ def _system_actions(context, *_args, **_kwargs):
                         motor_prefix,
                         python_executable,
                         scripts_dir / "teach_controller.py",
+                    )
+                ],
+            )
+        )
+    if simulated and not flags["start_mapper"]:
+        # Mock profile: motors_ready, joystick jog forwarding and the teach services
+        # on MoveIt's fake hardware instead of the drives.
+        actions.append(
+            TimerAction(
+                period=6.0,
+                actions=[
+                    _script_process(
+                        kitchen_prefix,
+                        python_executable,
+                        scripts_dir / "mock_drives.py",
                     )
                 ],
             )
@@ -379,8 +403,10 @@ def _system_actions(context, *_args, **_kwargs):
                         parameters=[
                             {
                                 "poses_file": str(poses_file),
+                                "simulated_drives": simulated,
                             }
                         ],
+                        additional_env=mock_env,
                         output="screen",
                     )
                 ],
@@ -400,7 +426,7 @@ def _system_actions(context, *_args, **_kwargs):
                         package="remibot_console",
                         executable="kitchen_arm_gui",
                         arguments=["--backend", gui_backend],
-                        additional_env=GUI_SOFTWARE_RENDERING_ENV,
+                        additional_env={**GUI_SOFTWARE_RENDERING_ENV, **mock_env},
                         output="screen",
                     )
                 ],

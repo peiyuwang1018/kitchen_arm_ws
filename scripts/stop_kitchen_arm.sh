@@ -18,6 +18,7 @@ PATTERNS=(
     "scripts/trajectory_bridge.py"
     "scripts/arm_joint_mapper"
     "scripts/teach_controller.py"
+    "scripts/mock_drives.py"
     "scripts/joy_arm_control.py"
     "scripts/kitchen_scene.py"
     "joy/joy_node"

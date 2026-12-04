@@ -12,6 +12,7 @@ PROFILE_ARM_INSPECT = "arm-inspect"
 PROFILE_UI_DEV = "ui-dev"
 PROFILE_HARDWARE_LEGACY = "hardware-legacy"
 PROFILE_PREVIEW = "preview"
+PROFILE_MOCK = "mock"
 
 PROFILE_FLAG_KEYS = (
     "start_moveit",
@@ -134,6 +135,26 @@ PREVIEW = {
     "controller_type": "mujoco",
 }
 
+# The operator console and the real state manager on MoveIt's fake hardware: no
+# CANdle, no drives. scripts/mock_drives.py stands in for motor_init, the joint
+# mapper and the teach controller. Use it to learn or demo the console anywhere.
+MOCK = {
+    "start_moveit": True,
+    "start_candle": False,
+    "start_motor_init": False,
+    "start_mapper": False,
+    "start_trajectory_bridge": False,
+    "start_arm_feedback_bridge": False,
+    "start_joy_node": True,
+    "start_joy_arm_control": False,
+    "start_kitchen_scene": True,
+    "start_recorder": True,
+    "start_gui": True,
+    "start_state_manager": True,
+    "gui_backend": "ros2_state",
+    "controller_type": "fake_hardware",
+}
+
 PROFILES = {
     PROFILE_HARDWARE: HARDWARE,
     PROFILE_SIM: SIM,
@@ -141,6 +162,7 @@ PROFILES = {
     PROFILE_UI_DEV: UI_DEV,
     PROFILE_HARDWARE_LEGACY: HARDWARE_LEGACY,
     PROFILE_PREVIEW: PREVIEW,
+    PROFILE_MOCK: MOCK,
 }
 
 PROFILE_NAMES = tuple(PROFILES)
@@ -159,6 +181,12 @@ def get_profile(name: str) -> dict[str, Any]:
         available = ", ".join(PROFILE_NAMES)
         raise ValueError(f"Unknown profile {name!r}; choose one of: {available}") from exc
     return deepcopy(profile)
+
+
+def simulated_drives(profile: dict[str, Any]) -> bool:
+    """The state manager runs without drives: MoveIt's fake hardware moves the arm
+    and scripts/mock_drives.py answers for motor_init and the teach controller."""
+    return bool(profile["start_state_manager"]) and profile["controller_type"] == "fake_hardware"
 
 
 def validate_profiles() -> None:

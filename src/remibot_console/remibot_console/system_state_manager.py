@@ -1155,6 +1155,10 @@ class SystemStateManager(Node):
         self.declare_parameter("calibration_settle_sec", 0.25)
         self.declare_parameter("drive_ids", list(DEFAULT_DRIVE_IDS))
         self.declare_parameter("stop_script", "")
+        # Mock profile: MoveIt's fake hardware stands in for the drives and
+        # scripts/mock_drives.py for motor_init and the teach controller. There is
+        # no /md/joint_states to watch and nothing to re-initialise.
+        self.declare_parameter("simulated_drives", False)
 
         poses_file = str(self.get_parameter("poses_file").value).strip()
         if not poses_file:
@@ -1213,6 +1217,7 @@ class SystemStateManager(Node):
         self._stir_retry_timer = None
         self._calibration_timer = None
         self._drive_ids = tuple(int(value) for value in self.get_parameter("drive_ids").value)
+        self._simulated_drives = bool(self.get_parameter("simulated_drives").value)
         self._drive_monitor = DriveFeedbackMonitor(self._drive_ids, now=time.monotonic())
         self._drive_loss_reported = False
         self._reinit: Optional[dict[str, Any]] = None
@@ -1292,6 +1297,7 @@ class SystemStateManager(Node):
         self.get_logger().info(
             "System state manager started; transition interface is "
             "/remibot/transition_cmd -> /remibot/transition_result"
+            + (" (simulated drives: MoveIt fake hardware)" if self._simulated_drives else "")
         )
 
     def _publish_state(self) -> None:
@@ -1303,6 +1309,7 @@ class SystemStateManager(Node):
             payload["replay_lead_in"] = REPLAY_LEAD_IN_SEC
         # Preserve the exact public field requested by the design prompt.
         payload["estop"] = payload.pop("estop_latched")
+        payload["simulated_drives"] = self._simulated_drives
         message = String()
         message.data = json.dumps(payload, separators=(",", ":"), sort_keys=True)
         self.state_pub.publish(message)
@@ -1412,7 +1419,7 @@ class SystemStateManager(Node):
             )
 
     def _check_drive_feedback(self) -> None:
-        if self._reinit is not None:
+        if self._reinit is not None or self._simulated_drives:
             return
         lost = self._drive_monitor.lost(time.monotonic())
         if not lost:
@@ -1523,7 +1530,7 @@ class SystemStateManager(Node):
 
     def _execute_effect(self, effect: Effect) -> bool:
         if effect.name == "START_CALIBRATION":
-            if effect.data.get("reinit"):
+            if effect.data.get("reinit") and not self._simulated_drives:
                 return self._start_drive_reinit()
             if self._calibration_timer is not None:
                 self._calibration_timer.cancel()

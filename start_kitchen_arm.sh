@@ -12,7 +12,7 @@ PROFILE_OUTPUT="$(
     PYTHONPATH="${WS}/src/remibot_bringup" "${PYTHON}" - "${PROFILE}" <<'PY'
 import sys
 
-from remibot_bringup.profile import get_profile
+from remibot_bringup.profile import get_profile, simulated_drives
 
 try:
     selected = get_profile(sys.argv[1])
@@ -20,6 +20,7 @@ except ValueError as exc:
     print(exc, file=sys.stderr)
     raise SystemExit(2)
 
+selected["simulated_drives"] = simulated_drives(selected)
 for key, value in selected.items():
     if isinstance(value, bool):
         value = "true" if value else "false"
@@ -37,6 +38,12 @@ enabled() {
 }
 
 KITCHEN_PREFIX="source /opt/ros/humble/setup.bash && source ${WS}/install/setup.bash"
+if [[ "${FLAGS[simulated_drives]}" == "true" ]]; then
+    # Mock recordings stay apart from the arm's: ~/remibot_teach_mock unless set.
+    MOCK_TEACH_DIR="${REMIBOT_TEACH_DIR:-${HOME}/remibot_teach_mock}"
+    KITCHEN_PREFIX="${KITCHEN_PREFIX} && export REMIBOT_TEACH_DIR=${MOCK_TEACH_DIR}"
+    echo "Mock profile: recordings go to ${MOCK_TEACH_DIR}"
+fi
 MOTOR_PREFIX="${KITCHEN_PREFIX} && source ${MOTOR_WS}/install/setup.bash"
 GUI_SOFTWARE_ENV="export LIBGL_ALWAYS_SOFTWARE=1 QT_OPENGL=software QT_QUICK_BACKEND=software QTWEBENGINE_CHROMIUM_FLAGS='--disable-gpu --disable-gpu-compositing --disable-features=Vulkan'"
 PANE_COUNT=0
@@ -126,6 +133,9 @@ fi
 if enabled start_mapper; then
     add_pane "Teach controller" \
         "${MOTOR_PREFIX} && sleep 13 && echo '启动 teach controller...' && ${PYTHON} ${WS}/scripts/teach_controller.py"
+elif enabled simulated_drives; then
+    add_pane "Mock drives (no CANdle)" \
+        "${KITCHEN_PREFIX} && sleep 6 && echo '启动 mock drives（MoveIt fake hardware 代替驱动）...' && ${PYTHON} ${WS}/scripts/mock_drives.py"
 fi
 
 if enabled start_joy_node; then
@@ -139,8 +149,12 @@ if enabled start_joy_arm_control; then
 fi
 
 if enabled start_state_manager; then
+    STATE_PREFIX="${MOTOR_PREFIX}"
+    if enabled simulated_drives; then
+        STATE_PREFIX="${KITCHEN_PREFIX}"
+    fi
     add_pane "System state manager" \
-        "${MOTOR_PREFIX} && sleep 15 && echo '启动 system_state_manager...' && ros2 run remibot_console system_state_manager --ros-args -p poses_file:=${WS}/src/remibot_bringup/config/poses.yaml"
+        "${STATE_PREFIX} && sleep 15 && echo '启动 system_state_manager...' && ros2 run remibot_console system_state_manager --ros-args -p poses_file:=${WS}/src/remibot_bringup/config/poses.yaml -p simulated_drives:=${FLAGS[simulated_drives]}"
 fi
 
 if enabled start_kitchen_scene; then

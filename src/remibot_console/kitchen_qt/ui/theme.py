@@ -34,6 +34,14 @@ QLabel#Pill {
     border-radius: 6px;
     padding: 5px 9px;
 }
+QLabel#SimPill {
+    background: #2e2450;
+    border: 1px solid #7c63d6;
+    border-radius: 6px;
+    color: #d8ccff;
+    font-weight: 600;
+    padding: 5px 9px;
+}
 QLabel#VisualizationFrame {
     background: #202a3a;
     border: 1px solid #35445c;
@@ -161,6 +169,14 @@ QLabel#Pill {
     background: #f3f4f6;
     border: 1px solid #e1e4e8;
     border-radius: 4px;
+    padding: 4px 8px;
+}
+QLabel#SimPill {
+    background: #ede9fe;
+    border: 1px solid #a78bfa;
+    border-radius: 4px;
+    color: #5b21b6;
+    font-weight: 600;
     padding: 4px 8px;
 }
 QLabel#VisualizationFrame {
