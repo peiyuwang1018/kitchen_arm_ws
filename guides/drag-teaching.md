@@ -17,7 +17,7 @@ summary: Enter teaching from STOWED, move the arm by hand with gravity and frict
 Implemented on `feat/impedance-control` (commit `ebaf2d1`), offline tests and simulation passed, **not yet run on the arm through the console**; the first run started on 3 Dec (record in [section 4](#test)). The drag behaviour itself was tuned on 2 Dec with `scripts/impedance_test.sh` (see [gravity report](../gravity-report/)); the console uses the same settings file, `scripts/impedance_test.yaml`.
 
 <figure class="tfig ss26-plate">
-  <div class="ss26-panels cols-2">
+  <div class="ss26-panels cols-2 portrait-pair">
     <div class="ss26-clip portrait">
       <video controls="controls" muted="muted" loop="loop" playsinline="playsinline" preload="none" width="1080" height="1512" aria-label="Arm pushed at J2 and released, then guided by the end and released" poster="{{ '/assets/drag-teaching-2026-12-03-release.jpg' | relative_url }}">
         <source src="{{ '/assets/drag-teaching-2026-12-03-release.mp4' | relative_url }}" type="video/mp4">

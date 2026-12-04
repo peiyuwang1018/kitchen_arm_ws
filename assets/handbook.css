@@ -199,6 +199,8 @@ code, kbd { font-family: var(--mono); }
 .ss26-panel:hover span { text-decoration: underline; text-underline-offset: .15em; }
 .ss26-clip video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: contain; background: #202325; border-radius: 6px; }
 .ss26-clip.portrait video { aspect-ratio: 5 / 7; }
+.ss26-panels.portrait-pair { max-width:600px; margin-inline:auto; }
+.ss26-plate:has(.portrait-pair) figcaption { max-width:600px; margin-inline:auto; }
 .prose .ss26-flow { max-width: 680px; margin-inline: auto; }
 @container (max-width: 38rem) {
   .ss26-panels.cols-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }

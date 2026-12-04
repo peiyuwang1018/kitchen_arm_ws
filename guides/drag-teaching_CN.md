@@ -17,7 +17,7 @@ summary: 从 STOWED 进入示教，在重力和摩擦补偿下用手拖动机械
 已在 `feat/impedance-control` 上实现（提交 `ebaf2d1`），离线测试和模拟均通过，**还没有通过控制台在实机上运行过**；12 月 3 日开始第一次实机测试，记录见[第 4 节](#test)。拖动手感本身已在 12 月 2 日用 `scripts/impedance_test.sh` 调好（见[重力与摩擦实验报告](../gravity-report_CN/)）；控制台使用同一个设置文件 `scripts/impedance_test.yaml`。
 
 <figure class="tfig ss26-plate">
-  <div class="ss26-panels cols-2">
+  <div class="ss26-panels cols-2 portrait-pair">
     <div class="ss26-clip portrait">
       <video controls="controls" muted="muted" loop="loop" playsinline="playsinline" preload="none" width="1080" height="1512" aria-label="推动 J2 后松手，再握住末端引导后松手" poster="{{ '/assets/drag-teaching-2026-12-03-release.jpg' | relative_url }}">
         <source src="{{ '/assets/drag-teaching-2026-12-03-release.mp4' | relative_url }}" type="video/mp4">
