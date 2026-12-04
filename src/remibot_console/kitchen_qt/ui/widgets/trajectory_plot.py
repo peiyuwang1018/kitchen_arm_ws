@@ -50,7 +50,7 @@ def decimate(times, rows, limit: int = MAX_POINTS) -> tuple:
 class TrajectoryPlot(QWidget):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self.setMinimumHeight(260)
+        self.setMinimumHeight(200)
         self.times: list = []
         self.series: list = []          # per joint: list of degrees
         self.labels: list = []

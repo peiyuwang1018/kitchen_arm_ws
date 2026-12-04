@@ -158,8 +158,12 @@ if enabled start_gui; then
     if enabled start_state_manager; then
         GUI_DELAY=18
     fi
+    GUI_EXTRA_ARGS=""
+    if [[ "${REMIBOT_EDITOR:-1}" =~ ^(0|false|off|no)$ ]]; then
+        GUI_EXTRA_ARGS=" --no-editor"
+    fi
     add_pane "GUI (${FLAGS[gui_backend]})" \
-        "${GUI_SOFTWARE_ENV} && ${KITCHEN_PREFIX} && sleep ${GUI_DELAY} && echo '启动操作台 GUI...' && ros2 run remibot_console kitchen_arm_gui --backend ${FLAGS[gui_backend]}"
+        "${GUI_SOFTWARE_ENV} && ${KITCHEN_PREFIX} && sleep ${GUI_DELAY} && echo '启动操作台 GUI...' && ros2 run remibot_console kitchen_arm_gui --backend ${FLAGS[gui_backend]}${GUI_EXTRA_ARGS}"
 fi
 
 if (( PANE_COUNT == 0 )); then

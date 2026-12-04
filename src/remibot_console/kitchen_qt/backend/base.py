@@ -135,5 +135,10 @@ class StateBackend(QObject):
     def state_snapshot(self) -> SystemStateSnapshot:
         raise NotImplementedError
 
+    def preview_trajectory(self, joint_names, times, positions) -> tuple[bool, str]:
+        """Show a joint trajectory in RViz without moving the arm (times in s from 0,
+        positions in rad, one row per time). Only the ROS backend can do this."""
+        return False, "RViz preview needs the ROS state backend (--backend ros2_state)"
+
     def subscribe_request_result(self, callback: RequestResultCallback) -> None:
         """Subscribe to asynchronous results; synchronous backends may ignore it."""

@@ -54,6 +54,16 @@ class LibraryPanelTest(unittest.TestCase):
         self.assertIn("velocities, torques", self.panel.info["data"].text())
         self.assertTrue(self.panel.replay_ok)
 
+    def test_preview_sends_the_replay_points_in_any_state(self):
+        self.select("teach_a")
+        self.assertTrue(self.panel.preview_button.isEnabled())
+        self.assertTrue(self.panel.preview_selected())
+        names, times, positions = self.backend.previews[-1]
+        self.assertEqual(names, list(tr.JOINTS))
+        self.assertAlmostEqual(times[1] - times[0], tr.REPLAY_DT_SEC)
+        self.assertEqual([t for t, _ in tr.replay_points(self.panel.selected)], times)
+        self.assertIn("preview sent", self.panel.result_label.text())
+
     def test_replay_only_from_prep_in_auto_and_sends_the_id(self):
         self.select("teach_a")
         self.assertFalse(self.panel.replay_button.isEnabled())

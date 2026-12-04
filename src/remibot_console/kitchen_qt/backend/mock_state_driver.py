@@ -126,6 +126,11 @@ class MockStateDriver(StateBackend):
             f"{self.system_state}.{self.substate or '-'}"
         )
 
+    def preview_trajectory(self, joint_names, times, positions) -> tuple[bool, str]:
+        self.last_preview = (list(joint_names), list(times), list(positions))
+        duration = times[-1] - times[0] if len(times) > 1 else 0.0
+        return True, f"mock backend: {duration:.1f} s preview not shown (no RViz)"
+
     def request_estop(self) -> tuple[bool, str]:
         if self.emergency_stop:
             return False, "EMERGENCY_STOP is already active"

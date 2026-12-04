@@ -21,7 +21,7 @@ class MujocoViewport(QWidget):
 
     def __init__(self, mjcf_path: str | None, width: int = 960, height: int = 960) -> None:
         super().__init__()
-        self.setMinimumHeight(420)
+        self.setMinimumHeight(300)
         size_policy = QSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
         size_policy.setHeightForWidth(True)
         self.setSizePolicy(size_policy)
@@ -50,7 +50,7 @@ class MujocoViewport(QWidget):
         self.image_label = QLabel()
         self.image_label.setObjectName("VisualizationFrame")
         self.image_label.setAlignment(Qt.AlignCenter)
-        self.image_label.setMinimumSize(320, 320)
+        self.image_label.setMinimumSize(280, 260)
         self.image_label.setScaledContents(False)
         self.image_label.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         self.image_label.installEventFilter(self)

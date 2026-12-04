@@ -166,7 +166,7 @@ class StateGraphPanel(QFrame):
         title.setObjectName("SectionTitle")
         layout.addWidget(title)
         self.view = QWebEngineView()
-        self.view.setMinimumHeight(500)
+        self.view.setMinimumHeight(140)
         self.view.page().setBackgroundColor(QColor("#ffffff"))
         self.view.loadFinished.connect(self._loaded)
         self.view.setHtml(HTML)

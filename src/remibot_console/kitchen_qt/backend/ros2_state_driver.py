@@ -87,6 +87,11 @@ class TransitionRequestTracker:
         return len(self._pending)
 
 
+PREVIEW_TOPIC = "/display_planned_path"   # MotionPlanning display, "Planned Path" in moveit.rviz
+PREVIEW_MODEL = "kitchen_arm"
+PREVIEW_MAX_POINTS = 6000
+
+
 class Ros2StateDriver(StateBackend):
     """Bridge system-state JSON topics into the synchronous-looking GUI API."""
 
@@ -122,6 +127,9 @@ class Ros2StateDriver(StateBackend):
         self.command_pub = None
         self._String = None
         self._owns_rclpy = False
+        self.preview_pub = None
+        self._preview_msgs = None
+        self._preview_error = "RViz preview not started"
 
     @property
     def pending_request_count(self) -> int:
@@ -167,12 +175,54 @@ class Ros2StateDriver(StateBackend):
             self._on_result_message,
             10,
         )
+        self._start_preview()
         self.executor = MultiThreadedExecutor(num_threads=2)
         self.executor.add_node(self.node)
         self.executor_thread = Thread(target=self._spin, daemon=True)
         self.available = True
         self.executor_thread.start()
         self._timeout_timer.start()
+
+    def _start_preview(self) -> None:
+        try:
+            from builtin_interfaces.msg import Duration
+            from moveit_msgs.msg import DisplayTrajectory, RobotTrajectory
+            from trajectory_msgs.msg import JointTrajectoryPoint
+        except ImportError as exc:
+            self._preview_error = f"RViz preview unavailable: {exc}"
+            return
+        self._preview_msgs = (DisplayTrajectory, RobotTrajectory, JointTrajectoryPoint, Duration)
+        self.preview_pub = self.node.create_publisher(DisplayTrajectory, PREVIEW_TOPIC, 1)
+
+    def preview_trajectory(self, joint_names, times, positions) -> tuple[bool, str]:
+        if not self.available or self.preview_pub is None or self._preview_msgs is None:
+            return False, self._preview_error if self.available else "ROS2 is not connected"
+        if len(times) < 2 or len(times) != len(positions):
+            return False, "nothing to preview"
+        if len(times) > PREVIEW_MAX_POINTS:
+            return False, f"too long to preview ({len(times)} points, at most {PREVIEW_MAX_POINTS})"
+        DisplayTrajectory, RobotTrajectory, JointTrajectoryPoint, Duration = self._preview_msgs
+        names = [str(n) for n in joint_names]
+        trajectory = RobotTrajectory()
+        trajectory.joint_trajectory.header.frame_id = "base_link"
+        trajectory.joint_trajectory.joint_names = names
+        points = []
+        t0 = float(times[0])
+        for t, q in zip(times, positions):
+            point = JointTrajectoryPoint()
+            point.positions = [float(v) for v in q]
+            ns = int(round((float(t) - t0) * 1e9))
+            point.time_from_start = Duration(sec=ns // 1_000_000_000, nanosec=ns % 1_000_000_000)
+            points.append(point)
+        trajectory.joint_trajectory.points = points
+        message = DisplayTrajectory()
+        message.model_id = PREVIEW_MODEL
+        message.trajectory = [trajectory]
+        message.trajectory_start.joint_state.name = names
+        message.trajectory_start.joint_state.position = [float(v) for v in positions[0]]
+        self.preview_pub.publish(message)
+        duration = float(times[-1]) - t0
+        return True, f"sent {duration:.1f} s to RViz ({PREVIEW_TOPIC}); the arm does not move"
 
     def _spin(self) -> None:
         try:
@@ -210,6 +260,7 @@ class Ros2StateDriver(StateBackend):
         self.executor = None
         self.executor_thread = None
         self.command_pub = None
+        self.preview_pub = None
 
     def state_snapshot(self) -> SystemStateSnapshot:
         return self._snapshot

@@ -143,6 +143,10 @@ class SystemStateHeader(QFrame):
         self.tool_label = QLabel("TOOL ◇ NONE")
         self.tool_label.setObjectName("Pill")
         title_row.addWidget(title)
+        self.status_row = QHBoxLayout()
+        self.status_row.setSpacing(8)
+        title_row.addSpacing(10)
+        title_row.addLayout(self.status_row)
         title_row.addStretch(1)
         title_row.addWidget(self.mode_label)
         title_row.addWidget(self.tool_label)
@@ -160,7 +164,10 @@ class SystemStateHeader(QFrame):
         layer2_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         layer2_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         layer2_scroll.setFixedHeight(34)
-        layout.addWidget(layer2_scroll)
+        self.strip_row = QHBoxLayout()
+        self.strip_row.setSpacing(10)
+        self.strip_row.addWidget(layer2_scroll, 1)
+        layout.addLayout(self.strip_row)
 
         self.layer3_container = QWidget()
         layer3_layout = QHBoxLayout(self.layer3_container)
@@ -173,6 +180,15 @@ class SystemStateHeader(QFrame):
         layer3_layout.addWidget(self.layer3_strip, 1)
         layout.addWidget(self.layer3_container)
         state_backend.subscribe_state(self.update_state)
+
+    def add_status_widgets(self, widgets) -> None:
+        """Connection and feedback pills, shown in the title row."""
+        for widget in widgets:
+            self.status_row.addWidget(widget)
+
+    def set_quick_actions(self, bar: QWidget) -> None:
+        """The actions valid in the current state, right of the state strip."""
+        self.strip_row.addWidget(bar, 0)
 
     def update_state(self, snapshot: SystemStateSnapshot) -> None:
         self.layer2_strip.set_current(snapshot.layer2_state)
@@ -225,40 +241,50 @@ class StateControlPanel(QFrame):
         layout.addWidget(title)
 
         grid = QGridLayout()
-        self.initialize_button = self._button("Initialize System", grid, 0, 0)
-        self.enter_working_button = self._button("Enter Working State", grid, 0, 1, 1, 2)
-        self.prep_button = self._button("Enter Prep Pose", grid, 1, 0)
-        self.over_pot_button = self._button("Go to Over Pot", grid, 1, 1)
-        self.stir_button = self._button("Start Stirring", grid, 1, 2)
-        self.stow_button = self._button("Stow", grid, 2, 0)
-        self.toggle_mode_button = self._button("Toggle AUTO/MANUAL Mode", grid, 2, 1, 1, 2)
-        self.dock_buttons = {
-            tool: self._button(f"Dock {TOOL_NAMES[tool]}", grid, 3, tool - 1)
-            for tool in (1, 2, 3)
-        }
-        self.undock_button = self._button("Undock", grid, 4, 0)
-        self.undock_button.setToolTip("Tool docking is not available in the limited hardware demo.")
-        self.teach_button = self._button("Enter Teaching", grid, 5, 0)
-        self.teach_button.setToolTip(
-            "From STOWED: switch to IMPEDANCE at home and drag the arm by hand. Joystick: Share."
-        )
-        self.record_button = self._button("Start Recording", grid, 5, 1)
-        self.record_button.setToolTip("While TEACHING: record joint angles, velocities and torques at 100 Hz. Joystick: L1.")
-        self.replay_button = self._button("Replay Latest", grid, 5, 2)
-        self.replay_button.setToolTip(
-            "From PREP_POSE (AUTO): replay the newest recording in POSITION_PID, then back to prep. "
-            "Joystick: Share."
-        )
-        self.shutdown_button = self._button("Shut Down", grid, 6, 0, 1, 3)
+        grid.setHorizontalSpacing(8)
+        grid.setVerticalSpacing(6)
+        self._group("Start and stop", grid, 0)
+        self.initialize_button = self._button("Initialize System", grid, 1, 0)
+        self.enter_working_button = self._button("Enter Working State", grid, 1, 1)
+        self.stow_button = self._button("Stow", grid, 1, 2)
+        self.shutdown_button = self._button("Shut Down", grid, 2, 0)
         self.shutdown_button.setToolTip(
             "Stop the whole stack (all tmux panes). From STOWED it stops at once; from READY at "
             "IDLE or PREP_POSE the arm is stowed first."
         )
+        self.toggle_mode_button = self._button("Toggle AUTO/MANUAL", grid, 2, 1, 1, 2)
+        self.toggle_mode_button.setToolTip("AUTO: preset motions from buttons and joystick; "
+                                           "MANUAL: continuous joystick control.")
+        self._group("Drag teaching", grid, 3)
+        self.teach_button = self._button("Enter Teaching", grid, 4, 0)
+        self.teach_button.setToolTip(
+            "From STOWED: switch to IMPEDANCE at home and drag the arm by hand. Joystick: Share."
+        )
+        self.record_button = self._button("Start Recording", grid, 4, 1)
+        self.record_button.setToolTip("While TEACHING: record joint angles, velocities and torques at 100 Hz. Joystick: L1.")
+        self.replay_button = self._button("Replay Latest", grid, 4, 2)
+        self.replay_button.setToolTip(
+            "From PREP_POSE (AUTO): replay the newest recording in POSITION_PID, then back to prep. "
+            "Any other recording: Trajectories tab. Joystick: Share."
+        )
+        self._group("Working poses", grid, 5)
+        self.prep_button = self._button("Enter Prep Pose", grid, 6, 0)
+        self.over_pot_button = self._button("Go to Over Pot", grid, 6, 1)
+        self.stir_button = self._button("Start Stirring", grid, 6, 2)
+        self._group("Tools", grid, 7)
+        self.dock_buttons = {
+            tool: self._button(f"Dock {TOOL_NAMES[tool]}", grid, 8, tool - 1)
+            for tool in (1, 2, 3)
+        }
+        self.undock_button = self._button("Undock", grid, 9, 0)
+        self.undock_button.setToolTip("Tool docking is not available in the limited hardware demo.")
+        for column in range(3):
+            grid.setColumnStretch(column, 1)
+        layout.addLayout(grid)
         self.result_label = QLabel("Ready for state requests")
         self.result_label.setWordWrap(True)
         self.result_label.setObjectName("Muted")
-        grid.addWidget(self.result_label, 4, 1, 1, 2)
-        layout.addLayout(grid)
+        layout.addWidget(self.result_label)
 
         self.init_dialog = InitCalibrationDialog(self)
         self.init_dialog.zero_button.clicked.connect(self._confirm_init)
@@ -279,6 +305,13 @@ class StateControlPanel(QFrame):
         self.shutdown_button.clicked.connect(self._shutdown)
         state_backend.subscribe_state(self.update_state)
         state_backend.subscribe_request_result(self._show_result)
+
+    @staticmethod
+    def _group(text: str, layout: QGridLayout, row: int) -> None:
+        label = QLabel(text)
+        label.setObjectName("Muted")
+        label.setContentsMargins(0, 6 if row else 0, 0, 0)
+        layout.addWidget(label, row, 0, 1, 3)
 
     @staticmethod
     def _button(
@@ -390,6 +423,73 @@ class StateControlPanel(QFrame):
     def _show_result(self, accepted: bool, reason: str) -> None:
         prefix = "Accepted" if accepted else "Rejected"
         self.result_label.setText(f"{prefix}: {reason}")
+
+
+class QuickActionBar(QWidget):
+    """The State Controls that are valid right now, as buttons beside the state strip,
+    so the usual steps (Initialize, Enter Teaching, Start Recording, ...) need no tab
+    switch. Each button clicks the matching State Controls button, so rules, dialogs
+    and confirmations stay in one place."""
+
+    ORDER = ("initialize_button", "enter_working_button", "teach_button", "record_button",
+             "prep_button", "replay_button", "over_pot_button", "stir_button", "stow_button")
+    MAX_SHOWN = 4
+
+    def __init__(self, controls: StateControlPanel, state_backend: StateBackend,
+                 parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.controls = controls
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(6)
+        self.hint = QLabel("Next:")
+        self.hint.setObjectName("Muted")
+        layout.addWidget(self.hint)
+        self.buttons: dict = {}
+        for key in self.ORDER:
+            button = QPushButton()
+            button.setFixedHeight(30)
+            button.clicked.connect(partial(self._click, key))
+            button.hide()
+            layout.addWidget(button)
+            self.buttons[key] = button
+        self.result_label = QLabel("")
+        self.result_label.setObjectName("Muted")
+        self.result_label.setMaximumWidth(260)
+        layout.addWidget(self.result_label)
+        state_backend.subscribe_state(self.update_state)
+        state_backend.subscribe_request_result(lambda _ok, _reason: self._mirror_result())
+
+    def update_state(self, _snapshot: SystemStateSnapshot | None = None) -> None:
+        shown = 0
+        for key in self.ORDER:
+            source = getattr(self.controls, key)
+            button = self.buttons[key]
+            visible = source.isEnabled() and shown < self.MAX_SHOWN
+            button.setText(source.text())
+            button.setToolTip(source.toolTip())
+            # the first valid action is the usual next step: give it the accent
+            primary = visible and shown == 0
+            if button.objectName() != ("Primary" if primary else ""):
+                button.setObjectName("Primary" if primary else "")
+                button.style().unpolish(button)
+                button.style().polish(button)
+            button.setVisible(visible)
+            shown += visible
+        self.hint.setVisible(shown > 0)
+
+    def shown(self) -> list:
+        return [b.text() for b in self.buttons.values() if not b.isHidden()]
+
+    def _click(self, key: str) -> None:
+        getattr(self.controls, key).click()
+        self._mirror_result()
+        self.update_state()
+
+    def _mirror_result(self) -> None:
+        text = self.controls.result_label.text()
+        self.result_label.setText(text)
+        self.result_label.setToolTip(text)
 
 
 class EmergencyStopPanel(QFrame):

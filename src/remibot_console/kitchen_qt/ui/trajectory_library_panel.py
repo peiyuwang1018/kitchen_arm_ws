@@ -12,7 +12,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtCore import QFileSystemWatcher, Qt, QTimer
+from PySide6.QtCore import QFileSystemWatcher, Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QDialog,
@@ -86,6 +86,8 @@ class InfoDialog(QDialog):
 
 
 class TrajectoryLibraryPanel(QWidget):
+    edit_requested = Signal(str)       # recording name, for the editor tab
+
     def __init__(self, state_backend: StateBackend | None = None,
                  directory: Path | None = None, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -99,6 +101,7 @@ class TrajectoryLibraryPanel(QWidget):
         self._was_recording = False
         self._recording_stopped_at: float | None = None
         self.ask_for_title = True          # tests switch the modal prompt off
+        self.editor_available = False
 
         layout = QHBoxLayout(self)
         splitter = QSplitter(Qt.Horizontal)
@@ -187,13 +190,23 @@ class TrajectoryLibraryPanel(QWidget):
         buttons = QHBoxLayout()
         self.edit_button = QPushButton("Title and Description…")
         self.edit_button.clicked.connect(self.edit_info)
+        self.open_editor_button = QPushButton("Edit Trajectory…")
+        self.open_editor_button.setToolTip("Open in the Trajectory Editor; saving there makes a new version.")
+        self.open_editor_button.clicked.connect(self._request_edit)
+        self.open_editor_button.setVisible(False)
         self.delete_button = QPushButton("Move to Trash…")
         self.delete_button.clicked.connect(self.delete_selected)
+        self.preview_button = QPushButton("Preview in RViz")
+        self.preview_button.setToolTip("Plays the replay once in RViz (MotionPlanning, Planned Path). "
+                                       "The arm does not move.")
+        self.preview_button.clicked.connect(self.preview_selected)
         self.replay_button = QPushButton("Replay")
         self.replay_button.clicked.connect(self.replay_selected)
         buttons.addWidget(self.edit_button)
+        buttons.addWidget(self.open_editor_button)
         buttons.addWidget(self.delete_button)
         buttons.addStretch(1)
+        buttons.addWidget(self.preview_button)
         buttons.addWidget(self.replay_button)
         layout.addLayout(buttons)
         self.result_label = QLabel("")
@@ -276,7 +289,9 @@ class TrajectoryLibraryPanel(QWidget):
         self.selected = rec
         self.title_label.setText(rec.label)
         self.description_label.setText(rec.description or "No description")
-        self.info["id"].setText(rec.name)
+        source = rec.meta.get("derived_from") if isinstance(rec.meta, dict) else None
+        edits = rec.meta.get("edits") if isinstance(rec.meta, dict) else None
+        self.info["id"].setText(rec.name + (f" (edited from {source}, {len(edits or [])} edits)" if source else ""))
         self.info["created"].setText(rec.created.replace("T", " ") or "-")
         self.info["length"].setText(f"{rec.duration:.1f} s, {len(rec.times)} samples"
                                     + (f" at {rec.rate_hz:g} Hz" if rec.rate_hz else ""))
@@ -316,8 +331,10 @@ class TrajectoryLibraryPanel(QWidget):
         entry = self.selected_entry()
         usable = entry is not None and not entry.error
         self.edit_button.setEnabled(usable)
+        self.open_editor_button.setEnabled(usable)
         self.delete_button.setEnabled(entry is not None)
         replayable = usable and self.replay_ok and self.state_backend is not None
+        self.preview_button.setEnabled(replayable)
         self.replay_button.setEnabled(replayable and self.can_replay())
         if replayable and not self.can_replay():
             self.replay_button.setToolTip("Replay starts from PREP_POSE in AUTO mode.")
@@ -341,6 +358,21 @@ class TrajectoryLibraryPanel(QWidget):
             self.edit_info(new=True)
 
     # --- actions -----------------------------------------------------------------
+
+    def set_editor_available(self, available: bool) -> None:
+        self.editor_available = available
+        self.open_editor_button.setVisible(available)
+
+    def select(self, name: str) -> None:
+        for row, entry in enumerate(self.entries):
+            if entry.name == name:
+                self.table.selectRow(row)
+                return
+
+    def _request_edit(self) -> None:
+        entry = self.selected_entry()
+        if entry is not None and not entry.error and self.editor_available:
+            self.edit_requested.emit(entry.name)
 
     def edit_info(self, new: bool = False) -> None:
         entry = self.selected_entry()
@@ -382,6 +414,20 @@ class TrajectoryLibraryPanel(QWidget):
         self._show_result(True, f"moved to {target.parent.name}/{target.name}")
         self.refresh()
         return True
+
+    def preview_selected(self) -> bool:
+        """Show the replay of the selected recording in RViz; the arm does not move."""
+        if self.selected is None or self.state_backend is None:
+            return False
+        try:
+            points = tr.replay_points(self.selected)
+        except tr.RecordingError as exc:
+            self._show_result(False, str(exc))
+            return False
+        ok, message = self.state_backend.preview_trajectory(
+            list(tr.JOINTS), [t for t, _ in points], [q for _, q in points])
+        self._show_result(ok, message)
+        return ok
 
     def replay_selected(self) -> None:
         entry = self.selected_entry()

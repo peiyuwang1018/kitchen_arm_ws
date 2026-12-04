@@ -37,7 +37,30 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--data-dir", type=Path, default=DEFAULT_DATA_DIR)
     parser.add_argument("--mjcf", type=Path, default=None, help="Optional MuJoCo MJCF model path")
+    parser.add_argument(
+        "--legacy-workbench",
+        action="store_true",
+        help="With --backend ros2_state or mock: keep the old Workbench controls that command "
+        "the arm directly (sliders, waypoints, homing, PID), bypassing the state manager",
+    )
+    parser.add_argument(
+        "--no-editor",
+        action="store_true",
+        help="Start without the Trajectory Editor tab (same as REMIBOT_EDITOR=0)",
+    )
     return parser
+
+
+def operator_mode(backend: str, legacy_workbench: bool) -> bool:
+    """Hardware (ros2_state) and the mock console that teaches it get the operator
+    layout; the sim profiles (ros2) keep the Workbench sliders for planning."""
+    return backend in ("ros2_state", "mock") and not legacy_workbench
+
+
+def editor_enabled(no_editor_flag: bool) -> bool:
+    if no_editor_flag:
+        return False
+    return os.environ.get("REMIBOT_EDITOR", "1").strip().lower() not in ("0", "false", "off", "no")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -65,6 +88,8 @@ def main(argv: list[str] | None = None) -> int:
         args.data_dir,
         mjcf_path,
         state_backend=state_backend,
+        editor=editor_enabled(args.no_editor),
+        operator_mode=operator_mode(args.backend, args.legacy_workbench),
     )
     window.show()
     return app.exec()

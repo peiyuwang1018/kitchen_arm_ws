@@ -207,6 +207,15 @@ QPushButton#Danger:disabled {
     border-color: #e8c0c0;
     color: #ffffff;
 }
+QPushButton#Primary {
+    background: #2f6fb3;
+    border-color: #285f9a;
+    color: #ffffff;
+    font-weight: 600;
+}
+QPushButton#Primary:hover {
+    background: #285f9a;
+}
 QComboBox, QLineEdit, QDoubleSpinBox, QSpinBox {
     background: #ffffff;
     border: 1px solid #c9ced6;

@@ -3,7 +3,7 @@ import unittest
 from PySide6.QtWidgets import QApplication
 
 from kitchen_qt.backend.base import StateBackend, SystemStateSnapshot
-from kitchen_qt.ui.system_state_panels import StateControlPanel, SystemStateHeader
+from kitchen_qt.ui.system_state_panels import QuickActionBar, StateControlPanel, SystemStateHeader
 
 
 class RecordingStateBackend(StateBackend):
@@ -13,6 +13,7 @@ class RecordingStateBackend(StateBackend):
         self.callbacks = []
         self.requests = []
         self.names = []
+        self.previews = []
 
     def set_state(
         self,
@@ -34,6 +35,10 @@ class RecordingStateBackend(StateBackend):
         self.requests.append(target_state)
         self.names.append(name)
         return True, f"requested {target_state}"
+
+    def preview_trajectory(self, joint_names, times, positions) -> tuple[bool, str]:
+        self.previews.append((list(joint_names), list(times), list(positions)))
+        return True, "preview sent"
 
     def request_estop(self) -> tuple[bool, str]:
         self.requests.append("ESTOP")
@@ -100,6 +105,32 @@ class StateControlPanelTest(unittest.TestCase):
         self.assert_click_requests(self.panel.replay_button, "REPLAYING")
         self.backend.set_state("READY", "PREP_POSE", mode="MANUAL")
         self.assert_click_blocked(self.panel.replay_button)
+
+    def test_quick_actions_follow_the_state_and_click_the_controls(self) -> None:
+        bar = QuickActionBar(self.panel, self.backend)
+        header = SystemStateHeader(self.backend)
+        header.set_quick_actions(bar)
+        try:
+            self.backend.set_state("WAITING_MANUAL_INIT")
+            self.assertEqual(bar.shown(), ["Initialize System"])
+            self.assertEqual(bar.buttons["initialize_button"].objectName(), "Primary")
+            self.backend.set_state("STOWED")
+            self.assertEqual(bar.shown(), ["Enter Working State", "Enter Teaching"])
+            self.backend.requests.clear()
+            bar.buttons["teach_button"].click()
+            self.assertEqual(self.backend.requests, ["TEACHING"])
+            self.assertIn("requested TEACHING", bar.result_label.text())
+            self.backend.set_state("TEACHING")
+            self.assertEqual(bar.shown(), ["Exit Teaching", "Start Recording"])
+            self.backend.set_state("TEACHING", teach_recording=True)
+            self.assertEqual(bar.shown(), ["Exit Teaching", "Stop Recording"])
+            self.backend.set_state("READY", "PREP_POSE")
+            self.assertEqual(bar.shown(), ["Replay Latest", "Go to Over Pot", "Stow"])
+            self.backend.set_state("READY", "PREP_POSE", mode="MANUAL")
+            self.assertEqual(bar.shown(), [])
+            self.assertTrue(bar.hint.isHidden())
+        finally:
+            header.close()
 
     def test_header_shows_internal_stir_phase(self) -> None:
         header = SystemStateHeader(self.backend)

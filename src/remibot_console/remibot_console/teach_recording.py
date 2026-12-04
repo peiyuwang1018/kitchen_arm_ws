@@ -271,10 +271,17 @@ def delete_recording(name: str, directory: Path = TEACH_DIR) -> Path:
     return target
 
 
+def replay_points(rec: Recording) -> list:
+    """The (t, q) points a replay through the state manager sends, every REPLAY_DT_SEC
+    (also what the RViz preview shows: its Planned Path display steps 0.05 s per point).
+    Raises RecordingError like plan_replay."""
+    return plan_replay(rec, REPLAY_LIMITS, REPLAY_MAX_SPEED, dt=REPLAY_DT_SEC)
+
+
 def check_replay(rec: Recording) -> tuple:
     """(ok, message, replay duration in s) for a replay through the state manager."""
     try:
-        plan = plan_replay(rec, REPLAY_LIMITS, REPLAY_MAX_SPEED, dt=REPLAY_DT_SEC)
+        plan = replay_points(rec)
     except RecordingError as exc:
         return False, str(exc), 0.0
     duration = plan[-1][0]

@@ -36,7 +36,7 @@ from PySide6.QtWidgets import (
 )
 
 from ..backend.base import ArmBackend, StateBackend
-from ..config import CONTROL_MODES, JOINT_LIMITS_RAD, JOINTS, SPEED_LEVELS, TOOLS, UI_HZ
+from ..config import CONTROL_MODES, JOINT_LIMITS_RAD, JOINTS, ROS_JOINT_NAMES, SPEED_LEVELS, TOOLS, UI_HZ, find_urdf
 from ..models import RobotState
 from ..storage import JsonStore
 from .history_panel import HistoryPanel
@@ -44,11 +44,13 @@ from .feedback_panel import FeedbackTorquePanel, verdict_style
 from .state_graph_panel import StateGraphPanel
 from .system_state_panels import (
     EmergencyStopPanel,
+    QuickActionBar,
     StateControlPanel,
     SystemStateHeader,
 )
 from .theme import LIGHT_STYLE_SHEET
 from .trajectory_library_panel import TrajectoryLibraryPanel
+from .widgets.arm_view import ArmView
 from .widgets.mujoco_viewport import MujocoViewport
 from .widgets.plot import MultiLinePlot
 
@@ -79,8 +81,18 @@ class MainWindow(QMainWindow):
         data_dir: Path,
         mjcf_path: str | None = None,
         state_backend: StateBackend | None = None,
+        editor: bool = True,
+        operator_mode: bool = False,
     ) -> None:
+        """operator_mode: the state manager is in charge (hardware). The console then
+        opens on System State, shows only the status that is live, and leaves out the
+        Workbench controls that command the arm directly (sliders, waypoints, homing,
+        tool, PID) - they bypass the state manager and most of them are not wired to
+        the hardware. --legacy-workbench brings them back."""
         super().__init__()
+        self.editor_requested = editor
+        self.operator_mode = operator_mode and state_backend is not None
+        self.arm_views: list = []
         self.state = state
         self.backend = backend
         self.state_backend = state_backend
@@ -105,6 +117,29 @@ class MainWindow(QMainWindow):
             start_state_backend = getattr(self.state_backend, "start", None)
             if callable(start_state_backend):
                 start_state_backend()
+
+    def _build_trajectory_editor(self):
+        """The editor tab, or None. A failure here must not take the console down:
+        recording, the library and replay work without it."""
+        try:
+            from .trajectory_editor_panel import TrajectoryEditorPanel
+            preview = getattr(self.state_backend, "preview_trajectory", None)
+            editor = TrajectoryEditorPanel(directory=self.trajectory_library.directory, preview=preview)
+        except Exception as exc:  # noqa: BLE001 - keep the console usable
+            self.state.log(f"Trajectory editor not available: {type(exc).__name__}: {exc}")
+            return None
+        self.tabs.addTab(editor, "Trajectory Editor")
+        self.trajectory_library.edit_requested.connect(self._edit_trajectory)
+        editor.saved.connect(self._trajectory_version_saved)
+        return editor
+
+    def _edit_trajectory(self, name: str) -> None:
+        if self.trajectory_editor is not None and self.trajectory_editor.open_recording(name):
+            self.tabs.setCurrentWidget(self.trajectory_editor)
+
+    def _trajectory_version_saved(self, name: str) -> None:
+        self.trajectory_library.refresh()
+        self.trajectory_library.select(name)
 
     def _apply_window_geometry(self) -> None:
         screen = QApplication.primaryScreen()
@@ -133,25 +168,50 @@ class MainWindow(QMainWindow):
     def _build(self) -> None:
         root = QWidget()
         layout = QVBoxLayout(root)
-        layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(10)
-        layout.addWidget(self._build_top_bar())
+        layout.setContentsMargins(10, 8, 10, 8)
+        layout.setSpacing(8)
+        # kept in the layout even when hidden: refresh() updates its pills
+        self.top_bar = self._build_top_bar()
+        layout.addWidget(self.top_bar)
         if self.state_backend is not None:
             self.system_state_header = SystemStateHeader(self.state_backend)
+        if self.operator_mode:
+            # one header: live status pills beside the title, no separate I/O bar
+            self.system_state_header.add_status_widgets(
+                [self.feedback_label, self.backend_label, self.motors_ready_label, self.joy_label])
+            self.top_bar.hide()
+        if self.state_backend is not None:
             layout.addWidget(self.system_state_header)
 
         self.tabs = QTabWidget()
-        self.tabs.addTab(self._workbench_tab(), "Workbench")
+        self.tabs.setDocumentMode(True)
+        workbench = self._workbench_tab()
         if self.state_backend is not None:
             self.system_state_page = self._system_state_tab()
-            self.tabs.addTab(self.system_state_page, "System State")
+            self.quick_actions = QuickActionBar(self.state_control_panel, self.state_backend)
+            self.system_state_header.set_quick_actions(self.quick_actions)
         self.trajectory_library = TrajectoryLibraryPanel(self.state_backend)
-        self.tabs.addTab(self.trajectory_library, "Trajectories")
-        self.tabs.addTab(self._tuning_tab(), "Motors and Tuning")
+        self.tuning_page = self._tuning_tab()
         self.history_panel = HistoryPanel(backend=self.backend)
-        self.tabs.addTab(self.history_panel, "History")
+        if self.operator_mode:
+            self.tabs.addTab(self.system_state_page, "System State")
+            self.tabs.addTab(self.trajectory_library, "Trajectories")
+            self.trajectory_editor = self._build_trajectory_editor() if self.editor_requested else None
+            self.tabs.addTab(workbench, "Joints and Scope")
+            self.tuning_page.setParent(self)      # not shown, but refresh() still updates it
+            self.tuning_page.hide()
+        else:
+            self.tabs.addTab(workbench, "Workbench")
+            if self.state_backend is not None:
+                self.tabs.addTab(self.system_state_page, "System State")
+            self.tabs.addTab(self.trajectory_library, "Trajectories")
+            self.trajectory_editor = self._build_trajectory_editor() if self.editor_requested else None
+            self.tabs.addTab(self.tuning_page, "Motors and Tuning")
+        self.trajectory_library.set_editor_available(self.trajectory_editor is not None)
+        # operator mode: say what it is, next to the teach recordings in Trajectories
+        self.tabs.addTab(self.history_panel, "Data Recorder" if self.operator_mode else "History")
         self.tabs.addTab(self._logs_tab(), "Logs")
-        if self.state_backend is not None and self.backend.name == "mock":
+        if self.state_backend is not None and (self.operator_mode or self.backend.name == "mock"):
             self.tabs.setCurrentWidget(self.system_state_page)
         layout.addWidget(self.tabs, 1)
         if self.state_backend is not None:
@@ -182,7 +242,19 @@ class MainWindow(QMainWindow):
         splitter.addWidget(left_scroll)
 
         self.state_graph_panel = StateGraphPanel(self.state_backend)
-        splitter.addWidget(self.state_graph_panel)
+        if self.operator_mode:
+            right = QSplitter(Qt.Vertical)
+            arm_frame, arm_layout = self._panel("Arm (live)")
+            self.state_arm_view = self._arm_view()
+            arm_layout.addWidget(self.state_arm_view, 1)
+            right.addWidget(arm_frame)
+            right.addWidget(self.state_graph_panel)
+            right.setStretchFactor(0, 3)
+            right.setStretchFactor(1, 2)
+            right.setSizes([520, 340])
+            splitter.addWidget(right)
+        else:
+            splitter.addWidget(self.state_graph_panel)
         splitter.setStretchFactor(0, 2)
         splitter.setStretchFactor(1, 3)
         splitter.setSizes([600, 1000])
@@ -296,21 +368,35 @@ class MainWindow(QMainWindow):
     def _short_contact(self, value: str) -> str:
         return {"No Contact": "Free"}.get(value, value)
 
+    def _section(self, builder, layout: QVBoxLayout, visible: bool = True) -> QWidget:
+        """Build a group of controls into its own widget, so it can be left out."""
+        box = QWidget()
+        inner = QVBoxLayout(box)
+        inner.setContentsMargins(0, 0, 0, 0)
+        inner.setSpacing(10)
+        builder(inner)
+        box.setVisible(visible)
+        layout.addWidget(box)
+        return box
+
     def _workbench_tab(self) -> QWidget:
         page = QWidget()
         layout = QHBoxLayout(page)
+        direct = not self.operator_mode       # controls that command the arm directly
 
         left, left_layout = self._panel()
         left.setMinimumWidth(0)
-        self._build_joint_command_panel(left_layout)
+        self._section(self._build_joint_command_panel, left_layout, direct)
         self._build_joint_telemetry_panel(left_layout)
-        self._build_manual_operation_panel(left_layout)
+        self._section(self._build_manual_operation_panel, left_layout, direct)
+        left_layout.addStretch(1)
         left_scroll = self._scroll_column(left, 400)
 
         center, center_layout = self._panel("Scope And Visualization")
         center.setMinimumWidth(340)
         center.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         self._build_scope_visualization_panel(center_layout)
+        center_scroll = self._scroll_column(center, 340)
 
         right, right_layout = self._panel("Workflow")
         right.setMinimumWidth(0)
@@ -320,12 +406,13 @@ class MainWindow(QMainWindow):
         right_layout.addSpacing(8)
         self._build_tool_summary_panel(right_layout)
         right_scroll = self._scroll_column(right, 400)
+        right_scroll.setVisible(direct)
 
         layout.addWidget(left_scroll)
-        layout.addWidget(center)
+        layout.addWidget(center_scroll)
         layout.addWidget(right_scroll)
         layout.setStretch(0, 2)
-        layout.setStretch(1, 3)
+        layout.setStretch(1, 3 if direct else 5)
         layout.setStretch(2, 2)
         return page
 
@@ -350,10 +437,17 @@ class MainWindow(QMainWindow):
 
     def _build_scope_visualization_panel(self, layout: QVBoxLayout) -> None:
         self.signal_plot = MultiLinePlot()
-        self.signal_plot.setMinimumHeight(280)
+        self.signal_plot.setMinimumHeight(180)
         self.signal_plot.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         layout.addWidget(self.signal_plot, 1)
-        mode_row = QHBoxLayout()
+        if self.operator_mode:
+            # the live arm from the measured angles; the MuJoCo modes below simulate
+            # their own arm and need an MJCF, so they stay in the legacy layout only
+            self.scope_arm_view = self._arm_view()
+            layout.addWidget(self.scope_arm_view, 2)
+        mode_box = QWidget()
+        mode_row = QHBoxLayout(mode_box)
+        mode_row.setContentsMargins(0, 0, 0, 0)
         mode_row.addWidget(QLabel("View"))
         self.visualization_mode = QComboBox()
         self.visualization_mode.addItems(
@@ -368,13 +462,22 @@ class MainWindow(QMainWindow):
         self.visualization_mode.currentTextChanged.connect(self._set_visualization_mode)
         mode_row.addWidget(self.visualization_mode)
         mode_row.addStretch(1)
-        layout.addLayout(mode_row)
+        layout.addWidget(mode_box)
         self.sim_controller_status = QLabel("")
         self.sim_controller_status.setObjectName("Pill")
         layout.addWidget(self.sim_controller_status)
         self.visualization_frame = MujocoViewport(self.mjcf_path)
         layout.addWidget(self.visualization_frame, 0)
+        if self.operator_mode:
+            for widget in (mode_box, self.sim_controller_status, self.visualization_frame):
+                widget.hide()
+            self.visualization_mode.setCurrentText("2D Fallback")   # stops the MuJoCo timer
         self._set_visualization_mode(self.visualization_mode.currentText())
+
+    def _arm_view(self) -> ArmView:
+        view = ArmView(find_urdf(None, self.data_dir), [ROS_JOINT_NAMES[j] for j in JOINTS])
+        self.arm_views.append(view)
+        return view
 
     def _build_manual_operation_panel(self, layout: QVBoxLayout) -> None:
         layout.addWidget(self._subhead("Control Source"))
@@ -864,6 +967,12 @@ class MainWindow(QMainWindow):
 
         if hasattr(self, "visualization_frame") and hasattr(self.visualization_frame, "set_joint_states"):
             self.visualization_frame.set_joint_states(snap["joints"])
+        if self.arm_views:
+            positions = {ROS_JOINT_NAMES[j]: snap["joints"][j].position for j in JOINTS}
+            status = self.feedback_label.text() if hasattr(self, "feedback_panel") else ""
+            for view in self.arm_views:
+                view.set_positions(positions)
+                view.set_status(status)
 
         pose = snap["pose"]
         self.pose_label.setText(

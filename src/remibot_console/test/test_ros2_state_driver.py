@@ -22,6 +22,31 @@ class RecordingPublisher:
         self.messages.append(message)
 
 
+class _Fake:
+    def __init__(self, **kw) -> None:
+        self.__dict__.update(kw)
+
+
+class FakeDuration(_Fake):
+    pass
+
+
+class FakePoint(_Fake):
+    pass
+
+
+class FakeRobotTrajectory:
+    def __init__(self) -> None:
+        self.joint_trajectory = _Fake(header=_Fake(frame_id=""), joint_names=[], points=[])
+
+
+class FakeDisplayTrajectory:
+    def __init__(self) -> None:
+        self.model_id = ""
+        self.trajectory = []
+        self.trajectory_start = _Fake(joint_state=_Fake(name=[], position=[]))
+
+
 class TransitionRequestTrackerTest(unittest.TestCase):
     def test_request_id_matches_once_and_timeout_removes_pending(self):
         ids = iter(("first-id", "second-id"))
@@ -101,6 +126,31 @@ class Ros2StateDriverTest(unittest.TestCase):
         self.assertEqual(payload["name"], "teach_20261203_163029")
         self.driver.request_transition("PREP_POSE")
         self.assertNotIn("name", json.loads(self.publisher.messages[-1].data))
+
+    def test_preview_publishes_a_display_trajectory(self):
+        ok, reason = self.driver.preview_trajectory(["j1"], [0.0, 0.05], [(0.1,), (0.2,)])
+        self.assertFalse(ok)
+        self.assertIn("not started", reason)
+        preview = RecordingPublisher()
+        self.driver.preview_pub = preview
+        self.driver._preview_msgs = (FakeDisplayTrajectory, FakeRobotTrajectory, FakePoint, FakeDuration)
+        names = ["joint1", "joint2"]
+        times = [0.0, 0.05, 1.5]
+        positions = [(0.0, 0.5), (0.01, 0.5), (0.3, 0.6)]
+        ok, reason = self.driver.preview_trajectory(names, times, positions)
+        self.assertTrue(ok, reason)
+        self.assertIn("1.5 s", reason)
+        message = preview.messages[-1]
+        self.assertEqual(message.model_id, "kitchen_arm")
+        joint_trajectory = message.trajectory[0].joint_trajectory
+        self.assertEqual(joint_trajectory.joint_names, names)
+        self.assertEqual(joint_trajectory.header.frame_id, "base_link")
+        self.assertEqual(len(joint_trajectory.points), 3)
+        last = joint_trajectory.points[-1]
+        self.assertEqual((last.time_from_start.sec, last.time_from_start.nanosec), (1, 500_000_000))
+        self.assertEqual(last.positions, [0.3, 0.6])
+        self.assertEqual(message.trajectory_start.joint_state.position, [0.0, 0.5])
+        self.assertFalse(self.driver.preview_trajectory(names, [0.0], [(0.0, 0.5)])[0])
 
     def test_missing_result_times_out_and_user_can_retry(self):
         self.driver.request_transition("PREP_POSE")
