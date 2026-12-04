@@ -42,7 +42,7 @@ summary: 从 STOWED 进入示教，在重力和摩擦补偿下用手拖动机械
 | 步骤 | GUI（State Controls） | 手柄 |
 | --- | --- | --- |
 | 从 STOWED、AUTO 开始 | **Enter Teaching** | **Share** |
-| 等待：在 home 切到 IMPEDANCE，然后 home → prep → J1 转到 1.867 → 示教姿态 | 状态 `TEACH_ENTERING` | |
+| 等待：在 home 切到 IMPEDANCE，然后 home → prep，在 prep 开始示教（12 月 4 日起；之前还会把 J1 转到 1.867） | 状态 `TEACH_ENTERING` | |
 | 用手拖动 J1–J4（J5 固定） | 状态 `TEACHING` | |
 | 录制 | **Start Recording** / **Stop Recording** | **L1** 切换 |
 | 退出：回 prep、回 home、切回 POSITION_PID | **Exit Teaching** | **Share** |

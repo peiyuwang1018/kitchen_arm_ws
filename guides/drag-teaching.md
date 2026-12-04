@@ -42,7 +42,7 @@ Implemented on `feat/impedance-control` (commit `ebaf2d1`), offline tests and si
 | Step | GUI (State Controls) | Joystick |
 | --- | --- | --- |
 | Start from STOWED, AUTO | **Enter Teaching** | **Share** |
-| Wait: IMPEDANCE at home, then home → prep → J1 to 1.867 → teach pose | state `TEACH_ENTERING` | |
+| Wait: IMPEDANCE at home, then home → prep, where teaching starts (since 4 Dec; before, J1 also turned to 1.867) | state `TEACH_ENTERING` | |
 | Drag J1–J4 by hand (J5 held) | state `TEACHING` | |
 | Record | **Start Recording** / **Stop Recording** | **L1** toggles |
 | Leave: back to prep, home, POSITION_PID | **Exit Teaching** | **Share** |
