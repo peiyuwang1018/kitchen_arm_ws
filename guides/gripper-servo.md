@@ -86,3 +86,30 @@ The planned gripper node runs on the Ubuntu 22.04 PC and owns the Uno’s USB se
 | No serial port on Ubuntu | Compare `lsusb` and `ls -l /dev/serial/by-id/` before and after plugging in the Uno. Some clones expose only `/dev/ttyUSB*` or `/dev/ttyACM*`. Check the data cable and device permissions. |
 | Upload fails or no reply | Close the ROS node or serial monitor holding the port. Reopen the port, send `STATUS`, and check baud rate and line ending. |
 | Replies arrive but the shaft stays still | Check that the reported pulse changes. With power off, verify SIG/D9 and common ground. Check voltage at the servo supply. Repeat unloaded to isolate a jammed linkage. |
+
+## 6. Mechanical design (4 Dec 2026)
+{: #cad}
+
+Peiyu finished about 95 % of the gripper CAD on 4 Dec. The design follows the plan above: one positional servo in the central housing drives both fingers through a crank and two short connecting rods (the round parts between the fingers in the close-ups are the rod ends), and the fingers ride on two parallel linear guides. The fingers are ribbed printed shells with pads on the gripping faces (amber in the renders).
+
+<figure class="report-figure">
+<a href="{{ '/assets/gripper-cad-2026-12-04-arm.png' | relative_url }}"><img src="{{ '/assets/gripper-cad-2026-12-04-arm.png' | relative_url }}" width="1097" height="812" style="height:auto" alt="Render of the five-axis arm with the gripper mounted at the wrist: base, shoulder, upper arm with belt drive, wrist actuator and the two-finger gripper pointing to the left."></a>
+<figcaption>The gripper on the arm (CAD, 4 Dec).</figcaption>
+</figure>
+
+<figure class="report-figure">
+<a href="{{ '/assets/gripper-cad-2026-12-04-front.png' | relative_url }}"><img src="{{ '/assets/gripper-cad-2026-12-04-front.png' | relative_url }}" width="771" height="644" style="height:auto" alt="Close-up render of the gripper from the wrist side: the central housing with the servo on top and the round wrist interface, two fingers on carriages running along two parallel linear guide rails."></a>
+<figcaption>Gripper from the wrist side: central housing, servo and the two guide rails.</figcaption>
+</figure>
+
+<figure class="report-figure">
+<a href="{{ '/assets/gripper-cad-2026-12-04-side.png' | relative_url }}"><img src="{{ '/assets/gripper-cad-2026-12-04-side.png' | relative_url }}" width="630" height="494" style="height:auto" alt="Close-up render of the two fingers from the front: ribbed black finger structures with amber pads, mounted on carriages of the two linear guides."></a>
+<figcaption>The two fingers with their pads.</figcaption>
+</figure>
+
+| Item | Status |
+| --- | --- |
+| Overall CAD | about 95 % (4 Dec) |
+| Remaining 5 % | pin joints of the short connecting rods: shoulder screws, washers or thrust needle bearings |
+| Printing | after the design is frozen (board item *Print gripper components*) |
+| Bench test | sections 1–4 of this page once the parts are printed |

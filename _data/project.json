@@ -112,10 +112,10 @@
       "depends": [],
       "dates": null,
       "branch": null,
-      "status": "planned",
+      "status": "active",
       "detail": [
-        "Size a positional servo and crank–slider for two parallel fingers. Check flange, travel and cable routing, then measure gap against pulse width on the Uno bench.",
-        "为双指平行夹爪选择位置舵机，设计摇臂曲柄滑块。核对法兰、行程和走线，在 Uno 台架测量脉宽与指距。"
+        "Size a positional servo and crank–slider for two parallel fingers. Check flange, travel and cable routing, then measure gap against pulse width on the Uno bench. 4 Dec: CAD about 95 % complete.",
+        "为双指平行夹爪选择位置舵机，设计摇臂曲柄滑块。核对法兰、行程和走线，在 Uno 台架测量脉宽与指距。12 月 4 日：CAD 完成约 95%。"
       ]
     },
     {
@@ -667,6 +667,29 @@
     }
   ],
   "log": [
+    {
+      "date": "2026-12-04",
+      "title": [
+        "Gripper CAD about 95 % complete",
+        "夹爪 CAD 完成约 95%"
+      ],
+      "note": [
+        "Peiyu finished about 95 % of the gripper design: one positional servo in the central housing drives both fingers through a crank and two short connecting rods, the fingers run on two parallel linear guides, and the printed fingers carry pads on the gripping faces. Remaining: the pin joints of the short rods (shoulder screws, washers or thrust needle bearings). Renders of the gripper alone and on the arm are on the gripper page. Next: finish the pin joints, freeze the design, then print and bench-test.",
+        "Peiyu 完成了夹爪设计的约 95%：中间壳体里的一个位置舵机通过曲柄和两根短连杆同时驱动两个手指，手指在两条平行直线导轨上滑动，打印的手指在夹持面上装有垫片。剩余：短连杆铰接处的轴系（塞打螺丝、垫片或推力滚针轴承）。夹爪单独和装在机械臂上的渲染图放在夹爪页面。下一步：完成铰接轴系、定型，然后打印并做台架测试。"
+      ],
+      "branch": null,
+      "url": null,
+      "reports": [
+        {
+          "page": "gripper-servo",
+          "anchor": "cad",
+          "label": [
+            "Gripper, mechanical design",
+            "夹爪机械设计"
+          ]
+        }
+      ]
+    },
     {
       "date": "2026-12-04",
       "title": [

@@ -86,3 +86,30 @@ permalink: /guides/gripper-servo_CN/
 | Ubuntu 找不到串口 | 插拔 Uno，对照 `lsusb` 与 `ls -l /dev/serial/by-id/`。部分兼容板只有 `/dev/ttyUSB*` 或 `/dev/ttyACM*`，检查数据线和设备权限。 |
 | 上传失败或收不到回执 | 关闭占用同一端口的 ROS 节点或串口监视器。重新打开端口后发 `STATUS`，核对波特率和行结束符。 |
 | 有回执，舵机不动 | 先看回执脉宽是否变化。断电核对 SIG/D9 与共地，检查舵机电源端的电压。可以卸下连杆复测，区分电气故障和机构卡滞。 |
+
+## 6. 机械设计（2026-12-04）
+{: #cad}
+
+Peiyu 在 12 月 4 日完成了夹爪 CAD 的约 95%。设计沿用上文的方案：中间壳体里的一个位置舵机通过曲柄和两根短连杆同时驱动两个手指（近景图中两指之间的圆形零件是连杆的端部），手指在两条平行的直线导轨上滑动。手指是带加强筋的打印外壳，夹持面上有垫片（渲染图中为琥珀色）。
+
+<figure class="report-figure">
+<a href="{{ '/assets/gripper-cad-2026-12-04-arm.png' | relative_url }}"><img src="{{ '/assets/gripper-cad-2026-12-04-arm.png' | relative_url }}" width="1097" height="812" style="height:auto" alt="五轴机械臂装上夹爪的渲染图：底座、肩部、带同步带传动的大臂、腕部执行器，以及朝左的双指夹爪。"></a>
+<figcaption>装在机械臂上的夹爪（CAD，12 月 4 日）。</figcaption>
+</figure>
+
+<figure class="report-figure">
+<a href="{{ '/assets/gripper-cad-2026-12-04-front.png' | relative_url }}"><img src="{{ '/assets/gripper-cad-2026-12-04-front.png' | relative_url }}" width="771" height="644" style="height:auto" alt="从腕部一侧看夹爪的近景渲染：中间壳体顶部是舵机，前面是圆形的腕部接口，两个手指装在滑块上，沿两条平行直线导轨运动。"></a>
+<figcaption>从腕部一侧看：中间壳体、舵机和两条导轨。</figcaption>
+</figure>
+
+<figure class="report-figure">
+<a href="{{ '/assets/gripper-cad-2026-12-04-side.png' | relative_url }}"><img src="{{ '/assets/gripper-cad-2026-12-04-side.png' | relative_url }}" width="630" height="494" style="height:auto" alt="从前方看两个手指的近景渲染：黑色带加强筋的手指结构和琥珀色垫片，装在两条直线导轨的滑块上。"></a>
+<figcaption>两个手指及夹持垫片。</figcaption>
+</figure>
+
+| 项目 | 状态 |
+| --- | --- |
+| 整体 CAD | 约 95%（12 月 4 日） |
+| 剩余 5% | 短连杆铰接处的轴系：塞打螺丝、垫片或推力滚针轴承 |
+| 打印 | 设计定型后（看板项 *打印夹爪零件*） |
+| 台架测试 | 零件打印后按本页第 1–4 节进行 |
