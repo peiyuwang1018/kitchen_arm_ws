@@ -12,10 +12,10 @@ permalink: /guides/ss26-control_CN/
 ---
 
 <ul class="chapter-map">
-<li><strong>来源</strong>课程报告 6.2 与 7.1 节（第 37–54 页）；终期汇报 3.2.1 节与技术挑战部分。<a href="../semester-one_CN/">阅读图文版报告</a></li>
-<li><strong>仓库状态</strong>Ubuntu 22.04 上的 ROS 2 Humble，SS 2026 结束时的 <code>kitchen_arm_ws</code>（现名 <code>remibot</code>）</li>
-<li><strong>负责人</strong>Peiyu Wang（控制软件、操作控制台、上机调试）</li>
-<li><strong>现在</strong>之后的变化见<a href="#then-and-now">第 8 节</a>；当前架构见<a href="../control-architecture_CN/">控制架构</a>。</li>
+<li class="cm-source"><strong>来源</strong>课程报告 6.2 与 7.1 节（第 37–54 页）；终期汇报 3.2.1 节与技术挑战部分。<a href="../semester-one_CN/">阅读图文版报告</a></li>
+<li class="cm-code"><strong>仓库状态</strong>Ubuntu 22.04 上的 ROS 2 Humble，SS 2026 结束时的 <code>kitchen_arm_ws</code>（现名 <code>remibot</code>）</li>
+<li class="cm-owner"><strong>负责人</strong>Peiyu Wang（控制软件、操作控制台、上机调试）</li>
+<li class="cm-today"><strong>现在</strong>之后的变化见<a href="#then-and-now">第 8 节</a>；当前架构见<a href="../control-architecture_CN/">控制架构</a>。</li>
 </ul>
 
 课程演示中，操作员在手柄的自动模式下启动搅拌。机械臂先移到空锅上方，再沿圆形轨迹运动。下面两段录像分别是规划画面和台架实录。

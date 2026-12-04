@@ -13,10 +13,10 @@ permalink: /guides/impedance-control/
 ---
 
 <ul class="chapter-map">
-<li><strong>Prerequisites</strong><a href="../gravity-friction/">Gravity and friction compensation</a>; a second-order system (natural frequency, damping ratio).</li>
-<li><strong>You will learn</strong>Impedance and admittance, the closed-loop behaviour of a joint-space impedance controller, passivity, and how Remibot implements it.</li>
-<li><strong>Code</strong><code>scripts/impedance_test.py</code>, <code>teach_controller.py</code>, <code>impedance_test.yaml</code></li>
-<li><strong>Related</strong><a href="../mab-control-modes/">Actuator control modes</a> · <a href="../drag-teaching/">Drag teaching in the console</a></li>
+<li class="cm-pre"><strong>Prerequisites</strong><a href="../gravity-friction/">Gravity and friction compensation</a>; a second-order system (natural frequency, damping ratio).</li>
+<li class="cm-learn"><strong>You will learn</strong>Impedance and admittance, the closed-loop behaviour of a joint-space impedance controller, passivity, and how Remibot implements it.</li>
+<li class="cm-code"><strong>Code</strong><code>scripts/impedance_test.py</code>, <code>teach_controller.py</code>, <code>impedance_test.yaml</code></li>
+<li class="cm-next"><strong>Related</strong><a href="../mab-control-modes/">Actuator control modes</a> · <a href="../drag-teaching/">Drag teaching in the console</a></li>
 </ul>
 
 A position controller is built to make the error zero whatever happens. Push on a joint in `POSITION_PID` and the drive raises its torque until the joint is back, up to its current limit. That is the right behaviour for tracking a trajectory in free space and the wrong one for contact: a stiff arm that touches a table, a pot or a person generates whatever force it takes to reach a target that is slightly too far.

@@ -13,10 +13,10 @@ permalink: /guides/motion-planning/
 ---
 
 <ul class="chapter-map">
-<li><strong>Prerequisites</strong><a href="../inverse-kinematics/">Inverse kinematics</a>; basic graph search.</li>
-<li><strong>You will learn</strong>Configuration space, RRT-Connect and its relatives, CHOMP and Pilz, how constraints and Cartesian paths work, what time parameterisation does, and how to read MoveIt failures.</li>
-<li><strong>Code</strong><code>kitchen_arm_moveit_config/</code>, <code>system_state_manager.py</code>, <code>joy_arm_control.py</code>, <code>trajectory_bridge.py</code></li>
-<li><strong>Next chapter</strong><a href="../gravity-friction/">Gravity and friction compensation</a>: from where the arm goes to what holds it there</li>
+<li class="cm-pre"><strong>Prerequisites</strong><a href="../inverse-kinematics/">Inverse kinematics</a>; basic graph search.</li>
+<li class="cm-learn"><strong>You will learn</strong>Configuration space, RRT-Connect and its relatives, CHOMP and Pilz, how constraints and Cartesian paths work, what time parameterisation does, and how to read MoveIt failures.</li>
+<li class="cm-code"><strong>Code</strong><code>kitchen_arm_moveit_config/</code>, <code>system_state_manager.py</code>, <code>joy_arm_control.py</code>, <code>trajectory_bridge.py</code></li>
+<li class="cm-next"><strong>Next chapter</strong><a href="../gravity-friction/">Gravity and friction compensation</a>: from where the arm goes to what holds it there</li>
 </ul>
 
 IK answers "which joint angles put the tool there". It says nothing about how to get there. Interpolating the joint angles in a straight line from start to goal is the simplest answer and often a bad one: the line can pass through the table, through the pot or through the robot itself. Motion planning finds a path that does not, and time parameterisation turns that path into a trajectory the controllers can follow.

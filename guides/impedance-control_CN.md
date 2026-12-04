@@ -13,10 +13,10 @@ permalink: /guides/impedance-control_CN/
 ---
 
 <ul class="chapter-map">
-<li><strong>预备知识</strong><a href="../gravity-friction_CN/">重力与摩擦补偿</a>；二阶系统（固有频率、阻尼比）。</li>
-<li><strong>本章内容</strong>阻抗与导纳、关节空间阻抗控制的闭环特性、无源性，以及 Remibot 上的实现。</li>
-<li><strong>相关代码</strong><code>scripts/impedance_test.py</code>、<code>teach_controller.py</code>、<code>impedance_test.yaml</code></li>
-<li><strong>相关页面</strong><a href="../mab-control-modes_CN/">执行器控制模式</a> · <a href="../drag-teaching_CN/">控制台中的拖动示教</a></li>
+<li class="cm-pre"><strong>预备知识</strong><a href="../gravity-friction_CN/">重力与摩擦补偿</a>；二阶系统（固有频率、阻尼比）。</li>
+<li class="cm-learn"><strong>本章内容</strong>阻抗与导纳、关节空间阻抗控制的闭环特性、无源性，以及 Remibot 上的实现。</li>
+<li class="cm-code"><strong>相关代码</strong><code>scripts/impedance_test.py</code>、<code>teach_controller.py</code>、<code>impedance_test.yaml</code></li>
+<li class="cm-next"><strong>相关页面</strong><a href="../mab-control-modes_CN/">执行器控制模式</a> · <a href="../drag-teaching_CN/">控制台中的拖动示教</a></li>
 </ul>
 
 位置控制器的设计目标是：无论发生什么，都把误差压到零。在 `POSITION_PID` 下推一个关节，驱动器会不断加大力矩直到关节回位，上限是它的电流限制。在自由空间跟踪轨迹时这是对的，在接触时就不对了：一个刚性的机械臂碰到桌子、锅或者人，为了到达一个稍微"过头"的目标，会产生任意大的力。

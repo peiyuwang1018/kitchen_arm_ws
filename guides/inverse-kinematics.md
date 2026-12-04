@@ -12,10 +12,10 @@ permalink: /guides/inverse-kinematics/
 ---
 
 <ul class="chapter-map">
-<li><strong>Prerequisites</strong>Homogeneous transforms, the cross product, a little linear algebra (least squares, SVD). This is the first chapter of the series.</li>
-<li><strong>You will learn</strong>Why IK can have zero, one or several solutions, how to solve Remibot's IK in closed form, how numerical solvers work and fail, and what pick_ik does.</li>
-<li><strong>Code</strong><code>kinematics.yaml</code>, <code>joy_arm_control.py</code>, an analytical solver in this chapter</li>
-<li><strong>Next chapter</strong><a href="../motion-planning/">Motion planning in MoveIt</a></li>
+<li class="cm-pre"><strong>Prerequisites</strong>Homogeneous transforms, the cross product, a little linear algebra (least squares, SVD). This is the first chapter of the series.</li>
+<li class="cm-learn"><strong>You will learn</strong>Why IK can have zero, one or several solutions, how to solve Remibot's IK in closed form, how numerical solvers work and fail, and what pick_ik does.</li>
+<li class="cm-code"><strong>Code</strong><code>kinematics.yaml</code>, <code>joy_arm_control.py</code>, an analytical solver in this chapter</li>
+<li class="cm-next"><strong>Next chapter</strong><a href="../motion-planning/">Motion planning in MoveIt</a></li>
 </ul>
 
 Every task is specified where the tool is: above the pot, at the screw, 5 cm to the left. Every motor is commanded in joint angles. Inverse kinematics (IK) is the translation between the two, and most "the arm cannot get there" errors in a robot stack are IK errors: either there is no solution, or the solver did not find the one that exists.

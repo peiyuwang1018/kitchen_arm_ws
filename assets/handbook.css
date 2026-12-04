@@ -181,6 +181,18 @@ code, kbd { font-family: var(--mono); }
 .prose .chapter-map { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; margin: 1rem 0 1.6rem; padding: 0; list-style: none; }
 .prose .chapter-map li { margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; font-size: 13.5px; line-height: 1.45; background: #fff; }
 .prose .chapter-map li strong { display: block; color: var(--ink); font-size: 12px; letter-spacing: .04em; text-transform: uppercase; margin-bottom: 2px; }
+/* Chapter map: one colour per kind of entry (what to know first, what the page
+   covers, where the code is, where to go next; on archive pages source, owner, today). */
+.prose .chapter-map li { --cm:#5b6675; --cm-bg:#f6f7f9; background:var(--cm-bg); border-color:color-mix(in srgb, var(--cm) 22%, #fff); border-top:3px solid var(--cm); }
+.prose .chapter-map li strong { color:var(--cm); }
+.prose .chapter-map li.cm-pre { --cm:#b7791f; --cm-bg:#fff8ec; }
+.prose .chapter-map li.cm-learn { --cm:#2f6fb3; --cm-bg:#f0f6fd; }
+.prose .chapter-map li.cm-code { --cm:#5b6675; --cm-bg:#f4f5f7; }
+.prose .chapter-map li.cm-next { --cm:#2f855a; --cm-bg:#eff8f2; }
+.prose .chapter-map li.cm-source { --cm:#6b5bb3; --cm-bg:#f4f2fb; }
+.prose .chapter-map li.cm-owner { --cm:#b4537a; --cm-bg:#fcf1f5; }
+.prose .chapter-map li.cm-today { --cm:#1f8a8a; --cm-bg:#eef8f8; }
+.prose .chapter-map li code { background:#ffffffb3; }
 @media print { .prose .key-eq { background: none; } }
 .prose .tfig.narrow img { max-width: 640px; margin: 0 auto; }
 .prose .tfig.narrow figcaption { max-width: 640px; margin-left: auto; margin-right: auto; }

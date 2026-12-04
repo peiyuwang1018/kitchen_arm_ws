@@ -13,10 +13,10 @@ permalink: /guides/gravity-friction/
 ---
 
 <ul class="chapter-map">
-<li><strong>Prerequisites</strong><a href="../inverse-kinematics/">Inverse kinematics</a> (forward kinematics and the Jacobian); reading a URDF.</li>
-<li><strong>You will learn</strong>The static part of the equation of motion, gravity as a potential-energy gradient, friction models and how to identify them.</li>
-<li><strong>Code</strong><code>scripts/gravity_model.py</code>, <code>friction_sweep_test.py</code>, <code>impedance_test.py</code>, <code>teach_controller.py</code></li>
-<li><strong>Next chapter</strong><a href="../impedance-control/">Impedance control on MAB drives</a></li>
+<li class="cm-pre"><strong>Prerequisites</strong><a href="../inverse-kinematics/">Inverse kinematics</a> (forward kinematics and the Jacobian); reading a URDF.</li>
+<li class="cm-learn"><strong>You will learn</strong>The static part of the equation of motion, gravity as a potential-energy gradient, friction models and how to identify them.</li>
+<li class="cm-code"><strong>Code</strong><code>scripts/gravity_model.py</code>, <code>friction_sweep_test.py</code>, <code>impedance_test.py</code>, <code>teach_controller.py</code></li>
+<li class="cm-next"><strong>Next chapter</strong><a href="../impedance-control/">Impedance control on MAB drives</a></li>
 </ul>
 
 A motor that holds an arm still is not idle. It supplies a torque at every joint that exactly cancels what gravity does to the links behind that joint, plus whatever friction is needed to keep the gearbox from slipping. In position mode the drive finds that torque by itself: the position error grows until the integral and proportional terms produce enough current. Compensation means computing the torque from a model and sending it in advance, so the feedback loop only has to correct what the model got wrong. That is what lets a joint become soft (low stiffness) without sagging, and it is the basis of drag teaching.

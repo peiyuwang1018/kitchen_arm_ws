@@ -13,10 +13,10 @@ permalink: /guides/motion-planning_CN/
 ---
 
 <ul class="chapter-map">
-<li><strong>预备知识</strong><a href="../inverse-kinematics_CN/">逆运动学</a>；基本的图搜索。</li>
-<li><strong>本章内容</strong>构型空间、RRT-Connect 及其同类、CHOMP 与 Pilz、约束和笛卡尔路径的原理、时间参数化，以及怎样读懂 MoveIt 的失败信息。</li>
-<li><strong>相关代码</strong><code>kitchen_arm_moveit_config/</code>、<code>system_state_manager.py</code>、<code>joy_arm_control.py</code>、<code>trajectory_bridge.py</code></li>
-<li><strong>下一章</strong><a href="../gravity-friction_CN/">重力与摩擦补偿</a>：从机械臂去哪里，到靠什么把它稳住</li>
+<li class="cm-pre"><strong>预备知识</strong><a href="../inverse-kinematics_CN/">逆运动学</a>；基本的图搜索。</li>
+<li class="cm-learn"><strong>本章内容</strong>构型空间、RRT-Connect 及其同类、CHOMP 与 Pilz、约束和笛卡尔路径的原理、时间参数化，以及怎样读懂 MoveIt 的失败信息。</li>
+<li class="cm-code"><strong>相关代码</strong><code>kitchen_arm_moveit_config/</code>、<code>system_state_manager.py</code>、<code>joy_arm_control.py</code>、<code>trajectory_bridge.py</code></li>
+<li class="cm-next"><strong>下一章</strong><a href="../gravity-friction_CN/">重力与摩擦补偿</a>：从机械臂去哪里，到靠什么把它稳住</li>
 </ul>
 
 IK 回答的是"哪组关节角能把工具放到那里"，却没说怎样过去。把关节角从起点到终点直线插值是最简单的答案，但往往不好：这条直线可能穿过桌子、穿过锅，甚至穿过机器人自己。运动规划要找一条不会这样的路径，时间参数化再把路径变成控制器能跟踪的轨迹。

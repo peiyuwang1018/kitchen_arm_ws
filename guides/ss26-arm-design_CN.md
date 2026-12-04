@@ -13,10 +13,10 @@ permalink: /guides/ss26-arm-design_CN/
 ---
 
 <ul class="chapter-map">
-<li><strong>来源</strong>课程报告 4.1 节（第 7–25 页）与中期汇报 Part A。<a href="../semester-one_CN/">阅读图文版报告</a></li>
-<li><strong>范围</strong>只涉及机械臂本体。换刀机构、刀具架和升降柱见完整报告。</li>
-<li><strong>设计负责人</strong>Peiyu Wang（机械臂结构、驱动、仿真）</li>
-<li><strong>现在</strong>WS 2026/27 的工作仍在这条臂上进行，见<a href="#then-and-now">第 10 节</a>。</li>
+<li class="cm-source"><strong>来源</strong>课程报告 4.1 节（第 7–25 页）与中期汇报 Part A。<a href="../semester-one_CN/">阅读图文版报告</a></li>
+<li class="cm-learn"><strong>范围</strong>只涉及机械臂本体。换刀机构、刀具架和升降柱见完整报告。</li>
+<li class="cm-owner"><strong>设计负责人</strong>Peiyu Wang（机械臂结构、驱动、仿真）</li>
+<li class="cm-today"><strong>现在</strong>WS 2026/27 的工作仍在这条臂上进行，见<a href="#then-and-now">第 10 节</a>。</li>
 </ul>
 
 这条机械臂收纳在 E.G.O. 电磁炉的进风槽里。工作时，工具要够到锅沿，完成搅拌或翻面。收起时，电机、连杆和线束要一起放进 80 mm 宽的槽。杆长和两处同步带的位置都受这两个姿态约束。

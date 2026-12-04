@@ -13,10 +13,10 @@ permalink: /guides/gravity-friction_CN/
 ---
 
 <ul class="chapter-map">
-<li><strong>预备知识</strong><a href="../inverse-kinematics_CN/">逆运动学</a>（正运动学与雅可比）；读懂 URDF。</li>
-<li><strong>本章内容</strong>运动方程的静态部分、重力作为势能梯度、摩擦模型及其辨识。</li>
-<li><strong>相关代码</strong><code>scripts/gravity_model.py</code>、<code>friction_sweep_test.py</code>、<code>impedance_test.py</code>、<code>teach_controller.py</code></li>
-<li><strong>下一章</strong><a href="../impedance-control_CN/">阻抗控制（基于 MAB 驱动）</a></li>
+<li class="cm-pre"><strong>预备知识</strong><a href="../inverse-kinematics_CN/">逆运动学</a>（正运动学与雅可比）；读懂 URDF。</li>
+<li class="cm-learn"><strong>本章内容</strong>运动方程的静态部分、重力作为势能梯度、摩擦模型及其辨识。</li>
+<li class="cm-code"><strong>相关代码</strong><code>scripts/gravity_model.py</code>、<code>friction_sweep_test.py</code>、<code>impedance_test.py</code>、<code>teach_controller.py</code></li>
+<li class="cm-next"><strong>下一章</strong><a href="../impedance-control_CN/">阻抗控制（基于 MAB 驱动）</a></li>
 </ul>
 
 电机把机械臂停在空中并不是"什么都没做"。每个关节都在输出一个力矩，正好抵消重力对该关节后方所有连杆的作用，另外还要加上让减速器不打滑所需的摩擦力矩。在位置模式下，驱动器自己去找这个力矩：位置误差不断增大，直到积分项和比例项产生足够的电流。所谓补偿，就是用模型把这个力矩算出来、提前发给驱动器，反馈环只需修正模型没算准的部分。这样关节才能在刚度很低的情况下不下垂，这也是拖动示教的基础。

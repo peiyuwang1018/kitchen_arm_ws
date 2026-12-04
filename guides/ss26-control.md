@@ -12,10 +12,10 @@ permalink: /guides/ss26-control/
 ---
 
 <ul class="chapter-map">
-<li><strong>Source</strong>Course report, sections 6.2 and 7.1 (pp. 37–54); final presentation, section 3.2.1 and the technical challenges. <a href="../semester-one/">Read the illustrated report</a></li>
-<li><strong>Repository state</strong>ROS 2 Humble on Ubuntu 22.04, <code>kitchen_arm_ws</code> (now <code>remibot</code>) at the end of SS 2026</li>
-<li><strong>Owner</strong>Peiyu Wang (control software, operator console, commissioning)</li>
-<li><strong>Today</strong>What changed since is listed in <a href="#then-and-now">section 8</a>; the current stack is in <a href="../control-architecture/">Control architecture</a>.</li>
+<li class="cm-source"><strong>Source</strong>Course report, sections 6.2 and 7.1 (pp. 37–54); final presentation, section 3.2.1 and the technical challenges. <a href="../semester-one/">Read the illustrated report</a></li>
+<li class="cm-code"><strong>Repository state</strong>ROS 2 Humble on Ubuntu 22.04, <code>kitchen_arm_ws</code> (now <code>remibot</code>) at the end of SS 2026</li>
+<li class="cm-owner"><strong>Owner</strong>Peiyu Wang (control software, operator console, commissioning)</li>
+<li class="cm-today"><strong>Today</strong>What changed since is listed in <a href="#then-and-now">section 8</a>; the current stack is in <a href="../control-architecture/">Control architecture</a>.</li>
 </ul>
 
 For the course demonstration the operator started a stirring cycle with the joystick in AUTO mode. The arm moved above an empty pot and traced a circle. The recordings show the planned motion and the test setup.

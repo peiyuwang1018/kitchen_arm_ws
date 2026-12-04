@@ -12,10 +12,10 @@ permalink: /guides/inverse-kinematics_CN/
 ---
 
 <ul class="chapter-map">
-<li><strong>预备知识</strong>齐次变换、叉乘、一点线性代数（最小二乘、SVD）。这是本系列的第一章。</li>
-<li><strong>本章内容</strong>IK 为什么可能无解、唯一解或多解，Remibot 的封闭解，数值求解器怎样工作、怎样失败，以及 pick_ik 做了什么。</li>
-<li><strong>相关代码</strong><code>kinematics.yaml</code>、<code>joy_arm_control.py</code>、本章给出的解析求解器</li>
-<li><strong>下一章</strong><a href="../motion-planning_CN/">MoveIt 中的运动规划</a></li>
+<li class="cm-pre"><strong>预备知识</strong>齐次变换、叉乘、一点线性代数（最小二乘、SVD）。这是本系列的第一章。</li>
+<li class="cm-learn"><strong>本章内容</strong>IK 为什么可能无解、唯一解或多解，Remibot 的封闭解，数值求解器怎样工作、怎样失败，以及 pick_ik 做了什么。</li>
+<li class="cm-code"><strong>相关代码</strong><code>kinematics.yaml</code>、<code>joy_arm_control.py</code>、本章给出的解析求解器</li>
+<li class="cm-next"><strong>下一章</strong><a href="../motion-planning_CN/">MoveIt 中的运动规划</a></li>
 </ul>
 
 任务总是在工具所在的位置上描述的：锅的上方、螺钉处、往左 5 cm。电机却总是用关节角来指令。逆运动学（IK）就是两者之间的翻译。机器人软件栈里大多数"机械臂到不了"的报错其实都是 IK 的问题：要么根本无解，要么解存在但求解器没找到。

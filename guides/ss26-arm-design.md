@@ -13,10 +13,10 @@ permalink: /guides/ss26-arm-design/
 ---
 
 <ul class="chapter-map">
-<li><strong>Source</strong>Course report, section 4.1 (pp. 7–25), and the mid-term presentation, Part A. <a href="../semester-one/">Read the illustrated report</a></li>
-<li><strong>Scope</strong>The robot arm only. The tool changer, tool rack and lift column are in the full report.</li>
-<li><strong>Design owner</strong>Peiyu Wang (arm structure, actuation, simulation)</li>
-<li><strong>Today</strong>The same arm runs the work of WS 2026/27; see <a href="#then-and-now">section 10</a>.</li>
+<li class="cm-source"><strong>Source</strong>Course report, section 4.1 (pp. 7–25), and the mid-term presentation, Part A. <a href="../semester-one/">Read the illustrated report</a></li>
+<li class="cm-learn"><strong>Scope</strong>The robot arm only. The tool changer, tool rack and lift column are in the full report.</li>
+<li class="cm-owner"><strong>Design owner</strong>Peiyu Wang (arm structure, actuation, simulation)</li>
+<li class="cm-today"><strong>Today</strong>The same arm runs the work of WS 2026/27; see <a href="#then-and-now">section 10</a>.</li>
 </ul>
 
 The arm folds into the intake slot of an E.G.O. induction stove. Over the cooktop it needs enough reach to stir or flip food. In the folded pose the motors, links and wiring have to fit side by side within 80 mm. These two poses set the link lengths and the placement of the belt drives.
