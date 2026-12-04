@@ -461,7 +461,7 @@ class DemoStateMachine:
             self.next_action = "TO_TEACHING"
             self._set_layer2("TEACH_ENTERING")
             return self._accept(
-                "entering teaching: switching to IMPEDANCE at home, then moving to the teach pose",
+                "entering teaching: switching to IMPEDANCE at home, then moving to prep",
                 Effect("TEACH_ENTER"),
             )
         if action == "STOP_TEACH":

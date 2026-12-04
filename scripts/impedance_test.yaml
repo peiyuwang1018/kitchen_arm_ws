@@ -2,6 +2,10 @@
 # (rad, rad/s, N·m); the script converts them for J4's 1.5 transmission.
 
 pose: [1.867, 0.471, 0.436, 0.035, 0.0]   # prep with J1 turned, same as the friction sweep
+# Where drag teaching in the console starts (teach_controller.py). Prep itself since
+# 4 Dec: the turned pose above is the bench test's, and turning J1 on every entry
+# only added a 107 deg swing (and a J1 step to every replay). Turn J1 by hand.
+teach_pose: [0.0, 0.471, 0.436, 0.035, 0.0]
 
 # Gravity model: URDF plus the point mass that fitted the 2 Dec holding test
 # (RMS 0.24 -> 0.07 N·m). Remove the entry to test the plain URDF.

@@ -146,8 +146,9 @@ class CoupledRangeTest(unittest.TestCase):
     def test_widened_ranges_cover_over_pot_and_the_teach_pose(self):
         over_pot = (1.867, 1.553, 1.431, -1.414, 0.0)
         self.assertEqual(it.outside_range(over_pot, it.drag_ranges(over_pot, self.drag)), -1)
-        pose = it.load_config()["pose"]
-        self.assertEqual(it.outside_range(pose, it.drag_ranges(pose, self.drag)), -1)
+        for key in ("pose", "teach_pose"):
+            pose = it.load_config()[key]
+            self.assertEqual(it.outside_range(pose, it.drag_ranges(pose, self.drag)), -1)
 
     def test_folding_j3_with_the_wrist_down_is_outside(self):
         q = (0.0, 0.6, 0.25, -1.3, 0.0)

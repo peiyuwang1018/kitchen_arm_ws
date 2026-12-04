@@ -40,7 +40,7 @@ LAYER2_TOOLTIPS = {
     "STOWED": "Arm is at home; READY substates are disabled.",
     "MOVING_TO_HOME": "Moving the arm home before stowing.",
     "READY": "Working state; the READY substate machine is active.",
-    "TEACH_ENTERING": "Switching the drives to IMPEDANCE at home, then moving to the teach pose.",
+    "TEACH_ENTERING": "Switching the drives to IMPEDANCE at home, then moving to prep, where teaching starts.",
     "TEACHING": "Drag teaching: move the arm by hand; it floats with gravity and friction compensation.",
     "TEACH_EXITING": "Returning home and switching the drives back to POSITION_PID there.",
     "EMERGENCY_STOP": "Emergency stop is latched. Reset moves home if the drives kept their calibration; after drive feedback loss it returns to manual init at the home markers.",

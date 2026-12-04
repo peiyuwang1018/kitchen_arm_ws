@@ -7,7 +7,8 @@ it to enter teaching; while active it owns /md/motion_command and publishes
 
 Enter (only from home, drives enabled in POSITION_PID by motor_init):
   low torque ceiling -> set_mode IMPEDANCE at home -> 0.5 s watch -> normal limits
-  -> home -> prep -> J1 turned at prep -> teach pose -> DRAG.
+  -> home -> teach pose (prep since 4 Dec; impedance_test.yaml teach_pose) -> DRAG.
+  If teach_pose has J1 turned, J1 turns at prep first (J1 may only turn at prep).
   A mode change resets the drives' target to 0 (2 Dec 2026, J1 swung back from
   1.85 rad), which is harmless only at home, so set_mode is called at home only.
 Drag: K = 0 on the free joints, feedforward = gravity + part of the Coulomb
@@ -261,7 +262,7 @@ class TeachCore:
         try:
             path = tr.save_recording(
                 self.samples, self.teach_dir, rate_hz=RATE_HZ / RECORD_EVERY, events=self.events,
-                meta={"source": "teach_controller", "teach_pose": list(self.cfg.get("pose", []))})
+                meta={"source": "teach_controller", "teach_pose": list(self.cfg.get("teach_pose", []))})
         except (tr.RecordingError, OSError) as exc:
             return False, f"saving failed: {exc}"
         self.last_file = path.name
@@ -441,7 +442,7 @@ class TeachCore:
         g0 = tuple(self.g_hat(gh.HOME))
 
         def done():
-            self._route = entry_route(self.cfg["pose"])
+            self._route = entry_route(self.cfg["teach_pose"])
             self._go("ENTER_MOVE", now, "moving to the teach pose")
             return Output(target=gh.HOME, tau=g0, gains=self._hold_gains())
         return self._watch(now, q, gh.HOME, g0, done, "IMPEDANCE")
@@ -501,7 +502,7 @@ class TeachCore:
         wall = [w if kk == 0 else 0.0 for w, kk in zip(it.wall_torque(q, ranges, drag["wall"]), drag["K"])]
         fric = it.friction_ff(dq, self.cfg["friction"], self.cfg["eps"], drag["alpha"], self.cfg["deadband"])
         tau = it.clamp([a + b + c for a, b, c in zip(self.g_hat(q), fric, wall)], self.cfg["max_torque"])
-        anchor = self.cfg["pose"]
+        anchor = self.cfg["teach_pose"]
         target = tuple(a if kk == 0 else b for a, b, kk in zip(q, anchor, drag["K"]))
         return Output(target=target, tau=tuple(tau))
 

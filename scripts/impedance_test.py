@@ -99,6 +99,9 @@ def load_config(path: Path = CONFIG_FILE) -> dict:
     pose = tuple(float(v) for v in cfg["pose"])
     if gh.clamp_pose(pose) != pose:
         raise ValueError("pose is outside the joint limits")
+    teach_pose = tuple(float(v) for v in cfg.get("teach_pose", gh.PREP))
+    if len(teach_pose) != 5 or gh.clamp_pose(teach_pose) != teach_pose:
+        raise ValueError("teach_pose is outside the joint limits")
 
     def five(values, name, minimum=0.0):
         values = [float(v) for v in values]
@@ -108,6 +111,7 @@ def load_config(path: Path = CONFIG_FILE) -> dict:
 
     out = {
         "pose": pose,
+        "teach_pose": teach_pose,
         "payloads": [(str(p[0]), float(p[1]), tuple(float(v) for v in p[2])) for p in cfg.get("payloads") or []],
         "friction": five(cfg["friction"], "friction"),
         "gravity_scale": five(cfg.get("gravity_scale", [1.0] * 5), "gravity_scale", 0.5),
@@ -141,6 +145,8 @@ def load_config(path: Path = CONFIG_FILE) -> dict:
         limit_lo, limit_hi = gh.LIMITS[k]
         if not (limit_lo <= lo < hi <= limit_hi and lo <= pose[k] <= hi):
             raise ValueError(f"drag.range of {JOINTS[k]} must contain the pose and lie inside {gh.LIMITS[k]}")
+    if outside_range(teach_pose, drag_ranges(teach_pose, out["drag"])) >= 0:
+        raise ValueError("teach_pose must lie inside the drag ranges")
     for k, ((lo, hi), (flo, fhi)) in enumerate(zip(out["drag"]["range"], firmware_limits())):
         margin = out["drag"]["margin"]
         if lo - margin < flo + FIRMWARE_CLEARANCE or hi + margin > fhi - FIRMWARE_CLEARANCE:

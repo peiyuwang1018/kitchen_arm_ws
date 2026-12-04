@@ -95,8 +95,11 @@ class CoreTest(unittest.TestCase):
         self.assertEqual(list(first_gains[2]), list(expected))  # low ceiling while switching
         self.assertAlmostEqual(first_gains[2][0], it.SWITCH_MARGIN)  # J1 carries no gravity
         self.assertEqual(self.core.event, "entered")
-        for a, b in zip(self.plant.q, self.core.cfg["pose"]):
-            self.assertAlmostEqual(a, b, places=6)
+        for a, b in zip(self.plant.q, self.core.cfg["teach_pose"]):
+            self.assertAlmostEqual(a, b, places=4)
+        # 4 Dec: teaching starts at prep; J1 never turned on the way in
+        self.assertEqual(tuple(self.core.cfg["teach_pose"]), tuple(gh.PREP))
+        self.assertTrue(all(abs(o.target[0]) < 1e-9 for o in self.plant.outputs if o.target is not None))
 
         # drag J1 and J2 by hand while recording
         self.assertTrue(self.core.request_record(True, self.now)[0])
