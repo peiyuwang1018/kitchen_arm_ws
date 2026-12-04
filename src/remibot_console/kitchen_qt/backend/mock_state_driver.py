@@ -102,6 +102,9 @@ class MockStateDriver(StateBackend):
         target = target_state.strip().upper()
         if not target:
             return False, "Target state is empty"
+        if target == "SHUTDOWN" and (self.emergency_stop or self.system_state in {"BOOT", "WAITING_MANUAL_INIT"}):
+            self._quit_soon()
+            return True, "Mock: closing the console"
         if self.emergency_stop:
             return False, "Transitions are blocked during EMERGENCY_STOP"
         if self._timer.isActive():
@@ -241,7 +244,7 @@ class MockStateDriver(StateBackend):
                 self._shutdown_after_stow = True
                 return True, "Mock: stowing, then closing the console"
             return accepted, reason
-        return False, "Shut down from STOWED, or from READY at IDLE or PREP_POSE"
+        return False, "Shut down from STOWED, MANUAL INIT or ESTOP, or from READY at IDLE or PREP_POSE"
 
     @staticmethod
     def _quit_soon() -> None:

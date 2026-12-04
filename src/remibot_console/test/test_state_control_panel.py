@@ -3,7 +3,7 @@ import unittest
 from PySide6.QtWidgets import QApplication
 
 from kitchen_qt.backend.base import StateBackend, SystemStateSnapshot
-from kitchen_qt.ui.system_state_panels import QuickActionBar, StateControlPanel, SystemStateHeader
+from kitchen_qt.ui.system_state_panels import EmergencyStopPanel, QuickActionBar, StateControlPanel, SystemStateHeader
 
 
 class RecordingStateBackend(StateBackend):
@@ -129,6 +129,14 @@ class StateControlPanelTest(unittest.TestCase):
             self.backend.set_state("READY", "PREP_POSE", mode="MANUAL")
             self.assertEqual(bar.shown(), [])
             self.assertTrue(bar.hint.isHidden())
+            estop = EmergencyStopPanel(self.backend)
+            bar.add_source("reset_button", estop.reset_button)
+            self.backend.set_state("EMERGENCY_STOP")
+            self.assertEqual(bar.shown()[0], estop.reset_button.text())
+            self.backend.requests.clear()
+            bar.buttons["reset_button"].click()
+            self.assertEqual(self.backend.requests, ["RESET"])
+            estop.close()
         finally:
             header.close()
 

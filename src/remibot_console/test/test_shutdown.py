@@ -50,6 +50,17 @@ class ShutdownStateMachineTest(unittest.TestCase):
         self.assertEqual(effects(done), ["SHUTDOWN"])
         self.assertTrue(self.m.shutting_down)
 
+    def test_from_estop_and_manual_init_stops_at_once(self):
+        self.m.request_transition("EMERGENCY_STOP")
+        result = self.m.request_transition("SHUTDOWN")
+        self.assertTrue(result.accepted, result.reason)
+        self.assertEqual(effects(result), ["SHUTDOWN"])
+        self.assertIn("released", result.reason)
+        fresh = DemoStateMachine()
+        fresh.on_motors_ready(True)
+        self.assertEqual(fresh.layer2_state, "WAITING_MANUAL_INIT")
+        self.assertEqual(effects(fresh.request_transition("SHUTDOWN")), ["SHUTDOWN"])
+
     def test_from_idle_stows_first(self):
         self.m.request_transition("READY")
         result = self.m.request_transition("SHUTDOWN")
@@ -71,12 +82,14 @@ class ShutdownStateMachineTest(unittest.TestCase):
         self.m.on_arm_motion_complete(True)
         self.assertFalse(self.m.request_transition("SHUTDOWN").accepted)
 
-    def test_refused_while_teaching_and_in_estop(self):
+    def test_refused_while_teaching_allowed_after_estop(self):
+        # 4 Dec: ESTOP after a teaching fault left no way to stop the stack from the
+        # console; it is allowed now, after a warning to support the arm.
         self.m.request_transition("TEACHING")
         self.m.on_teach_event("entered")
         self.assertFalse(self.m.request_transition("SHUTDOWN").accepted)
         self.m.request_estop("test")
-        self.assertFalse(self.m.request_transition("SHUTDOWN").accepted)
+        self.assertTrue(self.m.request_transition("SHUTDOWN").accepted)
 
     def test_estop_during_the_stow_cancels_the_shutdown(self):
         self.m.request_transition("READY")
@@ -136,8 +149,8 @@ class ShutdownButtonTest(unittest.TestCase):
             (("READY", "REPLAYING"), False),
             (("TEACHING",), False),
             (("MOVING_TO_HOME",), False),
-            (("EMERGENCY_STOP",), False),
-            (("WAITING_MANUAL_INIT",), False),
+            (("EMERGENCY_STOP",), True),
+            (("WAITING_MANUAL_INIT",), True),
         ]
         for args, expected in cases:
             with self.subTest(args=args):

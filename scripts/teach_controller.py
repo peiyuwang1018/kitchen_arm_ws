@@ -64,6 +64,7 @@ DEFAULT_DRIVE_MAX = (24.0, 24.0, 24.0, 7.0, 4.1)   # actuator side, read with ca
 # output, so it equals K (target - q) - D dq + feedforward, clipped, whatever the
 # hand does. Checked on 3 Dec data: healthy drives stayed below 0.4 N*m for at most
 # 0.18 s in a row; J3 after its firmware limit was found 1.8 s after it stopped.
+SWITCH_SPAN = 0.08        # rad: a rest point further from the target than this is not trusted
 OBEY_TOL = 0.4            # N*m joint side, on |measured - expected| low-passed with OBEY_TAU
 OBEY_TAU = 0.1            # s
 OBEY_SEC = 0.4            # s above OBEY_TOL -> the drive counts as lost
@@ -411,16 +412,24 @@ class TeachCore:
         return Output(target=gh.HOME, tau=tuple(self.g_hat(gh.HOME)))
 
     def _watch(self, now, q, hold, tau, next_phase, mode_name) -> Output:
-        # Movement since set_mode was issued, not distance from home: the stiff spring
-        # can leave a joint a few hundredths short of home against static friction
-        # (3 Dec, 16:32: J2 rested at +0.040 and the exit was refused as a jump).
+        # Measured from where each joint rested when set_mode was issued, not from home:
+        # the stiff spring can leave a joint a few hundredths short of home against
+        # static friction (3 Dec, 16:32: J2 at +0.040), and the new mode then closes that
+        # gap (4 Dec, 17:12: POSITION_PID pulled J2 from about +0.039 to +0.009 and the
+        # old check called it a jump). Motion between the rest point and the target is
+        # expected; anything beyond it by more than SWITCH_TOL is a jump.
         ref = self._switch_q or hold
-        moved = [abs(a - b) for a, b in zip(q, ref)]
-        k = max(range(5), key=lambda i: moved[i])
-        if moved[k] > it.SWITCH_TOL:
+        excess = []
+        for a, r, h in zip(q, ref, hold):
+            near = h + max(-SWITCH_SPAN, min(SWITCH_SPAN, r - h))   # long gaps are not trusted
+            lo, hi = min(near, h) - it.SWITCH_TOL, max(near, h) + it.SWITCH_TOL
+            excess.append(max(lo - a, a - hi, 0.0))
+        k = max(range(5), key=lambda i: excess[i])
+        if excess[k] > 0.0:
             self.recording = False
             self.active = False
-            self._go("FAULT", now, f"{JOINTS[k]} moved {moved[k]:.3f} rad right after set_mode {mode_name}; "
+            self._go("FAULT", now, f"{JOINTS[k]} moved to {q[k]:+.3f} rad right after set_mode {mode_name} "
+                                   f"(rested at {ref[k]:+.3f}, target {hold[k]:+.3f}); "
                                    "drives disabled, support the arm and recalibrate")
             self._emit("fault")
             return Output(disable=True)

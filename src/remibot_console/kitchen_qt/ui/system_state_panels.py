@@ -249,8 +249,9 @@ class StateControlPanel(QFrame):
         self.stow_button = self._button("Stow", grid, 1, 2)
         self.shutdown_button = self._button("Shut Down", grid, 2, 0)
         self.shutdown_button.setToolTip(
-            "Stop the whole stack (all tmux panes). From STOWED it stops at once; from READY at "
-            "IDLE or PREP_POSE the arm is stowed first."
+            "Stop the whole stack (all tmux panes). From STOWED, MANUAL INIT or ESTOP it stops at "
+            "once (in ESTOP support the arm first); from READY at IDLE or PREP_POSE the arm is "
+            "stowed first."
         )
         self.toggle_mode_button = self._button("Toggle AUTO/MANUAL", grid, 2, 1, 1, 2)
         self.toggle_mode_button.setToolTip("AUTO: preset motions from buttons and joystick; "
@@ -370,7 +371,7 @@ class StateControlPanel(QFrame):
     def can_shut_down(snapshot: SystemStateSnapshot) -> bool:
         if snapshot.shutting_down:
             return False
-        if snapshot.layer2_state == "STOWED":
+        if snapshot.layer2_state in {"STOWED", "BOOT", "WAITING_MANUAL_INIT", "EMERGENCY_STOP"}:
             return True
         return (
             snapshot.layer2_state == "READY"
@@ -379,13 +380,19 @@ class StateControlPanel(QFrame):
         )
 
     def _shutdown(self) -> None:
-        stow_first = self.snapshot.layer2_state == "READY"
-        text = (
-            "The arm moves home first (Stow), then every process of the stack stops."
-            if stow_first
-            else "The arm is at home. Every process of the stack stops (MoveIt, drives "
-            "bridge, state manager, this console)."
-        )
+        state = self.snapshot.layer2_state
+        if state == "EMERGENCY_STOP" or self.snapshot.emergency_stop:
+            text = ("Emergency stop is active. Every process of the stack stops; the drives are "
+                    "released, so a joint that is not resting can drop.\n\nSupport the arm or make "
+                    "sure it rests at home before you continue.")
+        elif state == "READY":
+            text = "The arm moves home first (Stow), then every process of the stack stops."
+        elif state in {"BOOT", "WAITING_MANUAL_INIT"}:
+            text = ("The drives are not initialised yet. Every process of the stack stops (MoveIt, "
+                    "drives bridge, state manager, this console).")
+        else:
+            text = ("The arm is at home. Every process of the stack stops (MoveIt, drives "
+                    "bridge, state manager, this console).")
         answer = QMessageBox.question(
             self,
             "Shut down the stack?",
@@ -446,6 +453,7 @@ class QuickActionBar(QWidget):
         self.hint.setObjectName("Muted")
         layout.addWidget(self.hint)
         self.buttons: dict = {}
+        self.order = list(self.ORDER)
         for key in self.ORDER:
             button = QPushButton()
             button.setFixedHeight(30)
@@ -453,17 +461,32 @@ class QuickActionBar(QWidget):
             button.hide()
             layout.addWidget(button)
             self.buttons[key] = button
+        self.sources = {key: getattr(controls, key) for key in self.ORDER}
         self.result_label = QLabel("")
         self.result_label.setObjectName("Muted")
         self.result_label.setMaximumWidth(260)
         layout.addWidget(self.result_label)
+        self.state_backend = state_backend
         state_backend.subscribe_state(self.update_state)
         state_backend.subscribe_request_result(lambda _ok, _reason: self._mirror_result())
 
+    def add_source(self, key: str, source: QPushButton, first: bool = True) -> None:
+        """Offer another panel's button too (the ESTOP reset). The bar re-reads the
+        buttons after that panel has updated, so it subscribes once more here."""
+        button = QPushButton()
+        button.setFixedHeight(30)
+        button.clicked.connect(partial(self._click, key))
+        button.hide()
+        self.layout().insertWidget(1 if first else self.layout().count() - 1, button)
+        self.buttons[key] = button
+        self.sources[key] = source
+        self.order = ([key] if first else []) + list(self.order) + ([] if first else [key])
+        self.state_backend.subscribe_state(lambda snapshot: self.update_state(snapshot))
+
     def update_state(self, _snapshot: SystemStateSnapshot | None = None) -> None:
         shown = 0
-        for key in self.ORDER:
-            source = getattr(self.controls, key)
+        for key in self.order:
+            source = self.sources[key]
             button = self.buttons[key]
             visible = source.isEnabled() and shown < self.MAX_SHOWN
             button.setText(source.text())
@@ -482,7 +505,7 @@ class QuickActionBar(QWidget):
         return [b.text() for b in self.buttons.values() if not b.isHidden()]
 
     def _click(self, key: str) -> None:
-        getattr(self.controls, key).click()
+        self.sources[key].click()
         self._mirror_result()
         self.update_state()
 

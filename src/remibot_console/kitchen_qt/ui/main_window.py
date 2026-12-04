@@ -217,6 +217,7 @@ class MainWindow(QMainWindow):
         if self.state_backend is not None:
             self.estop_panel = EmergencyStopPanel(self.state_backend)
             layout.addWidget(self.estop_panel)
+            self.quick_actions.add_source("reset_button", self.estop_panel.reset_button)
         self.setCentralWidget(root)
 
     def _system_state_tab(self) -> QWidget:

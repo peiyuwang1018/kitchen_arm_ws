@@ -149,6 +149,10 @@ def load_pose_configuration(path: str | Path) -> PoseConfiguration:
     return PoseConfiguration(poses=poses, descriptions=descriptions)
 
 
+# Layer 2 states in which Shut Down stops the stack at once (nothing left mid-task).
+SHUTDOWN_ANYTIME = frozenset({"BOOT", "WAITING_MANUAL_INIT", "EMERGENCY_STOP"})
+
+
 class DemoStateMachine:
     """Pure, table-driven Layer 2/Layer 3 state machine."""
 
@@ -335,12 +339,22 @@ class DemoStateMachine:
         )
 
     def _request_shutdown(self) -> TransitionResult:
-        """Stop the whole stack, only with the arm at home or on its way there.
+        """Stop the whole stack, only with the arm at home, on its way there, or
+        with nothing left to control.
 
         STOWED: stop now. READY at IDLE or PREP_POSE: stow first (MoveIt to
-        home), then stop. Anything else (teaching, stirring, ESTOP, a pose
-        motion in progress) is refused so the arm is never left mid-task.
+        home), then stop. BOOT and WAITING_MANUAL_INIT: the drives are not under
+        control yet, stop now. EMERGENCY_STOP: stop now; the console asks the
+        operator to support the arm first, since the drives are released when
+        the stack stops. Anything else (teaching, stirring, a pose motion in
+        progress) is refused so the arm is never left mid-task.
         """
+        if self.layer2_state in SHUTDOWN_ANYTIME:
+            self.shutting_down = True
+            self.next_action = "SHUTDOWN"
+            why = ("ESTOP: stopping the stack; the drives are released"
+                   if self.layer2_state == "EMERGENCY_STOP" else "drives not initialised; stopping the stack")
+            return self._accept(why, Effect("SHUTDOWN"))
         if self.layer2_state == "STOWED":
             self.shutting_down = True
             self.next_action = "SHUTDOWN"
@@ -354,7 +368,7 @@ class DemoStateMachine:
             result = self._start_layer2_action("STOW")
             self.next_action = "TO_STOWED_THEN_SHUTDOWN"
             return self._accept("shutting down: stowing first, then stopping the stack", *result.effects)
-        return self._reject("shut down from STOWED, or from READY at IDLE or PREP_POSE")
+        return self._reject("shut down from STOWED, MANUAL INIT or ESTOP, or from READY at IDLE or PREP_POSE")
 
     def _request_replay(self, name: str) -> TransitionResult:
         if self.layer2_state != "READY":
@@ -1563,7 +1577,7 @@ class SystemStateManager(Node):
             self.machine.next_action = ""
             self._publish_state()
             return True
-        self.get_logger().warning(f"Shut Down: arm at home, running {script} in 1 s")
+        self.get_logger().warning(f"Shut Down from {self.machine.layer2_state}: running {script} in 1 s")
         # Give the GUI one state update before everything stops.
         self._shutdown_timer = self.create_timer(1.0, self._run_stop_script)
         return True

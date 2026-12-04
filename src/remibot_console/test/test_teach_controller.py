@@ -239,6 +239,38 @@ class CoreTest(unittest.TestCase):
         self.run_for(3.0)
         self.assertEqual(self.core.phase, "IDLE", self.core.detail)
 
+    def exit_to_switch(self, j2_rest):
+        self.enter()
+        self.assertTrue(self.core.request_exit(self.plant.q, self.now)[0])
+        while self.core.phase == "EXIT_MOVE":
+            self.run_for(DT)
+        self.plant.hand = list(gh.HOME)
+        self.plant.hand[1] = j2_rest
+        while self.core.phase == "EXIT_SWITCH":
+            self.run_for(DT)
+        self.assertEqual(self.core.phase, "EXIT_WATCH")
+
+    def test_exit_switch_accepts_the_pid_closing_the_gap_to_home(self):
+        # 4 Dec, 17:12: J2 rested at about +0.039, POSITION_PID pulled it to +0.009
+        # and the watch faulted with "joint2 moved 0.030 rad".
+        self.exit_to_switch(0.039)
+        self.plant.hand = None                  # the drive now follows its target, home
+        self.run_for(1.0)
+        self.assertEqual(self.core.phase, "IDLE", self.core.detail)
+
+    def test_exit_switch_still_catches_a_jump(self):
+        self.exit_to_switch(0.039)
+        self.plant.hand[1] = 0.039 + it.SWITCH_TOL + 0.01     # away from home
+        self.run_for(0.2)
+        self.assertEqual(self.core.phase, "FAULT")
+        self.assertIn("joint2 moved to", self.core.detail)
+
+    def test_exit_switch_catches_an_overshoot_past_home(self):
+        self.exit_to_switch(0.039)
+        self.plant.hand[1] = -(it.SWITCH_TOL + 0.01)
+        self.run_for(0.2)
+        self.assertEqual(self.core.phase, "FAULT")
+
     def test_hold_and_feedback_loss(self):
         self.enter()
         self.assertTrue(self.core.request_hold(self.plant.q, self.now)[0])
