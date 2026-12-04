@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from functools import partial
 
-from PySide6.QtCore import Qt
+import time
+
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
     QDialog,
     QFrame,
@@ -124,6 +126,51 @@ class StatePillStrip(QWidget):
             pill.setStyleSheet(self._style(name == state))
 
 
+class RecordingIndicator(QLabel):
+    """A blinking red dot and the elapsed time while a teach recording runs, like the
+    REC light of a camera. The time is counted here from when recording was seen to
+    start, so it is the console's view, within one state update (about 0.5 s)."""
+
+    STYLE = ("QLabel { background:#fdecea; border:1px solid #e3a9a4; border-radius:4px;"
+             " color:#b42318; font-weight:700; padding:3px 9px; }")
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setStyleSheet(self.STYLE)
+        self.setTextFormat(Qt.RichText)
+        self.setToolTip("Recording the drag demonstration (Stop Recording or joystick L1 ends it).")
+        self.started: float | None = None
+        self.lit = True
+        self.clock = time.monotonic
+        self.timer = QTimer(self)
+        self.timer.setInterval(500)
+        self.timer.timeout.connect(self._blink)
+        self.hide()
+
+    def set_recording(self, recording: bool) -> None:
+        if recording and self.started is None:
+            self.started, self.lit = self.clock(), True
+            self.timer.start()
+            self.show()
+            self._draw()
+        elif not recording and self.started is not None:
+            self.started = None
+            self.timer.stop()
+            self.hide()
+
+    def elapsed(self) -> float:
+        return 0.0 if self.started is None else self.clock() - self.started
+
+    def _blink(self) -> None:
+        self.lit = not self.lit
+        self._draw()
+
+    def _draw(self) -> None:
+        seconds = int(self.elapsed())
+        dot = "#e5484d" if self.lit else "#f6c4c1"
+        self.setText(f"<span style='color:{dot}'>●</span>&nbsp;REC&nbsp;{seconds // 60}:{seconds % 60:02d}")
+
+
 class SystemStateHeader(QFrame):
     def __init__(self, state_backend: StateBackend) -> None:
         super().__init__()
@@ -147,6 +194,9 @@ class SystemStateHeader(QFrame):
         self.status_row.setSpacing(8)
         title_row.addSpacing(10)
         title_row.addLayout(self.status_row)
+        self.rec = RecordingIndicator()
+        title_row.addSpacing(6)
+        title_row.addWidget(self.rec)
         title_row.addStretch(1)
         title_row.addWidget(self.mode_label)
         title_row.addWidget(self.tool_label)
@@ -191,6 +241,7 @@ class SystemStateHeader(QFrame):
         self.strip_row.addWidget(bar, 0)
 
     def update_state(self, snapshot: SystemStateSnapshot) -> None:
+        self.rec.set_recording(snapshot.teach_recording)
         self.layer2_strip.set_current(snapshot.layer2_state)
         layer3_state = snapshot.layer3_state
         if layer3_state == "PREP_POSE" and snapshot.current_tool != 0:

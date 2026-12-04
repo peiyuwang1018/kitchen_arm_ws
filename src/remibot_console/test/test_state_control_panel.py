@@ -144,6 +144,27 @@ class StateControlPanelTest(unittest.TestCase):
         finally:
             header.close()
 
+    def test_recording_light_blinks_and_counts(self) -> None:
+        header = SystemStateHeader(self.backend)
+        try:
+            now = [100.0]
+            header.rec.clock = lambda: now[0]
+            self.assertTrue(header.rec.isHidden())
+            self.backend.set_state("TEACHING", teach_recording=True)
+            self.assertFalse(header.rec.isHidden())
+            self.assertIn("REC", header.rec.text())
+            now[0] += 75.4
+            header.rec._blink()
+            self.assertIn("1:15", header.rec.text())
+            self.assertFalse(header.rec.lit)
+            self.backend.set_state("TEACHING", teach_recording=True)   # still the same take
+            self.assertIn("1:15", header.rec.text())
+            self.backend.set_state("TEACHING")
+            self.assertTrue(header.rec.isHidden())
+            self.assertFalse(header.rec.timer.isActive())
+        finally:
+            header.close()
+
     def test_header_shows_internal_stir_phase(self) -> None:
         header = SystemStateHeader(self.backend)
         try:
