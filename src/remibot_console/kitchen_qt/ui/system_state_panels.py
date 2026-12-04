@@ -229,6 +229,14 @@ class InitCalibrationDialog(QDialog):
         layout.addLayout(buttons)
 
 
+def restyle(button: QPushButton, name: str) -> None:
+    """Switch a button's style class (Primary, Caution, Attention or plain)."""
+    if button.objectName() != name:
+        button.setObjectName(name)
+        button.style().unpolish(button)
+        button.style().polish(button)
+
+
 class StateControlPanel(QFrame):
     def __init__(self, state_backend: StateBackend, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -248,6 +256,7 @@ class StateControlPanel(QFrame):
         self.enter_working_button = self._button("Enter Working State", grid, 1, 1)
         self.stow_button = self._button("Stow", grid, 1, 2)
         self.shutdown_button = self._button("Shut Down", grid, 2, 0)
+        self.shutdown_button.setObjectName("Caution")      # red outline: stops everything
         self.shutdown_button.setToolTip(
             "Stop the whole stack (all tmux panes). From STOWED, MANUAL INIT or ESTOP it stops at "
             "once (in ESTOP support the arm first); from READY at IDLE or PREP_POSE the arm is "
@@ -362,6 +371,7 @@ class StateControlPanel(QFrame):
         self.teach_button.setText("Exit Teaching" if teaching else "Enter Teaching")
         self.teach_button.setEnabled((layer2 == "STOWED" and auto) or teaching)
         self.record_button.setText("Stop Recording" if snapshot.teach_recording else "Start Recording")
+        restyle(self.record_button, "Caution" if snapshot.teach_recording else "")
         self.record_button.setEnabled(teaching)
         self.replay_button.setEnabled(ready and layer3 == "PREP_POSE" and auto)
         self.shutdown_button.setEnabled(self.can_shut_down(snapshot))
@@ -491,12 +501,10 @@ class QuickActionBar(QWidget):
             visible = source.isEnabled() and shown < self.MAX_SHOWN
             button.setText(source.text())
             button.setToolTip(source.toolTip())
-            # the first valid action is the usual next step: give it the accent
-            primary = visible and shown == 0
-            if button.objectName() != ("Primary" if primary else ""):
-                button.setObjectName("Primary" if primary else "")
-                button.style().unpolish(button)
-                button.style().polish(button)
+            # the first valid action is the usual next step: give it the accent; a
+            # button with a warning style of its own (reset, stop recording) keeps it
+            own = source.objectName() if source.objectName() in ("Caution", "Attention") else ""
+            restyle(button, own or ("Primary" if visible and shown == 0 else ""))
             button.setVisible(visible)
             shown += visible
         self.hint.setVisible(shown > 0)
@@ -527,6 +535,7 @@ class EmergencyStopPanel(QFrame):
         self.emergency_button = QPushButton("Emergency Stop")
         self.emergency_button.setObjectName("Danger")
         self.reset_button = QPushButton("Reset from ESTOP")
+        self.reset_button.setObjectName("Attention")        # amber when there is something to reset
         self.emergency_button.clicked.connect(state_backend.request_estop)
         self.reset_button.clicked.connect(state_backend.reset_from_estop)
         self.reason_label = QLabel("")

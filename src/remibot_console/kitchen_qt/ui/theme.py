@@ -216,6 +216,35 @@ QPushButton#Primary {
 QPushButton#Primary:hover {
     background: #285f9a;
 }
+QPushButton#Caution {
+    background: #ffffff;
+    border: 1px solid #c62828;
+    color: #b42318;
+    font-weight: 600;
+}
+QPushButton#Caution:hover {
+    background: #fdecea;
+}
+QPushButton#Caution:disabled {
+    background: #ffffff;
+    border-color: #efd4d4;
+    color: #d8aaaa;
+}
+QPushButton#Attention {
+    background: #fff4e0;
+    border: 1px solid #d97706;
+    color: #8a4b05;
+    font-weight: 600;
+}
+QPushButton#Attention:hover {
+    background: #ffe9c2;
+}
+QPushButton#Attention:disabled {
+    background: #f6f7f9;
+    border-color: #e3e6ea;
+    color: #a8b0bb;
+    font-weight: 400;
+}
 QComboBox, QLineEdit, QDoubleSpinBox, QSpinBox {
     background: #ffffff;
     border: 1px solid #c9ced6;
