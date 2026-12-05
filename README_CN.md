@@ -337,3 +337,7 @@ chmod +x start_kitchen_arm.sh
 - 路线：先在 5-DOF 上完成重力补偿和阻抗控制，打 `v1.0-5dof` 标签。之后 6-DOF 在本仓库的 `main` 上继续（仓库已于 2026-11-30 由 `kitchen_arm_ws` 改名为 `remibot`）；5-DOF 的后续修复放在 `maint/5dof` 分支。本地文件夹 `~/kitchen_arm_ws` 名字不变。
 
 具体命令见手册的 [Git 工作流](https://peiyuwang1018.github.io/remibot/guides/git-workflow_CN/)。
+
+## 8. 许可证
+
+本仓库的代码采用 [MIT 许可证](LICENSE)；`src/kitchen_arm_moveit_config` 除外，它保留 MoveIt Setup Assistant 生成时的 BSD 许可证（见其 `package.xml`）。`gh-pages` 分支上的[实验手册](https://peiyuwang1018.github.io/remibot/)采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.zh-hans) 许可。
