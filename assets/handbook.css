@@ -9,6 +9,14 @@
   --blue-wash: #eaf2fc;
   --sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
+  /* Colour semantics, used the same way on every page (see the learning path,
+     "Reading this handbook"): joints match the console's plots; environments say
+     what a command or figure runs against; callouts rank how much it matters. */
+  --j1: #257de0; --j2: #f47230; --j3: #00b894; --j4: #f2a600; --j5: #ee7fac;
+  --env-hw: #c2410c; --env-hw-bg: #fff3ec;
+  --env-mock: #6d28d9; --env-mock-bg: #f3effd;
+  --env-sim: #0f766e; --env-sim-bg: #ecf8f6;
+  --env-mac: #56606d; --env-mac-bg: #f4f5f7;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: #fff; color: var(--body); font: 15px/1.7 var(--sans); -webkit-font-smoothing: antialiased; }
@@ -184,6 +192,41 @@ code, kbd { font-family: var(--mono); }
 .prose blockquote p { margin: .35rem 0; }
 .prose blockquote.remibot { border-left-color: #6f9a7c; background: #f3f8f4; }
 .prose blockquote.pitfall { border-left-color: #c99a5b; background: #fbf7f0; }
+/* Callouts: danger (people or hardware can get hurt), caution (results or time
+   can be lost; .pitfall is the older name), tip (a shortcut). Each carries its word. */
+.prose blockquote.danger, .prose blockquote.caution, .prose blockquote.tip { position: relative; padding-top: 30px; }
+.prose blockquote.danger { border-left: 3px solid #c53030; background: #fdf1f1; }
+.prose blockquote.caution { border-left: 3px solid #c99a5b; background: #fbf7f0; }
+.prose blockquote.tip { border-left: 3px solid #2f6fb3; background: #f0f6fd; }
+.prose blockquote.danger::before, .prose blockquote.caution::before, .prose blockquote.tip::before { position: absolute; top: 9px; left: 16px; font: 600 11px/1 var(--sans); letter-spacing: .07em; text-transform: uppercase; }
+.prose blockquote.danger::before { content: "Danger"; color: #c53030; }
+.prose blockquote.caution::before { content: "Caution"; color: #a86a1d; }
+.prose blockquote.tip::before { content: "Tip"; color: #2f6fb3; }
+html[lang="zh-CN"] .prose blockquote.danger::before { content: "危险"; letter-spacing: .12em; }
+html[lang="zh-CN"] .prose blockquote.caution::before { content: "注意"; letter-spacing: .12em; }
+html[lang="zh-CN"] .prose blockquote.tip::before { content: "提示"; letter-spacing: .12em; }
+/* Environment: inline badge <span class="env hw">…</span>, and a label above a
+   command block <p class="run hw"><span>…</span></p>. hw = the real arm, mock =
+   MoveIt fake hardware, sim = physics simulation, mac = no robot needed. */
+.prose .env { display: inline-block; padding: 0 7px; border-radius: 999px; font: 600 11.5px/1.75 var(--sans); vertical-align: 1px; white-space: nowrap; }
+.prose .env.hw { color: var(--env-hw); background: var(--env-hw-bg); }
+.prose .env.mock { color: var(--env-mock); background: var(--env-mock-bg); }
+.prose .env.sim { color: var(--env-sim); background: var(--env-sim-bg); }
+.prose .env.mac { color: var(--env-mac); background: var(--env-mac-bg); }
+.prose .run { --env: var(--env-mac); --env-bg: var(--env-mac-bg); margin: 1.3rem 0 -0.55rem; display: flex; gap: 8px; align-items: center; font: 12px/1.5 var(--mono); color: var(--muted); }
+.prose .run::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--env); box-shadow: 0 0 0 3px var(--env-bg); }
+.prose .run span { color: var(--env); font-weight: 600; }
+.prose .run.hw { --env: var(--env-hw); --env-bg: var(--env-hw-bg); }
+.prose .run.mock { --env: var(--env-mock); --env-bg: var(--env-mock-bg); }
+.prose .run.sim { --env: var(--env-sim); --env-bg: var(--env-sim-bg); }
+.prose .run + div.highlighter-rouge pre { border-top-left-radius: 0; border-left: 3px solid var(--env-line, transparent); }
+.prose .run.hw + div.highlighter-rouge pre { --env-line: var(--env-hw); }
+.prose .run.mock + div.highlighter-rouge pre { --env-line: var(--env-mock); }
+.prose .run.sim + div.highlighter-rouge pre { --env-line: var(--env-sim); }
+/* Joints: <span class="jt j1">J1</span>, same colours as the console. */
+.prose .jt { display: inline-block; min-width: 2.1em; padding: 0 5px; border-radius: 4px; font: 600 12px/1.6 var(--mono); text-align: center; color: #fff; vertical-align: 1px; }
+.prose .jt.j1 { background: var(--j1); } .prose .jt.j2 { background: var(--j2); } .prose .jt.j3 { background: var(--j3); }
+.prose .jt.j4 { background: var(--j4); color: #3b2a00; } .prose .jt.j5 { background: var(--j5); }
 .prose .tfig { margin: 1.4rem 0 1.8rem; }
 .prose .tfig img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
 .prose .tfig figcaption { margin-top: 8px; color: var(--muted); font-size: 13px; line-height: 1.55; }

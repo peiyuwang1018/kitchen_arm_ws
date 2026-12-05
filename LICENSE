@@ -1,0 +1,28 @@
+Remibot lab handbook
+Copyright (c) 2026 Peiyu Wang and the Remibot contributors
+
+The text, diagrams, photos and screenshots of this handbook are licensed under
+the Creative Commons Attribution 4.0 International License (CC BY 4.0).
+Summary:    https://creativecommons.org/licenses/by/4.0/
+Legal code: https://creativecommons.org/licenses/by/4.0/legalcode
+
+You may share and adapt the material for any purpose, including commercially,
+if you give appropriate credit, link to the license and say whether you made
+changes. Suggested credit:
+  "Remibot lab handbook, Peiyu Wang and the Remibot contributors,
+   https://peiyuwang1018.github.io/remibot/, CC BY 4.0"
+
+Code excerpts shown in the handbook come from the Remibot repository and, like
+the site's own scripts and styles (assets/*.js, assets/*.css, _layouts,
+_includes), are under the MIT License of that repository.
+
+Not covered by this license (each keeps its own terms):
+- Logos and marks of KIT, IMI, MAIRO, Ubuntu, ROS, MoveIt, MATLAB, Fusion and
+  FlexiTac (assets/kit.png, assets/imi.png, assets/mairo.png,
+  assets/ubuntu-mark.svg, assets/ros-mark.svg, assets/references/*). They are
+  trademarks of their owners and are shown only to identify them.
+- Lucide icons: ISC License, see assets/licenses/lucide.txt.
+- Temml: MIT License, see the header of assets/math/temml.min.js.
+- Latin Modern Math font: GUST Font License, see assets/math/FONT-LICENSE.txt.
+- Figures reproduced from papers, datasheets or vendor documentation keep
+  their original copyright; their captions name the source.

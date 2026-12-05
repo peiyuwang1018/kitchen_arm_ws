@@ -22,7 +22,7 @@
     reach: [0.9, 1.05, 0.95, -0.55, 0.6],
     pot: [1.867, 1.553, 1.431, -1.414, 0],
   };
-  const JOINT_COLOURS = ["#3b82f6", "#f97316", "#10b981", "#eab308", "#ec4899"];
+  const JOINT_COLOURS = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac"];   // as in the console
   const LINK_COLOURS = {
     base_link: [44, 47, 52], link1: [58, 62, 68], link2: [34, 36, 40],
     link3: [226, 229, 233], link4: [212, 216, 221], link5: [46, 49, 54],

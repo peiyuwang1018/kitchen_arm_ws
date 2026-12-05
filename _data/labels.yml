@@ -6,6 +6,7 @@ en:
   skip: Skip to content
   contents: Contents
   updated: Handbook updated
+  license: Text CC BY 4.0 · code MIT
   searchReport: Include original report (EN)
   search: Search handbook
   chapters: Handbook chapters
@@ -48,6 +49,7 @@ zh-CN:
   skip: 跳至正文
   contents: 目录
   updated: 手册上次更新
+  license: 文字 CC BY 4.0 · 代码 MIT
   searchReport: 同时搜索英文报告原文
   search: 搜索手册
   chapters: 手册章节

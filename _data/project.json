@@ -1314,6 +1314,17 @@
   ],
   "log": [
     {
+      "date": "2026-12-05",
+      "title": [
+        "Handbook upgrade begins: licences, start pages, colour semantics",
+        "手册升级开始：许可证、入门页面、颜色语义"
+      ],
+      "note": [
+        "Decided: code under MIT (the MoveIt config package keeps its generated BSD licence), handbook under CC BY 4.0; LICENSE files added to both branches and a licence line to the sidebar footer. Remibot is a student project. The handbook stays self-contained and is an engineering handbook, not revision material: no intuition callouts or quizzes; understanding is helped by styling, interaction, colour semantics and hover explanations. New pages under Start here: Learning path (three levels with checkpoints and a key to the handbook's marks), Safety and lab rules, Troubleshooting (only problems that happened on this arm) and Glossary; Quick start rewritten around the mock profile. One colour code for every page: joints as in the console, an environment mark for hardware, mock, simulation or no robot, and danger, caution and tip callouts. Next in the plan: a system overview with node graphs for hardware and mock, and a reworked reference list.",
+        "已决定：代码采用 MIT（MoveIt 配置包保留生成时的 BSD），手册采用 CC BY 4.0；两个分支都加了 LICENSE 文件，侧栏底部加了许可证说明。Remibot 是学生项目。手册保持自成一体，定位为工程手册而不是复习资料：不加“一句话直觉”和自测题，靠版式、交互、颜色语义和悬停讲解帮助理解。“从这里开始”新增学习路线（三级路径、检查点和手册标记说明）、安全与实验室规则、排障（只收这台机械臂上真实发生过的问题）和术语表；快速开始改为以 mock 配置为主线重写。全站统一一套颜色：关节颜色与上位机一致，运行环境标记分实机、mock、仿真和不需要机器人，提示框分危险、注意和提示三级。计划的下一步：带硬件和 mock 两张节点图的系统全景，以及重做参考文献。"
+      ]
+    },
+    {
       "date": "2026-12-04",
       "title": [
         "Mock profile and a console guide",
